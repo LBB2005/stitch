@@ -1,3 +1,4 @@
+import CoreText
 import ImageIO
 import PDFKit
 import UniformTypeIdentifiers
@@ -79,6 +80,16 @@ final class ImageConverterTests: XCTestCase {
     }
 }
 
+/// For each page, the page every link on it goes to (nil when it goes nowhere).
+private func linkTargets(_ url: URL) throws -> [[Int?]] {
+    let doc = try XCTUnwrap(PDFDocument(url: url))
+    return (0..<doc.pageCount).map { index in
+        (doc.page(at: index)?.annotations ?? []).filter { $0.type == "Link" }.map { link in
+            link.destination?.page.map { doc.index(for: $0) }
+        }
+    }
+}
+
 final class PDFEngineTests: XCTestCase {
     var fx: Fixtures!
 
@@ -107,6 +118,65 @@ final class PDFEngineTests: XCTestCase {
         let root = try XCTUnwrap(PDFDocument(url: outlined)?.outlineRoot)
         XCTAssertEqual(root.numberOfChildren, 2)
         XCTAssertEqual(root.child(at: 1)?.label, "Alpha")
+    }
+
+    func testAddOutlineKeepsPageOrderAndLinksBetweenPages() throws {
+        let src = fx.linkedPDF("linked.pdf", pages: 3)
+        XCTAssertEqual(try linkTargets(src), Array(repeating: [0, 1, 2], count: 3))
+
+        let out = fx.url("linked-outlined.pdf")
+        try PDFTools.addOutline([OutlineEntry(title: "One", pageIndex: 0), OutlineEntry(title: "Two", pageIndex: 2)],
+                                to: src, writingTo: out)
+        XCTAssertEqual(try linkTargets(out), Array(repeating: [0, 1, 2], count: 3))
+        let doc = try XCTUnwrap(PDFDocument(url: out))
+        let root = try XCTUnwrap(doc.outlineRoot)
+        let bookmarked = (0..<root.numberOfChildren).map { root.child(at: $0)?.destination?.page.map { doc.index(for: $0) } }
+        XCTAssertEqual(bookmarked, [0, 2])
+    }
+
+    func testAssemblePointsLinksAtTheirPagesNewPositions() throws {
+        let a = prepared(fx.linkedPDF("a.pdf", pages: 3), title: "A")
+        let b = prepared(fx.linkedPDF("b.pdf", pages: 2), title: "B")
+        // A's page 2 is left out, its other pages are swapped, and B sits between them.
+        let pages = [PageRef(fileID: a.fileID, index: 2), PageRef(fileID: b.fileID, index: 0),
+                     PageRef(fileID: b.fileID, index: 1), PageRef(fileID: a.fileID, index: 0)]
+        let out = fx.url("merged.pdf")
+        _ = try PDFTools.assemble(pages, sources: [a.fileID: a, b.fileID: b], to: out)
+        XCTAssertEqual(try linkTargets(out), [[3, 0], [1, 2], [1, 2], [3, 0]], "links to the page left out are removed")
+        let first = try XCTUnwrap(PDFDocument(url: out)?.page(at: 0)?.annotations.first { $0.type == "Link" })
+        XCTAssertEqual(first.destination?.point, CGPoint(x: 5, y: 700), "the spot on the page is kept")
+    }
+
+    func testSplitKeepsLinksInsideEachPart() throws {
+        let src = fx.linkedPDF("linked.pdf", pages: 4, noisy: true)
+        let parts = try PDFShrinker.split(src, target: PDFTools.size(src) * 6 / 10, folder: fx.dir, base: "Linked")
+        XCTAssertEqual(parts.count, 2)
+        for part in parts { XCTAssertEqual(try linkTargets(part), [[0, 1], [0, 1]]) }
+    }
+
+    func testShrinkKeepsLinksBetweenPages() throws {
+        let src = fx.linkedPDF("linked.pdf", pages: 3)
+        let out = fx.url("linked-shrunk.pdf")
+        try PDFShrinker.render(src, step: PDFShrinker.ladder[2], to: out)
+        XCTAssertEqual(try linkTargets(out), Array(repeating: [0, 1, 2], count: 3))
+    }
+
+    func testOCRKeepsLinksWhenAScanIsBlank() throws {
+        let src = fx.linkedPDF("linked.pdf", pages: 3, scans: [1], words: " ")
+        let out = fx.url("linked-ocr.pdf")
+        try OCRService.makeSearchable(src, to: out) { _, _ in }
+        XCTAssertEqual(try linkTargets(out), Array(repeating: [0, 1, 2], count: 3))
+    }
+
+    func testOCRKeepsLinksToScannedPages() throws {
+        let src = fx.linkedPDF("linked.pdf", pages: 3, scans: [1])
+        let out = fx.url("linked-ocr.pdf")
+        XCTAssertEqual(try OCRService.makeSearchable(src, to: out) { _, _ in }, 1)
+        let targets = try linkTargets(out)
+        XCTAssertEqual(targets.count, 3)
+        XCTAssertEqual(targets[0], [0, 1, 2])
+        XCTAssertEqual(targets[2], [0, 1, 2])
+        XCTAssertTrue(PDFDocument(url: out)?.page(at: 1)?.string?.contains("Scanned") ?? false)
     }
 
     func testShrinkLeavesFilesUnderTheLimitAlone() throws {
@@ -215,7 +285,8 @@ final class PipelineTests: XCTestCase {
         let pdf = fx.textPDF("Lecture 1.pdf", pages: 2, label: "Lecture one")
         let photo = fx.image("IMG_1.HEIC", type: .heic, orientation: 6)
         let doc = fx.url("Notes.docx")
-        try Data("not really a docx".utf8).write(to: doc)
+        // A broken zip: LibreOffice can't load it (plain text would be converted as text).
+        try Data("PK\u{03}\u{04}not really a docx".utf8).write(to: doc)
         let inputs = [pdf, photo, doc]
         let digests = try inputs.map(fx.digest)
         let files = inputs.compactMap(InputFile.load)
@@ -228,7 +299,7 @@ final class PipelineTests: XCTestCase {
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
 
         let (prepared, skipped) = try await Pipeline.prepare(files, workDir: work) { _ in }
-        XCTAssertEqual(prepared.count, OfficeConverter.isInstalled ? 2 : 2, "the fake docx can't be converted either way")
+        XCTAssertEqual(prepared.count, 2, "the fake docx can't be converted either way")
         XCTAssertNotNil(skipped[files[2].id])
 
         let pages = files.compactMap { prepared[$0.id] }.flatMap { p in (0..<p.pageCount).map { PageRef(fileID: p.fileID, index: $0) } }
@@ -241,6 +312,30 @@ final class PipelineTests: XCTestCase {
         XCTAssertEqual(try inputs.map(fx.digest), digests, "originals unchanged")
         let merged = try XCTUnwrap(PDFDocument(url: result.outputs[0]))
         XCTAssertEqual(merged.outlineRoot?.numberOfChildren, 2)
+    }
+
+    func testLinksAndBookmarksSurviveOCRAndShrinkingTogether() async throws {
+        for scans in [[0], [2], [0, 1], [0, 1, 2]] as [Set<Int>] {
+            let tag = scans.sorted().map(String.init).joined()
+            let linked = fx.linkedPDF("linked-\(tag).pdf", pages: 3, scans: scans, noisy: true)
+            let files = [fx.textPDF("cover-\(tag).pdf", pages: 1, label: "Cover"), linked].compactMap(InputFile.load)
+            let work = fx.dir.appendingPathComponent("work-\(tag)", isDirectory: true)
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+            let (prepared, _) = try await Pipeline.prepare(files, workDir: work) { _ in }
+            let pages = files.compactMap { prepared[$0.id] }.flatMap { p in (0..<p.pageCount).map { PageRef(fileID: p.fileID, index: $0) } }
+            let options = JobOptions(ocr: true, shrink: true, targetBytes: PDFTools.size(linked) * 8 / 10, stripLocation: true,
+                                     folder: fx.dir, baseName: "Out-\(tag)")
+            let result = try Pipeline.merge(pages: pages, sources: prepared, options: options, workDir: work, skipped: []) { _ in }
+            XCTAssertNotNil(result.shrink, "scans \(tag): the shrink step ran")
+
+            let out = try XCTUnwrap(result.outputs.first)
+            let targets = try linkTargets(out)
+            XCTAssertEqual(targets.count, 4)
+            for page in 0..<3 where !scans.contains(page) { XCTAssertEqual(targets[page + 1], [1, 2, 3], "scans \(tag)") }
+            let doc = try XCTUnwrap(PDFDocument(url: out))
+            XCTAssertEqual(doc.outlineRoot?.numberOfChildren, 2, "scans \(tag)")
+            for page in scans { XCTAssertTrue(doc.page(at: page + 1)?.string?.contains("Scanned") ?? false, "scans \(tag)") }
+        }
     }
 
     func testMergeOverLimitKeepsFullQualityAndOffersSplit() async throws {
@@ -293,5 +388,172 @@ final class PipelineTests: XCTestCase {
         XCTAssertTrue(PDFDocument(url: pdf)?.string?.contains("Hello") ?? false)
         let siblings = try FileManager.default.contentsOfDirectory(atPath: fx.dir.path)
         XCTAssertFalse(siblings.contains { $0.hasPrefix(".~lock") }, "no lock files next to the original")
+    }
+}
+
+final class CSVConverterTests: XCTestCase {
+    var fx: Fixtures!
+
+    override func setUpWithError() throws { fx = try Fixtures() }
+    override func tearDown() { fx.cleanUp() }
+
+    private func csv(_ name: String, _ text: String, encoding: String.Encoding = .utf8) throws -> URL {
+        let url = fx.url(name)
+        try XCTUnwrap(text.data(using: encoding)).write(to: url)
+        return url
+    }
+
+    private func table(columns: Int, rows: Int, cell: (Int, Int) -> String = { "R\($0)C\($1) value" }) -> CSVConverter.Table {
+        CSVConverter.Table(rows: [(1...columns).map { "Header \($0)" }]
+            + (0..<rows).map { r in (1...columns).map { cell(r + 1, $0) } })
+    }
+
+    func testParseQuotesLineBreaksAndLineEndings() {
+        let text = "name,note\r\n\"Smith, Jo\",\"said \"\"hi\"\"\"\r\nAnn,\"two\nlines\"\rBo,"
+        XCTAssertEqual(CSVConverter.parse(text, delimiter: ","), [
+            ["name", "note"], ["Smith, Jo", "said \"hi\""], ["Ann", "two\nlines"], ["Bo", ""],
+        ])
+    }
+
+    func testDelimiterDetection() {
+        let csv = URL(fileURLWithPath: "/x/a.csv")
+        XCTAssertEqual(CSVConverter.delimiter(for: csv, text: "a,b,c\n1,2,3"), ",")
+        XCTAssertEqual(CSVConverter.delimiter(for: csv, text: "Name;Amount;\"Note, with comma\"\n"), ";")
+        XCTAssertEqual(CSVConverter.delimiter(for: csv, text: "a\tb\n"), "\t")
+        XCTAssertEqual(CSVConverter.delimiter(for: csv, text: "sep=;\na,b;c\n"), ";")
+        XCTAssertEqual(CSVConverter.delimiter(for: csv, text: "single column\n"), ",")
+        XCTAssertEqual(CSVConverter.delimiter(for: URL(fileURLWithPath: "/x/a.tsv"), text: "a,b\n"), "\t")
+    }
+
+    func testDecodeBOMAndWindowsLatin1() throws {
+        XCTAssertEqual(CSVConverter.decode(Data([0xEF, 0xBB, 0xBF]) + Data("café".utf8)), "café")
+        XCTAssertEqual(CSVConverter.decode(try XCTUnwrap("café,€5".data(using: .windowsCP1252))), "café,€5")
+        XCTAssertEqual(CSVConverter.decode(try XCTUnwrap("naïve".data(using: .utf16))), "naïve")
+        XCTAssertNil(CSVConverter.decode(Data([0x50, 0x4B, 0x03, 0x04, 0x00, 0x00])), "binary files are refused")
+    }
+
+    func testCleanDropsSepLineBlankRowsAndEmptyColumns() {
+        let cleaned = CSVConverter.clean([["sep=", ""], ["a", "b", "", ""], [""], ["1"], ["", "", "", ""], ["2", "3", ""]])
+        XCTAssertEqual(cleaned, [["a", "b"], ["1", ""], ["2", "3"]])
+    }
+
+    func testFitKeepsNarrowColumnsAndSharesTheRest() {
+        XCTAssertEqual(CSVConverter.fit([50, 60], into: 500), [50, 60], "already fits")
+        XCTAssertEqual(CSVConverter.fit([50, 400, 400], into: 450), [50, 200, 200])
+        XCTAssertEqual(CSVConverter.fit([100, 400], floors: [80, 60], into: 300), [100, 200],
+                       "room past the floors goes where it's wanted")
+    }
+
+    func testNarrowTableStaysPortraitAtFullSize() {
+        let layout = CSVConverter.layout(table(columns: 3, rows: 10), portrait: CGSize(width: 595, height: 842))
+        XCTAssertFalse(layout.landscape)
+        XCTAssertEqual(layout.fontSize, CSVConverter.fontSize)
+        XCTAssertEqual(layout.pages, [0..<10])
+        XCTAssertEqual(layout.rightAligned, [false, false, false])
+    }
+
+    func testWideTableTurnsLandscapeAndAlwaysFitsTheWidth() {
+        for columns in [12, 25, 80] {
+            let layout = CSVConverter.layout(table(columns: columns, rows: 5), portrait: CGSize(width: 595, height: 842))
+            XCTAssertTrue(layout.landscape, "\(columns) columns")
+            XCTAssertGreaterThanOrEqual(layout.fontSize, CSVConverter.minFontSize)
+            XCTAssertLessThanOrEqual(layout.columnWidths.reduce(0, +), 842 - 2 * CSVConverter.margin + 0.01, "\(columns) columns")
+        }
+    }
+
+    func testWideTableWrapsBetweenWordsNotInsideThem() {
+        let header = ["Respondent"] + (1...16).map { "Q\($0): How satisfied were you with item \($0)?" }
+        let body = (1...5).map { r in ["P\(r)"] + (1...16).map { ["Very", "Somewhat", "Not at all"][($0 + r) % 3] } }
+        let layout = CSVConverter.layout(CSVConverter.Table(rows: [header] + body), portrait: CGSize(width: 595, height: 842))
+        let font = CTFontCreateUIFontForLanguage(.system, layout.fontSize, nil)!
+        let word = CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(
+            string: "Somewhat", attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])), nil, nil, nil)
+        for w in layout.columnWidths.dropFirst() {
+            XCTAssertGreaterThan(w - 2 * layout.padX, word, "\"Somewhat\" fits on one line")
+        }
+        XCTAssertLessThanOrEqual(layout.columnWidths.reduce(0, +), 842 - 2 * CSVConverter.margin + 0.01)
+    }
+
+    func testLongTableRunsOntoMorePagesWithEveryRowOnce() {
+        let layout = CSVConverter.layout(table(columns: 4, rows: 500), portrait: CGSize(width: 595, height: 842))
+        XCTAssertGreaterThan(layout.pages.count, 5)
+        XCTAssertEqual(layout.pages.flatMap { Array($0) }, Array(0..<500))
+    }
+
+    func testNumericColumnsAreRightAligned() {
+        let t = CSVConverter.Table(rows: [["Item", "Price", "Change", "Date"], ["Tea", "$4.50", "-2%", "2026-10-02"],
+                                          ["Cake", "12", "(3.1)", "2026-10-03"], ["Pie", "1,200.00", "n/a", "2026-10-04"]])
+        XCTAssertEqual(CSVConverter.layout(t).rightAligned, [false, true, false, false], "dates stay left-aligned")
+    }
+
+    func testWritesReadableTableWithHeaderOnEveryPage() throws {
+        var text = "Student,Score,Comment\n"
+        for n in 1...300 { text += "Student \(n),\(n % 100),\"Good, steady work\"\n" }
+        let src = try csv("Grades.csv", text)
+        let before = try fx.digest(src)
+        let out = fx.url("grades.pdf")
+        try CSVConverter.writePDF(from: src, to: out)
+
+        let doc = try XCTUnwrap(PDFDocument(url: out))
+        XCTAssertGreaterThan(doc.pageCount, 1)
+        for p in [0, doc.pageCount - 1] {
+            XCTAssertTrue(doc.page(at: p)?.string?.contains("Comment") ?? false, "header on page \(p + 1)")
+        }
+        let all = doc.string ?? ""
+        XCTAssertTrue(all.contains("Student 300"))
+        XCTAssertTrue(all.contains("Good, steady work"))
+        XCTAssertEqual(try fx.digest(src), before, "original untouched")
+    }
+
+    func testEmptyCSVIsRefused() throws {
+        let src = try csv("empty.csv", "\n\n,,\n")
+        XCTAssertThrowsError(try CSVConverter.writePDF(from: src, to: fx.url("e.pdf")))
+    }
+
+    func testMergeCSVWithPDF() async throws {
+        let pdf = fx.textPDF("Report.pdf", pages: 1, label: "Report")
+        let src = try csv("Data.csv", "a;b\n1;2\n")
+        let files = [pdf, src].compactMap(InputFile.load)
+        XCTAssertEqual(files.map(\.kind), [.pdf, .csv])
+        let (prepared, skipped) = try await Pipeline.prepare(files, workDir: fx.dir) { _ in }
+        XCTAssertTrue(skipped.isEmpty)
+        XCTAssertEqual(prepared[files[1].id]?.pageCount, 1)
+        XCTAssertEqual(prepared[files[1].id]?.title, "Data")
+    }
+
+    func testExcelSheetsFitOnePageWideWhenInstalled() async throws {
+        try XCTSkipUnless(OfficeConverter.isInstalled, "LibreOffice isn't installed")
+        var text = (1...25).map { "Column header \($0)" }.joined(separator: ",") + "\n"
+        for r in 1...40 { text += (1...25).map { "R\(r)C\($0) value" }.joined(separator: ",") + "\n" }
+        let wide = try csv("Wide.csv", text)
+        let xlsx = try await toXLSX(wide)
+        let before = try fx.digest(xlsx)
+
+        let plainURL = try await OfficeConverter.convert(xlsx, workDir: fx.dir)
+        let fittedURL = try await OfficeConverter.convert(xlsx, workDir: fx.dir, fitSheetsToWidth: true)
+        let plain = try XCTUnwrap(PDFDocument(url: plainURL))
+        let fitted = try XCTUnwrap(PDFDocument(url: fittedURL))
+        XCTAssertGreaterThan(plain.pageCount, 1, "without fitting, columns spill onto extra pages")
+        XCTAssertEqual(fitted.pageCount, 1)
+        let box = try XCTUnwrap(fitted.page(at: 0)).bounds(for: .mediaBox)
+        XCTAssertGreaterThan(box.width, box.height, "wide sheets turn landscape")
+        XCTAssertTrue(fitted.string?.contains("Column header 25") ?? false)
+        XCTAssertEqual(try fx.digest(xlsx), before, "original untouched")
+    }
+
+    /// Uses LibreOffice to save a CSV as a real .xlsx workbook.
+    private func toXLSX(_ csv: URL) async throws -> URL {
+        let process = Process()
+        process.executableURL = try XCTUnwrap(OfficeConverter.sofficeURL)
+        let profile = fx.dir.appendingPathComponent("profile", isDirectory: true)
+        process.arguments = ["-env:UserInstallation=\(profile.absoluteString)", "--headless", "--norestore",
+                             "--convert-to", "xlsx", "--outdir", fx.dir.path, csv.path]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        let out = csv.deletingPathExtension().appendingPathExtension("xlsx")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: out.path))
+        return out
     }
 }

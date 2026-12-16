@@ -49,6 +49,33 @@ final class Fixtures {
         return url
     }
 
+    /// Pages that each link to every page of the file, like a table of contents repeated on each page.
+    /// Pages in `scans` are only a picture of `words`; `noisy` adds a photo-like image so the file is large.
+    func linkedPDF(_ name: String, pages: Int, scans: Set<Int> = [], words: String = "Scanned words",
+                   noisy: Bool = false) -> URL {
+        let url = url(name)
+        var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let ctx = CGContext(url as CFURL, mediaBox: &box, nil)!
+        for page in 0..<pages {
+            ctx.beginPDFPage(nil)
+            if scans.contains(page) {
+                ctx.draw(textImage(words, width: 1700, height: 2200), in: box)
+            } else {
+                draw("Linked page \(page + 1)", in: ctx, at: CGPoint(x: 60, y: 740), size: 24)
+            }
+            if noisy {
+                ctx.draw(noise(width: 900, height: 600, seed: UInt32(page + 1)), in: CGRect(x: 200, y: 300, width: 300, height: 200))
+            }
+            ctx.addDestination("page\(page)" as CFString, at: CGPoint(x: 5, y: 700))
+            for target in 0..<pages {
+                ctx.setDestination("page\(target)" as CFString, for: CGRect(x: 72, y: 60 + 30 * target, width: 100, height: 20))
+            }
+            ctx.endPDFPage()
+        }
+        ctx.closePDF()
+        return url
+    }
+
     /// A "scan": one page that is only a picture of the words, with no text layer. With `sideways`, the
     /// picture is stored turned a quarter left and the page has /Rotate 90, as scanners often do, so it
     /// still displays upright (landscape).
@@ -134,5 +161,46 @@ final class Fixtures {
             buffer[i] = seed | 0xFF00_0000
         }
         return ctx.makeImage()!
+    }
+}
+
+// MARK: Sign & Edit fixtures
+
+extension Fixtures {
+    /// One page with three text lines and a photo-like image below them.
+    func textAndImagePDF(_ name: String) -> URL {
+        let url = url(name)
+        var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let ctx = CGContext(url as CFURL, mediaBox: &box, nil)!
+        ctx.beginPDFPage(nil)
+        draw("Alpha page 1", in: ctx, at: CGPoint(x: 72, y: 700), size: 24)
+        draw("The quick brown fox", in: ctx, at: CGPoint(x: 72, y: 640), size: 14)
+        draw("Keep this line", in: ctx, at: CGPoint(x: 72, y: 600), size: 14)
+        ctx.draw(noise(width: 300, height: 200), in: CGRect(x: 72, y: 300, width: 300, height: 200))
+        ctx.endPDFPage()
+        ctx.closePDF()
+        return url
+    }
+
+    /// A one-page form: text fields "First Name", "Email", "Student ID" and a checkbox "Agree".
+    func formPDF(_ name: String) -> URL {
+        let blank = textPDF("blank-\(UUID().uuidString).pdf", pages: 1, label: "Application")
+        let doc = PDFDocument(url: blank)!
+        let page = doc.page(at: 0)!
+        for (i, field) in ["First Name", "Email", "Student ID"].enumerated() {
+            let w = PDFAnnotation(bounds: CGRect(x: 72, y: 600 - CGFloat(i) * 40, width: 240, height: 22), forType: .widget, withProperties: nil)
+            w.widgetFieldType = .text
+            w.fieldName = field
+            w.font = NSFont.systemFont(ofSize: 12)
+            page.addAnnotation(w)
+        }
+        let box = PDFAnnotation(bounds: CGRect(x: 72, y: 460, width: 18, height: 18), forType: .widget, withProperties: nil)
+        box.widgetFieldType = .button
+        box.widgetControlType = .checkBoxControl
+        box.fieldName = "Agree"
+        page.addAnnotation(box)
+        let out = url(name)
+        XCTAssertTrue(doc.write(to: out))
+        return out
     }
 }

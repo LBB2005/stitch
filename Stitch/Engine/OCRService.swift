@@ -31,6 +31,9 @@ enum OCRService {
             try FileManager.default.copyItem(at: src, to: dst)
             return 0
         }
+        // Read before any page is replaced, so links to it can be sent to its replacement.
+        let links = (0..<doc.pageCount).flatMap { i in doc.page(at: i).map { PDFTools.pageLinks(on: $0, in: doc) } ?? [] }
+        var replaced = false
         for (n, index) in targets.enumerated() {
             try Task.checkCancellation()
             progress(n + 1, targets.count)
@@ -40,7 +43,13 @@ enum OCRService {
             guard !lines.isEmpty, let replacement = searchablePage(cgPage, lines: lines) else { continue }
             doc.removePage(at: index)
             doc.insert(replacement, at: index)
+            replaced = true
         }
+        guard replaced else {
+            try FileManager.default.copyItem(at: src, to: dst)
+            return targets.count
+        }
+        PDFTools.retarget(links) { doc.page(at: $0) }
         guard doc.write(to: dst) else { throw PDFTools.Failure.writeFailed }
         return targets.count
     }
