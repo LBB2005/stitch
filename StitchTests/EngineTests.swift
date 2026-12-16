@@ -110,6 +110,41 @@ final class PDFEngineTests: XCTestCase {
         XCTAssertEqual(root.child(at: 1)?.label, "Alpha")
     }
 
+    func testAddOutlineKeepsPageOrderAndLinksBetweenPages() throws {
+        let src = fx.url("linked.pdf")
+        var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let ctx = try XCTUnwrap(CGContext(src as CFURL, mediaBox: &box, nil))
+        for page in 0..<3 {
+            ctx.beginPDFPage(nil)
+            ctx.fill(CGRect(x: 20, y: 20, width: 30, height: 30))
+            ctx.addDestination("page\(page)" as CFString, at: CGPoint(x: 5, y: 700))
+            for target in 0..<3 {
+                ctx.setDestination("page\(target)" as CFString, for: CGRect(x: 72, y: 100 + 50 * target, width: 100, height: 20))
+            }
+            ctx.endPDFPage()
+        }
+        ctx.closePDF()
+
+        func linkTargets(_ url: URL) throws -> [[Int?]] {
+            let doc = try XCTUnwrap(PDFDocument(url: url))
+            return (0..<doc.pageCount).map { index in
+                (doc.page(at: index)?.annotations ?? []).filter { $0.type == "Link" }.map { link in
+                    (link.destination ?? (link.action as? PDFActionGoTo)?.destination)?.page.map { doc.index(for: $0) }
+                }
+            }
+        }
+        XCTAssertEqual(try linkTargets(src), Array(repeating: [0, 1, 2], count: 3))
+
+        let out = fx.url("linked-outlined.pdf")
+        try PDFTools.addOutline([OutlineEntry(title: "One", pageIndex: 0), OutlineEntry(title: "Two", pageIndex: 2)],
+                                to: src, writingTo: out)
+        XCTAssertEqual(try linkTargets(out), Array(repeating: [0, 1, 2], count: 3))
+        let doc = try XCTUnwrap(PDFDocument(url: out))
+        let root = try XCTUnwrap(doc.outlineRoot)
+        let bookmarked = (0..<root.numberOfChildren).map { root.child(at: $0)?.destination?.page.map { doc.index(for: $0) } }
+        XCTAssertEqual(bookmarked, [0, 2])
+    }
+
     func testShrinkLeavesFilesUnderTheLimitAlone() throws {
         let src = fx.textPDF("small.pdf", pages: 2, label: "Small")
         let outcome = try PDFShrinker.fit(src, target: 30_000_000, workDir: fx.dir) { _ in }

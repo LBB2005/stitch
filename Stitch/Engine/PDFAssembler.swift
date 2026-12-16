@@ -69,6 +69,11 @@ enum PDFTools {
     }
 
     /// Writes a copy of `src` with the bookmarks added.
+    ///
+    /// PDFKit (seen on macOS 27.2) only writes a changed outline when the page list changed too; for a file
+    /// opened from disk it otherwise saves the old catalog and drops the bookmarks without an error. Swapping
+    /// two pages and back marks the list as changed and leaves the order as it was. Don't replace it with
+    /// copying the pages or removing and reinserting one: those break links between pages.
     static func addOutline(_ entries: [OutlineEntry], to src: URL, writingTo dst: URL) throws {
         let doc = try open(src)
         let root = PDFOutline()
@@ -81,6 +86,10 @@ enum PDFTools {
             root.insertChild(item, at: i)
         }
         doc.outlineRoot = root
+        if doc.pageCount > 1 {
+            doc.exchangePage(at: 0, withPageAt: 1)
+            doc.exchangePage(at: 0, withPageAt: 1)
+        }
         guard doc.write(to: dst) else { throw Failure.writeFailed }
     }
 
