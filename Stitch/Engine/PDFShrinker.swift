@@ -102,7 +102,7 @@ enum PDFShrinker {
                 added = true
             }
         }
-        if added { guard shrunk.write(to: dst) else { throw PDFTools.Failure.writeFailed } }
+        if added { try PDFTools.save(shrunk, to: dst) }
     }
 
     // MARK: split
@@ -110,6 +110,9 @@ enum PDFShrinker {
     /// Splits into parts that each fit under `target`, named `base – Part 1 of 3.pdf` in `folder`.
     static func split(_ src: URL, target: Int64, folder: URL, base: String) throws -> [URL] {
         let doc = try PDFTools.open(src)
+        // Pages are copied more than once below, and PDFKit loses the targets of links it hasn't loaded by the
+        // time the first copy is saved. Reading them here loads them.
+        for i in 0..<doc.pageCount { if let page = doc.page(at: i) { _ = PDFTools.pageLinks(on: page, in: doc) } }
         // Each page alone, which over-counts shared fonts, so parts come out a little under budget.
         let estimates: [Int64] = (0..<doc.pageCount).map { i in
             let single = PDFDocument()
@@ -138,7 +141,15 @@ enum PDFShrinker {
             try Task.checkCancellation()
             let group = queue.removeFirst()
             let part = PDFDocument()
-            for i in group { if let page = doc.page(at: i)?.copy() as? PDFPage { part.insert(page, at: part.pageCount) } }
+            var newPages: [Int: PDFPage] = [:]
+            var links: [PDFTools.PageLink] = []
+            for i in group {
+                guard let page = doc.page(at: i)?.copy() as? PDFPage else { continue }
+                links += PDFTools.pageLinks(on: page, in: doc)
+                part.insert(page, at: part.pageCount)
+                newPages[i] = page
+            }
+            PDFTools.retarget(links) { newPages[$0] }
             guard let data = part.dataRepresentation() else { throw PDFTools.Failure.writeFailed }
             if Int64(data.count) > target, group.count > 1 {
                 let mid = group.count / 2

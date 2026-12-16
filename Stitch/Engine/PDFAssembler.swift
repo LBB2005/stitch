@@ -48,6 +48,8 @@ enum PDFTools {
         let out = PDFDocument()
         var outline: [OutlineEntry] = []
         var seen = Set<UUID>()
+        var newPages: [PageRef: PDFPage] = [:]
+        var links: [(fileID: UUID, links: [PageLink])] = []
         for ref in pages {
             try Task.checkCancellation()
             guard let source = sources[ref.fileID] else { continue }
@@ -62,18 +64,59 @@ enum PDFTools {
             if seen.insert(ref.fileID).inserted {
                 outline.append(OutlineEntry(title: source.title, pageIndex: out.pageCount))
             }
+            links.append((ref.fileID, pageLinks(on: page, in: doc)))
             out.insert(page, at: out.pageCount)
+            newPages[ref] = page
+        }
+        for (fileID, links) in links {
+            retarget(links) { newPages[PageRef(fileID: fileID, index: $0)] }
         }
         guard out.write(to: dst) else { throw Failure.writeFailed }
         return outline.count >= 2 ? outline : []
     }
 
-    /// Writes a copy of `src` with the bookmarks added.
+    /// A link to another page of the same document, and that page's index.
+    typealias PageLink = (link: PDFAnnotation, target: Int)
+
+    /// The links on `page`, which may be a copy, to pages of `doc`. Read a copy's links before inserting it
+    /// anywhere: PDFKit loads them on first use and can't find their pages once the copy has moved.
+    static func pageLinks(on page: PDFPage, in doc: PDFDocument) -> [PageLink] {
+        page.annotations.compactMap { link in
+            guard link.type == "Link", let target = link.destination?.page else { return nil }
+            return (link, doc.index(for: target))
+        }
+    }
+
+    /// Sends each link to the same spot on its page in the new document, or removes it if that page isn't
+    /// there. Without this PDFKit saves links on copied pages, and links to replaced ones, as links to page 1.
+    static func retarget(_ links: [PageLink], to newPage: (Int) -> PDFPage?) {
+        for (link, target) in links {
+            guard let old = link.destination, let page = newPage(target) else {
+                link.page?.removeAnnotation(link)
+                continue
+            }
+            let new = PDFDestination(page: page, at: old.point)
+            new.zoom = old.zoom
+            link.destination = new
+        }
+    }
+
+    /// Saves a document that was opened from disk and given new bookmarks or links.
     ///
-    /// PDFKit (seen on macOS 27.2) only writes a changed outline when the page list changed too; for a file
-    /// opened from disk it otherwise saves the old catalog and drops the bookmarks without an error. Swapping
-    /// two pages and back marks the list as changed and leaves the order as it was. Don't replace it with
-    /// copying the pages or removing and reinserting one: those break links between pages.
+    /// PDFKit (seen on macOS 27.2) only writes those fully when the page list changed too; otherwise it drops
+    /// the bookmarks and the links' target pages without an error. Swapping two pages and back marks the list
+    /// as changed and leaves the order as it was. Don't replace it with copying the pages or removing and
+    /// reinserting one: those break links between pages. Not for a document with pages already inserted or
+    /// removed: it doesn't need the swap, and PDFKit can throw an exception while saving.
+    static func save(_ doc: PDFDocument, to dst: URL) throws {
+        if doc.pageCount > 1 {
+            doc.exchangePage(at: 0, withPageAt: 1)
+            doc.exchangePage(at: 0, withPageAt: 1)
+        }
+        guard doc.write(to: dst) else { throw Failure.writeFailed }
+    }
+
+    /// Writes a copy of `src` with the bookmarks added.
     static func addOutline(_ entries: [OutlineEntry], to src: URL, writingTo dst: URL) throws {
         let doc = try open(src)
         let root = PDFOutline()
@@ -86,11 +129,7 @@ enum PDFTools {
             root.insertChild(item, at: i)
         }
         doc.outlineRoot = root
-        if doc.pageCount > 1 {
-            doc.exchangePage(at: 0, withPageAt: 1)
-            doc.exchangePage(at: 0, withPageAt: 1)
-        }
-        guard doc.write(to: dst) else { throw Failure.writeFailed }
+        try save(doc, to: dst)
     }
 
     // MARK: page geometry

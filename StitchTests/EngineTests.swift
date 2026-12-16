@@ -80,6 +80,16 @@ final class ImageConverterTests: XCTestCase {
     }
 }
 
+/// For each page, the page every link on it goes to (nil when it goes nowhere).
+private func linkTargets(_ url: URL) throws -> [[Int?]] {
+    let doc = try XCTUnwrap(PDFDocument(url: url))
+    return (0..<doc.pageCount).map { index in
+        (doc.page(at: index)?.annotations ?? []).filter { $0.type == "Link" }.map { link in
+            link.destination?.page.map { doc.index(for: $0) }
+        }
+    }
+}
+
 final class PDFEngineTests: XCTestCase {
     var fx: Fixtures!
 
@@ -111,28 +121,7 @@ final class PDFEngineTests: XCTestCase {
     }
 
     func testAddOutlineKeepsPageOrderAndLinksBetweenPages() throws {
-        let src = fx.url("linked.pdf")
-        var box = CGRect(x: 0, y: 0, width: 612, height: 792)
-        let ctx = try XCTUnwrap(CGContext(src as CFURL, mediaBox: &box, nil))
-        for page in 0..<3 {
-            ctx.beginPDFPage(nil)
-            ctx.fill(CGRect(x: 20, y: 20, width: 30, height: 30))
-            ctx.addDestination("page\(page)" as CFString, at: CGPoint(x: 5, y: 700))
-            for target in 0..<3 {
-                ctx.setDestination("page\(target)" as CFString, for: CGRect(x: 72, y: 100 + 50 * target, width: 100, height: 20))
-            }
-            ctx.endPDFPage()
-        }
-        ctx.closePDF()
-
-        func linkTargets(_ url: URL) throws -> [[Int?]] {
-            let doc = try XCTUnwrap(PDFDocument(url: url))
-            return (0..<doc.pageCount).map { index in
-                (doc.page(at: index)?.annotations ?? []).filter { $0.type == "Link" }.map { link in
-                    (link.destination ?? (link.action as? PDFActionGoTo)?.destination)?.page.map { doc.index(for: $0) }
-                }
-            }
-        }
+        let src = fx.linkedPDF("linked.pdf", pages: 3)
         XCTAssertEqual(try linkTargets(src), Array(repeating: [0, 1, 2], count: 3))
 
         let out = fx.url("linked-outlined.pdf")
@@ -143,6 +132,51 @@ final class PDFEngineTests: XCTestCase {
         let root = try XCTUnwrap(doc.outlineRoot)
         let bookmarked = (0..<root.numberOfChildren).map { root.child(at: $0)?.destination?.page.map { doc.index(for: $0) } }
         XCTAssertEqual(bookmarked, [0, 2])
+    }
+
+    func testAssemblePointsLinksAtTheirPagesNewPositions() throws {
+        let a = prepared(fx.linkedPDF("a.pdf", pages: 3), title: "A")
+        let b = prepared(fx.linkedPDF("b.pdf", pages: 2), title: "B")
+        // A's page 2 is left out, its other pages are swapped, and B sits between them.
+        let pages = [PageRef(fileID: a.fileID, index: 2), PageRef(fileID: b.fileID, index: 0),
+                     PageRef(fileID: b.fileID, index: 1), PageRef(fileID: a.fileID, index: 0)]
+        let out = fx.url("merged.pdf")
+        _ = try PDFTools.assemble(pages, sources: [a.fileID: a, b.fileID: b], to: out)
+        XCTAssertEqual(try linkTargets(out), [[3, 0], [1, 2], [1, 2], [3, 0]], "links to the page left out are removed")
+        let first = try XCTUnwrap(PDFDocument(url: out)?.page(at: 0)?.annotations.first { $0.type == "Link" })
+        XCTAssertEqual(first.destination?.point, CGPoint(x: 5, y: 700), "the spot on the page is kept")
+    }
+
+    func testSplitKeepsLinksInsideEachPart() throws {
+        let src = fx.linkedPDF("linked.pdf", pages: 4, noisy: true)
+        let parts = try PDFShrinker.split(src, target: PDFTools.size(src) * 6 / 10, folder: fx.dir, base: "Linked")
+        XCTAssertEqual(parts.count, 2)
+        for part in parts { XCTAssertEqual(try linkTargets(part), [[0, 1], [0, 1]]) }
+    }
+
+    func testShrinkKeepsLinksBetweenPages() throws {
+        let src = fx.linkedPDF("linked.pdf", pages: 3)
+        let out = fx.url("linked-shrunk.pdf")
+        try PDFShrinker.render(src, step: PDFShrinker.ladder[2], to: out)
+        XCTAssertEqual(try linkTargets(out), Array(repeating: [0, 1, 2], count: 3))
+    }
+
+    func testOCRKeepsLinksWhenAScanIsBlank() throws {
+        let src = fx.linkedPDF("linked.pdf", pages: 3, scans: [1], words: " ")
+        let out = fx.url("linked-ocr.pdf")
+        try OCRService.makeSearchable(src, to: out) { _, _ in }
+        XCTAssertEqual(try linkTargets(out), Array(repeating: [0, 1, 2], count: 3))
+    }
+
+    func testOCRKeepsLinksToScannedPages() throws {
+        let src = fx.linkedPDF("linked.pdf", pages: 3, scans: [1])
+        let out = fx.url("linked-ocr.pdf")
+        XCTAssertEqual(try OCRService.makeSearchable(src, to: out) { _, _ in }, 1)
+        let targets = try linkTargets(out)
+        XCTAssertEqual(targets.count, 3)
+        XCTAssertEqual(targets[0], [0, 1, 2])
+        XCTAssertEqual(targets[2], [0, 1, 2])
+        XCTAssertTrue(PDFDocument(url: out)?.page(at: 1)?.string?.contains("Scanned") ?? false)
     }
 
     func testShrinkLeavesFilesUnderTheLimitAlone() throws {
@@ -278,6 +312,30 @@ final class PipelineTests: XCTestCase {
         XCTAssertEqual(try inputs.map(fx.digest), digests, "originals unchanged")
         let merged = try XCTUnwrap(PDFDocument(url: result.outputs[0]))
         XCTAssertEqual(merged.outlineRoot?.numberOfChildren, 2)
+    }
+
+    func testLinksAndBookmarksSurviveOCRAndShrinkingTogether() async throws {
+        for scans in [[0], [2], [0, 1], [0, 1, 2]] as [Set<Int>] {
+            let tag = scans.sorted().map(String.init).joined()
+            let linked = fx.linkedPDF("linked-\(tag).pdf", pages: 3, scans: scans, noisy: true)
+            let files = [fx.textPDF("cover-\(tag).pdf", pages: 1, label: "Cover"), linked].compactMap(InputFile.load)
+            let work = fx.dir.appendingPathComponent("work-\(tag)", isDirectory: true)
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+            let (prepared, _) = try await Pipeline.prepare(files, workDir: work) { _ in }
+            let pages = files.compactMap { prepared[$0.id] }.flatMap { p in (0..<p.pageCount).map { PageRef(fileID: p.fileID, index: $0) } }
+            let options = JobOptions(ocr: true, shrink: true, targetBytes: PDFTools.size(linked) * 8 / 10, stripLocation: true,
+                                     folder: fx.dir, baseName: "Out-\(tag)")
+            let result = try Pipeline.merge(pages: pages, sources: prepared, options: options, workDir: work, skipped: []) { _ in }
+            XCTAssertNotNil(result.shrink, "scans \(tag): the shrink step ran")
+
+            let out = try XCTUnwrap(result.outputs.first)
+            let targets = try linkTargets(out)
+            XCTAssertEqual(targets.count, 4)
+            for page in 0..<3 where !scans.contains(page) { XCTAssertEqual(targets[page + 1], [1, 2, 3], "scans \(tag)") }
+            let doc = try XCTUnwrap(PDFDocument(url: out))
+            XCTAssertEqual(doc.outlineRoot?.numberOfChildren, 2, "scans \(tag)")
+            for page in scans { XCTAssertTrue(doc.page(at: page + 1)?.string?.contains("Scanned") ?? false, "scans \(tag)") }
+        }
     }
 
     func testMergeOverLimitKeepsFullQualityAndOffersSplit() async throws {
