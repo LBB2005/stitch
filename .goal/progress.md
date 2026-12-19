@@ -436,3 +436,13 @@ BugScanM6Tests.swift:76: error: XCTAssertFalse failed - re-replaced the inserted
 - Test: BugScanM6Tests.testReplaceMovesPastTheTextItInserted red -> green (SidebarTests green)
 - check.sh: PASS C1, PASS C2 (252 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1/H2/H4/H6/M1/M3/M4/M5/M7 and Verify H5 as missing; they're all in git log), PASS C5 (12 graded PASS), FAIL C6 (other bugs still open, expected)
 - Next: M6 needs grading. Typing a new query clears `next` (runFind reads and clears it every time). Next open bug: M8.
+
+## RED M8
+Test: BugScanM8Tests (real LibreOffice runs through OfficeConverter.convert). A task cancelled before an Excel or Word conversion still runs LibreOffice to the end and returns the PDF; Cancel during the Excel fit-to-width macro falls through to the plain conversion and returns the PDF; two Word conversions at once: the first fails (shared profile):
+```
+BugScanM8Tests.swift:78: error: -[StitchTests.BugScanM8Tests testCancelDuringExcelMacroStopsTheConversion] : XCTAssertEqual failed: ("converted Book.pdf") is not equal to ("cancelled") - Cancel during the macro run fell through to a second conversion
+BugScanM8Tests.swift:63: error: -[StitchTests.BugScanM8Tests testCancelledExcelConversionDoesNotRun] : XCTAssertEqual failed: ("converted Book.pdf") is not equal to ("cancelled") - a cancelled Excel conversion still ran LibreOffice to the end
+BugScanM8Tests.swift:94: error: -[StitchTests.BugScanM8Tests testCancelledWordConversionIsACancellation] : XCTAssertEqual failed: ("converted Essay.pdf") is not equal to ("cancelled")
+BugScanM8Tests.swift:105: error: -[StitchTests.BugScanM8Tests testTwoConversionsAtOnceBothSucceed] : XCTAssertEqual failed: ("["failed: LibreOffice couldn't convert First.rtf.", "converted Second.pdf"]") is not equal to ("["converted First.pdf", "converted Second.pdf"]")
+** TEST FAILED **
+```
