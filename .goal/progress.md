@@ -421,3 +421,12 @@ BugScanM5Tests.swift:72: error: XCTAssertEqualWithAccuracy failed: ("130.0040283
 - Test: BugScanM5Tests.testRotatedSignatureSpotMatchesTheUprightOne red -> green (testUnrotatedSignatureSpotSitsOnTheUnderscores and SidebarTests green throughout)
 - check.sh: PASS C1, PASS C2 (251 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1/H2/H4/H6/M1/M3/M4/M7 as missing; they're all in git log), PASS C5 (11 graded PASS), FAIL C6 (other bugs still open, expected)
 - Next: M5 needs grading. Unrotated pages skip the conversion (identity), so their spots are exactly as before. Mark "done" checks and drop-snapping compare user-space rects grown on all sides, which a quarter turn doesn't change. Next open bug: M6.
+
+## RED M6
+Test: BugScanM6Tests.testReplaceMovesPastTheTextItInserted ("Pay the fee today or a late fee applies", Find "fee", Replace with "fees", through DocumentWindowController.replaceCurrent and the rebuild's refreshFind). After the first Replace the cursor stays on the inserted "fees", and the second Replace turns it into "feess":
+```
+BugScanM6Tests.swift:69: error: XCTAssertEqual failed: ("Optional(0)") is not equal to ("Optional(1)") - the cursor moves on to the next match, not the inserted "fees" (results: ["fee", "fee"])
+BugScanM6Tests.swift:74: error: XCTAssertEqual failed: ("Pay the feess today or a late fee applies") is not equal to ("Pay the fees today or a late fees applies") - the second Replace changes the second fee
+BugScanM6Tests.swift:76: error: XCTAssertFalse failed - re-replaced the inserted text: Pay the feess today or a late fee applies
+** TEST FAILED **
+```
