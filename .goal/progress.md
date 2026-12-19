@@ -43,3 +43,14 @@ The copy holds only "Before Save" (the request taken at ⌘S), but didSave store
 - Test: BugScanH1Tests.testChangeMadeWhileSavingStaysUnsaved red -> green
 - check.sh: PASS C1, PASS C2 (235 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), PASS C4, PASS C5, FAIL C6 (other bugs still open, expected).
 - Next: the close-path re-ask isn't covered by a test (it needs an alert sheet); the quit review (DocumentController.reviewBeforeQuit) still quits after its saves finish, as the write-up didn't ask to change it. H2 is the next open line.
+
+## RED H2
+```
+BugScanH2Tests.swift:99: error: -[StitchTests.BugScanH2Tests testOCRKeepsACommentOnAScannedPage] : XCTAssertGreaterThan failed: ("0") is not greater than ("20") - the comment is gone after OCR
+BugScanH2Tests.swift:80: error: -[StitchTests.BugScanH2Tests testShrinkKeepsFilledFieldsAndComments] : XCTAssertGreaterThan failed: ("0") is not greater than ("20") - the filled value is gone after shrinking
+BugScanH2Tests.swift:81: error: -[StitchTests.BugScanH2Tests testShrinkKeepsFilledFieldsAndComments] : XCTAssertGreaterThan failed: ("0") is not greater than ("20") - the comment is gone after shrinking
+BugScanH2Tests.swift:83: error: -[StitchTests.BugScanH2Tests testShrinkKeepsFilledFieldsAndComments] : XCTAssertTrue failed - shrunk page text: Application page 1
+BugScanH2Tests.swift:84: error: -[StitchTests.BugScanH2Tests testShrinkKeepsFilledFieldsAndComments] : XCTAssertTrue failed - shrunk page text: Application page 1
+** TEST FAILED **
+```
+The source shows the filled field and the FreeText comment (fixture checks pass); PDFShrinker.render and OCRService.makeSearchable output nothing in either box.
