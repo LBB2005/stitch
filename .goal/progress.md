@@ -96,3 +96,14 @@ Cancel during OCR's last page still moves Merged.pdf into the save folder; a can
 - Test: BugScanH6Tests.testCancelledMergeSavesNothing, testCancelledJPEGConversionLeavesNothingBehind, testLateCancelDoesNotDerailTheNextJob red -> green
 - check.sh: PASS C1, PASS C2 (244 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: it says Fix H2/H4/M7 and Verify H5 are missing, but `git log --oneline | grep` finds all four), PASS C5, FAIL C6 (other bugs still open, expected).
 - Next: a cancel that lands between the last check and `moveItem` can still save the file (tiny window; the panel ignores that job's result). Split from Done has no cleanup on cancel (PDFShrinker.split checks cancellation per part but keeps parts already written); the write-up didn't name it. M1 is the next open line.
+
+## RED M1
+```
+BugScanM1Tests.swift:102: error: -[StitchTests.BugScanM1Tests testLateCancelDoesNotDerailTheNextRun] : XCTAssertEqual failed: ("ready") is not equal to ("done") - the first run's late unwind moved the job off the second run's Working phase
+BugScanM1Tests.swift:69: error: -[StitchTests.BugScanM1Tests testSuccessArrivingAfterCancelIsDropped] : XCTAssertTrue failed - a cancelled merge still opened its result
+BugScanM1Tests.swift:70: error: -[StitchTests.BugScanM1Tests testSuccessArrivingAfterCancelIsDropped] : XCTAssertEqual failed: ("done") is not equal to ("ready") - a cancelled merge still finished as Done
+BugScanM1Tests.swift:71: error: -[StitchTests.BugScanM1Tests testSuccessArrivingAfterCancelIsDropped] : XCTAssertNil failed: "JobResult(title: "Merged 2 files", outputs: […/Saved/Merged – 2026-12-19 1606.pdf], pageCount: Optional(14), …)" - a cancelled merge still kept its result
+BugScanM1Tests.swift:72: error: -[StitchTests.BugScanM1Tests testSuccessArrivingAfterCancelIsDropped] : XCTAssertEqual failed: ("["Merged – 2026-12-19 1606.pdf"]") is not equal to ("[]") - a cancelled merge still left its file in the save folder
+** TEST FAILED **
+```
+Cancel clicked after the merge saved its file but before the job got back to the main actor: phase goes to Done, onFinished opens the file, and it stays in the save folder. Convert, Cancel, Convert: the first run's CancellationError sets `.ready` while the second run is still working.
