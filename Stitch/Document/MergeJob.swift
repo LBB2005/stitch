@@ -29,6 +29,9 @@ final class MergeJob {
     @ObservationIgnored var onFinished: ((JobResult) -> Void)?
     @ObservationIgnored private let prefs: Preferences
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// The run whose progress and result count. Cancel, Clear and a newer run replace it, so a run that
+    /// unwinds late can't touch the phase, the progress or open anything.
+    @ObservationIgnored private var runID: UUID?
     @ObservationIgnored private var orderEdited = false
 
     init(prefs: Preferences) {
@@ -128,6 +131,7 @@ final class MergeJob {
     func clear() {
         task?.cancel()
         task = nil
+        runID = nil
         files = []
         result = nil
         series = nil
@@ -167,11 +171,13 @@ final class MergeJob {
             phase = .failed("Couldn't create a temporary folder: \(error.localizedDescription)")
             return
         }
+        let id = UUID()
+        runID = id
         phase = .working
         progress = JobProgress(message: output == .merge ? "Preparing…" : "Converting…", fraction: nil)
         let handler: ProgressHandler = { [weak self] update in
             Task { @MainActor in
-                guard let self, self.phase == .working else { return }
+                guard let self, self.runID == id, self.phase == .working else { return }
                 self.progress = update
             }
         }
@@ -197,6 +203,12 @@ final class MergeJob {
             let outcome = await withTaskCancellationHandler { await work.result } onCancel: { work.cancel() }
             Workspace.remove(workDir)
             guard let self else { return }
+            guard runID == id, !Task.isCancelled else {
+                // Cancelled (or replaced) after the work had already saved its files: take them back.
+                if case .success(let value) = outcome { Pipeline.discard(value, options: options) }
+                return
+            }
+            runID = nil
             switch outcome {
             case .success(let value):
                 result = value
@@ -213,6 +225,7 @@ final class MergeJob {
     func cancel() {
         task?.cancel()
         task = nil
+        runID = nil
         if phase == .working { phase = .ready }
     }
 

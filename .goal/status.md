@@ -10,7 +10,7 @@ H4 fixed Stamps get a fresh file name per render; a superseded rebuild cancels i
 H5 already-fixed (fixed by bb529c6) EditSession keeps pendingPages across rebuilds; the winning rebuild swaps every page changed since the last copy, a failed one keeps them
 H6 fixed Each job has an id; a cancelled or replaced job's progress and completion are ignored. Pipeline checks cancellation before every move and JPEG write and deletes what a cancelled job saved
 H7 already-fixed (fixed by 8691421) SaveCopy.sameFile resolves symlinks; a session opened through a link refuses Save Copy As onto the real file
-M1 open MergeJob: a cancelled run can still finish, open a tab, or overwrite the next run's state
+M1 fixed MergeJob gives each run an id; progress and completion from a cancelled or replaced run are ignored, and a success that arrives after Cancel deletes what it saved (Pipeline.discard) instead of opening it
 M2 open Save and rebuild read the original from its path, not the snapshot taken at open
 M3 open A later text edit's removal can erase letters an earlier edit just stamped
 M4 open Stitch's own invisible OCR text counts as editable text

@@ -107,3 +107,9 @@ BugScanM1Tests.swift:72: error: -[StitchTests.BugScanM1Tests testSuccessArriving
 ** TEST FAILED **
 ```
 Cancel clicked after the merge saved its file but before the job got back to the main actor: phase goes to Done, onFinished opens the file, and it stays in the save folder. Convert, Cancel, Convert: the first run's CancellationError sets `.ready` while the second run is still working.
+
+## Pass: M1 fixed
+- Changed: Stitch/Document/MergeJob.swift: `run` gives each run an id (`runID`); progress updates and the completion are ignored once it no longer matches (cancel, clear and a newer run replace it) or the task was cancelled, and a success that arrives then is taken back instead of setting Done and calling onFinished. Stitch/Engine/Pipeline.swift: `discard(_ result:options:)` deletes a late result's outputs and any folder the job made for them (reuses the existing private discard; never the save folder itself, only an emptied job folder).
+- Test: BugScanM1Tests.testSuccessArrivingAfterCancelIsDropped and testLateCancelDoesNotDerailTheNextRun red -> green
+- check.sh: PASS C1, PASS C2 (246 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: it says Fix H2/H6/M7 and Verify H5/H7 are missing; `git log --oneline | grep` finds all five), PASS C5, FAIL C6 (other bugs still open, expected).
+- Next: if the MergeJob itself is released mid-run (weak self is nil) its result is kept and not opened, as before. M2 is the next open line.

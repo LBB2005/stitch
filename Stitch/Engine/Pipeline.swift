@@ -286,6 +286,14 @@ enum Pipeline {
         }
     }
 
+    /// A job cancelled after it already finished (its result reached the caller too late) takes back the
+    /// files that result saved, and any folder it made for them, as a job cancelled mid-run does.
+    static func discard(_ result: JobResult, options: JobOptions) {
+        let folders = Set(result.outputs.map { $0.deletingLastPathComponent() })
+        discard(result.outputs, folder: options.folder, options: options)
+        for folder in folders { discard([], folder: folder, options: options) }
+    }
+
     /// A cancelled job takes back what it saved: the outputs it wrote, and the folder it made for them
     /// (only if nothing else ended up in it). Never touches anything it didn't write.
     private static func discard(_ outputs: [URL], folder: URL, options: JobOptions) {
