@@ -54,6 +54,7 @@ final class EditSession {
     @ObservationIgnored private var pendingPlan = false
     @ObservationIgnored private var layoutDoc: MuPDFDocument?
     @ObservationIgnored private var blocksCache: [Int: [TextBlock]] = [:]
+    @ObservationIgnored private var readableBlocksCache: [Int: [TextBlock]] = [:]
     @ObservationIgnored private var itemsCache: [Int: [PageItem]] = [:]
     @ObservationIgnored private var pageInfoCache: [Int: MuPDFDocument.PageInfo] = [:]
     @ObservationIgnored private var undoObservers: [NSObjectProtocol] = []
@@ -294,6 +295,21 @@ final class EditSession {
         let blocks = TextLayout.blocks(from: chars, page: page)
         blocksCache[page] = blocks
         return blocks
+    }
+
+    /// All the text on a display page, a searchable scan's invisible OCR layer included (cached). For
+    /// reading it (To-Do), never for editing: that's `blocks(onPage:)`.
+    func readableBlocks(onPage page: Int) -> [TextBlock] {
+        guard let source = source(page) else { return [] }
+        let blocks: [TextBlock]
+        if let hit = readableBlocksCache[source] {
+            blocks = hit
+        } else {
+            let chars = (try? layoutDoc?.chars(onPage: source)) ?? []
+            blocks = TextLayout.blocks(from: chars, page: source, includeInvisible: true)
+            readableBlocksCache[source] = blocks
+        }
+        return blocks.map { shown($0, \.page, on: page) }
     }
 
     /// A value keyed by source page, as handed out for a display page.

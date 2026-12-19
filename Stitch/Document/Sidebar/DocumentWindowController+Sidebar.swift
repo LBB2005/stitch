@@ -237,7 +237,7 @@ extension DocumentWindowController {
             var lines: [TodoFinder.Line] = []
             // Text is read once per page and cached; very long documents only get their fields checked.
             if doc.pageCount <= 200, let info = session.pageInfo(i) {
-                for block in session.blocks(onPage: i) {
+                for block in session.readableBlocks(onPage: i) {
                     for line in block.lines {
                         lines.append(TodoFinder.Line(text: line.text, rect: line.rect.applying(info.toUserSpace)))
                     }

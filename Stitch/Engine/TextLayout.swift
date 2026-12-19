@@ -66,10 +66,12 @@ struct TextEdit: Identifiable, Equatable, Sendable {
 
 enum TextLayout {
     /// Groups MuPDF's characters into blocks and lines. Blocks with no visible characters are dropped.
-    static func blocks(from chars: [MuPDFDocument.Char], page: Int) -> [TextBlock] {
+    /// Invisible text (a searchable scan's OCR layer) is left out unless `includeInvisible`: editing it
+    /// would stamp visible words over the scanned ones still in the image.
+    static func blocks(from chars: [MuPDFDocument.Char], page: Int, includeInvisible: Bool = false) -> [TextBlock] {
         var order: [Int] = []
         var byBlock: [Int: [MuPDFDocument.Char]] = [:]
-        for c in chars {
+        for c in chars where includeInvisible || !c.invisible {
             if byBlock[c.block] == nil { order.append(c.block) }
             byBlock[c.block, default: []].append(c)
         }

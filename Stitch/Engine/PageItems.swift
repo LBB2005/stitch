@@ -119,10 +119,11 @@ enum PageItems {
 
     /// Lines split at wide gaps, then runs of the same paragraph that overlap sideways on neighbouring
     /// lines joined (a paragraph moves as one; two columns on one line don't).
+    /// Invisible text (a scan's OCR layer) isn't a piece you can see, so it makes no runs.
     static func textRuns(_ chars: [MuPDFDocument.Char]) -> [Run] {
         var lines: [[MuPDFDocument.Char]] = []
         var lineIDs: [Int] = []
-        for c in chars {
+        for c in chars where !c.invisible {
             if let last = lineIDs.last, last == c.line { lines[lines.count - 1].append(c) } else {
                 lines.append([c])
                 lineIDs.append(c.line)

@@ -44,6 +44,10 @@ final class MuPDFDocument: @unchecked Sendable {
         let italic: Bool
         let serif: Bool
         let mono: Bool
+
+        /// Drawn in invisible render mode (MuPDF records it with alpha 0), like the text layer OCR adds over a
+        /// scan: Find and To-Do read it, but it isn't text you can see to edit or move.
+        var invisible: Bool { argb >> 24 == 0 }
     }
 
     enum FieldType: Int32, Sendable {

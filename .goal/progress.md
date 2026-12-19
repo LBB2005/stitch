@@ -398,3 +398,9 @@ Test: BugScanM4Tests.testStitchsInvisibleOCRTextIsNotEditable (a scan made searc
 ** TEST FAILED **
 ```
 (testTypedTextStaysEditable passes: typed text is still editable and movable.)
+
+## Pass: M4 fixed
+- Changed: Stitch/Engine/MuPDF/MuPDFDocument.swift: `Char.invisible` (MuPDF records invisible render mode with argb alpha 0; the shim already passed argb up). Stitch/Engine/TextLayout.swift: `blocks(from:)` leaves invisible characters out unless `includeInvisible`. Stitch/Engine/PageItems.swift: `textRuns` skips them, so the OCR layer isn't a movable piece and the "This page is a scan" hint can show. Stitch/Document/EditSession.swift: `readableBlocks(onPage:)` (own cache, invisible included); the To-Do refresh in DocumentWindowController+Sidebar.swift uses it so searchable scans keep their To-Do spots. Find is untouched (PDFKit text).
+- Test: BugScanM4Tests.testStitchsInvisibleOCRTextIsNotEditable red -> green (testTypedTextStaysEditable green throughout)
+- check.sh: PASS C1, PASS C2 (249 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1/H2/H4/H6/M3/M7 and Verify H5 as missing; they're all in git log), PASS C5 (10 graded PASS), FAIL C6 (other bugs still open, expected)
+- Next: M4 needs grading. Replace on a searchable scan now gets the "This page is a scan" toast (no visible block to target), which is what M4 asks for. Next open bug: M5.
