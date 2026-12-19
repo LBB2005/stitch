@@ -545,6 +545,7 @@ final class EditSession {
         var request = saveRequest(fallbackFolder: destination.deletingLastPathComponent(), exactDestination: destination,
                                   protected: protected)
         request.plan = subset
+        request.neverReplace = true
         request.formValues = values
         request.overlays = overlays.compactMap { overlay in
             guard let slot = plan.slot(at: overlay.page), let index = subset.index(of: slot.id) else { return nil }

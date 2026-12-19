@@ -459,7 +459,25 @@ final class EditSessionTests: XCTestCase {
         let first = String(String.UnicodeScalarView(try saved.chars(onPage: 0).map(\.scalar)))
         XCTAssertTrue(first.contains("Lease page 3") && first.contains("On three") && !first.contains("On one"))
         XCTAssertEqual(session.plan.slots.count, 4, "the document itself is unchanged")
-        XCTAssertTrue(session.history.entries.allSatisfy { $0.summary != "Extracted" })
+    }
+
+    func testExtractNeverReplacesAFileAlreadyAtTheDestination() throws {
+        let (session, original) = try extractSession()
+        defer { session.close() }
+        let taken = fx.url("Lease (page 2).pdf")
+        try Data("not yours to replace".utf8).write(to: taken)
+        let before = try fx.digest(taken)
+        let entries = session.history.entries.count
+        let unsaved = session.hasUnsavedChanges(currentForm: [:])
+        let request = session.extractRequest(Set([session.plan.slots[1].id]), formValues: [:], to: taken)
+        let out = try SaveCopy.run(request)
+        XCTAssertNotEqual(out.url, taken)
+        XCTAssertEqual(out.url.lastPathComponent, "Lease (page 2) (2).pdf")
+        XCTAssertEqual(try fx.digest(taken), before, "the file that was there is unchanged")
+        XCTAssertEqual(try MuPDFDocument(url: out.url).pageCount, 1)
+        XCTAssertEqual(session.history.entries.count, entries, "extracting isn't a document change")
+        XCTAssertEqual(session.hasUnsavedChanges(currentForm: [:]), unsaved)
+        _ = original
     }
 
     func testExtractOfProtectedPDFKeepsPassword() throws {

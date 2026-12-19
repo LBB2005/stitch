@@ -92,6 +92,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     /// Every form value the viewer has shown (field name → value), kept across whole-document swaps: a value
     /// typed on a page that's deleted is still here when Undo brings the page back.
     var typedForm: [String: String] = [:]
+    /// An Extract is being written: a second one is ignored until it's done.
+    private var isExtracting = false
     /// History's cursor when the viewer last got its pages: going back (or forward) there gives the plan it shows.
     private var shownPosition = 0
     /// History was just walked back to the pages shown; that walk's own rebuild failing needs no second message.
@@ -629,7 +631,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     /// isn't changed: no History entry, nothing unsaved.
     func extractPages(_ ids: Set<UUID>) {
         let chosen = session.plan.slots.indices.filter { ids.contains(session.plan.slots[$0].id) }
-        guard !chosen.isEmpty, !refusedWhilePagesPending() else { return }
+        guard !chosen.isEmpty, !isExtracting, !refusedWhilePagesPending() else { return }
+        isExtracting = true
         pdfView.commitEditing()
         let values = formChanges()
         let folder = prefs.saveFolder
@@ -640,6 +643,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
                                              to: destination, protected: others)
         Task {
             let result = await Task.detached(priority: .userInitiated) { Result { try SaveCopy.run(request) } }.value
+            isExtracting = false
             switch result {
             case .success(let outcome):
                 documents?.noteRecent(outcome.url)

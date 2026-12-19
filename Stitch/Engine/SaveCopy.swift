@@ -24,6 +24,9 @@ enum SaveCopy {
         var previousCopyID: FileID?
         /// Save Copy As…: exactly this file (the person confirmed replacing it in the save dialog).
         var exactDestination: URL?
+        /// With `exactDestination`: never replace what's there; if the name is taken by the time of the write, the
+        /// copy goes under a fresh `(2)` name beside it (Extract). Save Copy As… leaves this off and replaces.
+        var neverReplace = false
         /// Files that must never be written either: the originals of other open tabs.
         var protected: [URL] = []
         var fallbackFolder: URL
@@ -98,6 +101,11 @@ enum SaveCopy {
 
         if let exact = r.exactDestination {
             guard !isOriginal(exact) else { throw Failure.wouldReplaceOriginal }
+            if r.neverReplace {
+                let target = try placeUnderFreshName(built, in: exact.deletingLastPathComponent(),
+                                                     base: exact.deletingPathExtension().lastPathComponent)
+                return Outcome(url: target, usedFallback: false, fileID: FileID.of(target))
+            }
             try place(built, at: exact, replacing: true)
             return Outcome(url: exact, usedFallback: false, fileID: FileID.of(exact))
         }
