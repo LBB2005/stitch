@@ -158,6 +158,16 @@ final class MuPDFDocument: @unchecked Sendable {
         try call { err, len in smu_move_regions(handle, Int32(page), rects, offsets, flags, Int32(regions.count), err, len) }
     }
 
+    /// Rebuilds the pages in the plan's order: reordered, turned, dropped and duplicated. Does nothing when
+    /// the plan is the identity for this document (an identity plan with fewer slots than pages still drops
+    /// the pages after them, as Extract needs).
+    func apply(_ plan: PagePlan) throws {
+        guard !(plan.isIdentity && plan.slots.count == pageCount) else { return }
+        let sources = plan.slots.map { Int32($0.source) }
+        let turns = plan.slots.map { Int32($0.turn) }
+        try call { err, len in smu_apply_plan(handle, sources, turns, Int32(sources.count), err, len) }
+    }
+
     /// Removes the text touching these display-space rectangles; images and drawings stay.
     func removeText(onPage page: Int, in rects: [CGRect]) throws {
         guard !rects.isEmpty else { return }

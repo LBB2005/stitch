@@ -117,6 +117,13 @@ int smu_page_objects(smu_doc *doc, int page, smu_object **objects, int *count, c
 int smu_move_regions(smu_doc *doc, int page, const float *rects, const float *offsets, const int *flags, int count,
                      char *err, int errlen);
 
+/// Rebuilds the page list: page i of the result is page `sources[i]` of the document as it is now, turned
+/// clockwise by `turns[i]` degrees (a multiple of 90) on top of its own /Rotate. Pages not listed are
+/// dropped and what they held is removed from the file; a page listed more than once becomes separate page
+/// objects whose form widgets share their fields. The rest of the catalog (/AcroForm, /PageLabels,
+/// /Metadata, …) is kept; outlines, named destinations and links to dropped pages are removed.
+int smu_apply_plan(smu_doc *doc, const int *sources, const int *turns, int count, char *err, int errlen);
+
 /// 1 when the PDF needed a password to open.
 int smu_is_encrypted(smu_doc *doc);
 

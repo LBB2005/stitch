@@ -588,6 +588,308 @@ int smu_move_regions(smu_doc *doc, int page, const float *rects, const float *of
     return SMU_OK;
 }
 
+// MARK: reordering, turning, dropping and duplicating pages
+
+// Entries a field and its widget can share in one dictionary. When a duplicated page splits such a
+// dictionary, these go to the new parent field and the rest stay with the widgets.
+static const char *const field_keys[] = {"FT", "T", "TU", "TM", "Ff", "V", "DV", "Opt", "TI", "I", "MaxLen", "Lock", "SV", NULL};
+
+// `widget` is on a page being duplicated and `copy` is its copy on the new page: both become widgets of
+// the same field, so they show and take the same value. A widget that is its own field (it has /T) is split
+// first: a new field takes the field entries and replaces the widget where the widget was listed.
+// Throws on MuPDF errors; the caller is inside fz_try.
+static void share_field(fz_context *ctx, pdf_document *pdf, pdf_obj *acroform, pdf_obj *widget, pdf_obj *copy) {
+    pdf_obj *parent = pdf_dict_get(ctx, widget, PDF_NAME(Parent));
+    if (!pdf_dict_get(ctx, widget, PDF_NAME(T))) {
+        if (!pdf_is_dict(ctx, parent)) return;   // a widget outside any field: its copy is one too
+        pdf_obj *kids = pdf_dict_get(ctx, parent, PDF_NAME(Kids));
+        if (!pdf_is_array(ctx, kids)) kids = pdf_dict_put_array(ctx, parent, PDF_NAME(Kids), 2);
+        int at = pdf_array_find(ctx, kids, widget);
+        pdf_array_insert(ctx, kids, copy, at >= 0 ? at + 1 : pdf_array_len(ctx, kids));
+        return;
+    }
+    pdf_obj *volatile field = pdf_add_new_dict(ctx, pdf, 8);
+    fz_try(ctx) {
+        for (int k = 0; field_keys[k]; k++) {
+            pdf_obj *value = pdf_dict_gets(ctx, widget, field_keys[k]);
+            if (value) pdf_dict_puts(ctx, field, field_keys[k], value);
+            pdf_dict_dels(ctx, widget, field_keys[k]);
+            pdf_dict_dels(ctx, copy, field_keys[k]);
+        }
+        pdf_obj *list;
+        if (pdf_is_dict(ctx, parent)) {
+            pdf_dict_put(ctx, field, PDF_NAME(Parent), parent);
+            list = pdf_dict_get(ctx, parent, PDF_NAME(Kids));
+        } else {
+            list = pdf_dict_get(ctx, acroform, PDF_NAME(Fields));
+        }
+        int at = pdf_array_find(ctx, list, widget);
+        if (at >= 0) pdf_array_put(ctx, list, at, field);
+        pdf_obj *kids = pdf_dict_put_array(ctx, field, PDF_NAME(Kids), 2);
+        pdf_array_push(ctx, kids, widget);
+        pdf_array_push(ctx, kids, copy);
+        pdf_dict_put(ctx, widget, PDF_NAME(Parent), field);
+        pdf_dict_put(ctx, copy, PDF_NAME(Parent), field);
+    }
+    fz_always(ctx) pdf_drop_obj(ctx, field);
+    fz_catch(ctx) fz_rethrow(ctx);
+}
+
+// Appends a copy of `page` to the page tree and returns its index. The copy is a new page object with its
+// own annotations (pointing at it, popups and replies pointing at each other); content streams and
+// resources stay shared. Throws on MuPDF errors; the caller is inside fz_try.
+static int duplicate_page(fz_context *ctx, pdf_document *pdf, pdf_obj *acroform, pdf_obj *page) {
+    pdf_obj *volatile dict = NULL;
+    pdf_obj *volatile ref = NULL;
+    pdf_obj *volatile annots = NULL;
+    pdf_obj *volatile annot = NULL;
+    fz_try(ctx) {
+        pdf_flatten_inheritable_page_items(ctx, page);
+        dict = pdf_deep_copy_obj(ctx, pdf_resolve_indirect(ctx, page));
+        pdf_dict_del(ctx, dict, PDF_NAME(Annots));
+        pdf_dict_del(ctx, dict, PDF_NAME(StructParents));   // the structure tree describes the original only
+        ref = pdf_add_object(ctx, pdf, dict);
+
+        pdf_obj *old = pdf_dict_get(ctx, page, PDF_NAME(Annots));
+        int n = pdf_array_len(ctx, old);
+        if (n > 0) {
+            annots = pdf_new_array(ctx, pdf, n);
+            for (int i = 0; i < n; i++) {
+                annot = pdf_deep_copy_obj(ctx, pdf_resolve_indirect(ctx, pdf_array_get(ctx, old, i)));
+                if (pdf_is_dict(ctx, annot)) {
+                    pdf_dict_put(ctx, annot, PDF_NAME(P), ref);
+                    pdf_dict_del(ctx, annot, PDF_NAME(StructParent));
+                    pdf_array_push_drop(ctx, annots, pdf_add_object(ctx, pdf, annot));
+                } else {
+                    pdf_array_push(ctx, annots, PDF_NULL);   // keeps the copies at the originals' indexes
+                }
+                pdf_drop_obj(ctx, annot);
+                annot = NULL;
+            }
+            for (int i = 0; i < n; i++) {
+                pdf_obj *c = pdf_array_get(ctx, annots, i);
+                if (!pdf_is_dict(ctx, c)) continue;
+                int popup = pdf_name_eq(ctx, pdf_dict_get(ctx, c, PDF_NAME(Subtype)), PDF_NAME(Popup));
+                pdf_obj *keys[3] = {PDF_NAME(Popup), PDF_NAME(IRT), popup ? PDF_NAME(Parent) : NULL};
+                for (int k = 0; k < 3; k++) {
+                    pdf_obj *target = keys[k] ? pdf_dict_get(ctx, c, keys[k]) : NULL;
+                    if (!pdf_is_indirect(ctx, target)) continue;
+                    int at = pdf_array_find(ctx, old, target);
+                    if (at >= 0) pdf_dict_put(ctx, c, keys[k], pdf_array_get(ctx, annots, at));
+                }
+            }
+            pdf_dict_put(ctx, ref, PDF_NAME(Annots), annots);
+            for (int i = 0; i < n; i++) {
+                pdf_obj *w = pdf_array_get(ctx, old, i);
+                if (pdf_is_indirect(ctx, w) && pdf_name_eq(ctx, pdf_dict_get(ctx, w, PDF_NAME(Subtype)), PDF_NAME(Widget)))
+                    share_field(ctx, pdf, acroform, w, pdf_array_get(ctx, annots, i));
+            }
+        }
+        pdf_insert_page(ctx, pdf, -1, ref);
+    }
+    fz_always(ctx) {
+        pdf_drop_obj(ctx, annot);
+        pdf_drop_obj(ctx, annots);
+        pdf_drop_obj(ctx, ref);
+        pdf_drop_obj(ctx, dict);
+    }
+    fz_catch(ctx) fz_rethrow(ctx);
+    return pdf_count_pages(ctx, pdf) - 1;
+}
+
+static int compare_ints(const void *a, const void *b) {
+    int x = *(const int *)a, y = *(const int *)b;
+    return (x > y) - (x < y);
+}
+
+static int has_num(const int *sorted, int count, int num) {
+    return num > 0 && bsearch(&num, sorted, (size_t)count, sizeof(int), compare_ints) != NULL;
+}
+
+// 0 when `dest` (an explicit destination, a /D dictionary or a GoTo action) points at a page object that
+// isn't one of `pages` (sorted object numbers); 1 when it points at a kept page or can't be told.
+static int dest_is_kept(fz_context *ctx, pdf_obj *dest, const int *pages, int count) {
+    if (pdf_is_dict(ctx, dest)) dest = pdf_dict_get(ctx, dest, PDF_NAME(D));
+    pdf_obj *target = pdf_array_get(ctx, dest, 0);
+    return !pdf_is_indirect(ctx, target) || has_num(pages, count, pdf_to_num(ctx, target));
+}
+
+// Drops the widgets that are on no page now (`annots`: sorted object numbers of every annotation on the
+// pages) and the fields left with no widgets. Returns 1 when `field` itself should go.
+// Throws on MuPDF errors; the caller is inside fz_try.
+static int prune_field(fz_context *ctx, pdf_obj *field, const int *annots, int count, int depth) {
+    if (depth > 32) return 0;
+    pdf_obj *kids = pdf_dict_get(ctx, field, PDF_NAME(Kids));
+    int n = pdf_array_len(ctx, kids);
+    if (n > 0) {
+        for (int i = n - 1; i >= 0; i--)
+            if (prune_field(ctx, pdf_array_get(ctx, kids, i), annots, count, depth + 1)) pdf_array_delete(ctx, kids, i);
+        return pdf_array_len(ctx, kids) == 0;
+    }
+    if (!pdf_name_eq(ctx, pdf_dict_get(ctx, field, PDF_NAME(Subtype)), PDF_NAME(Widget))) return 0;
+    int num = pdf_to_num(ctx, field);
+    return num > 0 && !has_num(annots, count, num);
+}
+
+// pdf_rearrange_pages makes a new catalog with only /Pages, /Outlines, /StructTreeRoot, /OCProperties
+// and named destinations. Puts back the old catalog's other entries (`old` is a copy of it), leaving out
+// destinations that point at dropped pages. `pages`: sorted object numbers of the pages now.
+// Throws on MuPDF errors; the caller is inside fz_try.
+static void restore_catalog(fz_context *ctx, pdf_document *pdf, pdf_obj *old, const int *pages, int count) {
+    pdf_obj *root = pdf_dict_get(ctx, pdf_trailer(ctx, pdf), PDF_NAME(Root));
+    pdf_obj *volatile dests = NULL;
+    fz_try(ctx) {
+        int n = pdf_dict_len(ctx, old);
+        for (int i = 0; i < n; i++) {
+            pdf_obj *key = pdf_dict_get_key(ctx, old, i);
+            pdf_obj *val = pdf_dict_get_val(ctx, old, i);
+            // MuPDF rebuilt these, or dropped them because they only pointed at dropped pages.
+            if (pdf_name_eq(ctx, key, PDF_NAME(Pages)) || pdf_name_eq(ctx, key, PDF_NAME(Outlines)) ||
+                pdf_name_eq(ctx, key, PDF_NAME(StructTreeRoot)) || pdf_name_eq(ctx, key, PDF_NAME(OCProperties)) ||
+                pdf_name_eq(ctx, key, PDF_NAME(Type)))
+                continue;
+            if (pdf_name_eq(ctx, key, PDF_NAME(Names))) {
+                // The new /Names holds only the kept /Dests; the other name trees (files, scripts, …) go back.
+                pdf_obj *names = pdf_dict_get(ctx, root, PDF_NAME(Names));
+                if (!names) {
+                    pdf_dict_put(ctx, root, key, val);
+                    continue;
+                }
+                int m = pdf_dict_len(ctx, val);
+                for (int j = 0; j < m; j++) {
+                    pdf_obj *tree = pdf_dict_get_key(ctx, val, j);
+                    if (!pdf_name_eq(ctx, tree, PDF_NAME(Dests)) && !pdf_dict_get(ctx, names, tree))
+                        pdf_dict_put(ctx, names, tree, pdf_dict_get_val(ctx, val, j));
+                }
+                continue;
+            }
+            if (pdf_dict_get(ctx, root, key)) continue;
+            if (!strcmp(pdf_to_name(ctx, key), "OpenAction") && !dest_is_kept(ctx, val, pages, count)) continue;
+            if (pdf_name_eq(ctx, key, PDF_NAME(Dests))) {
+                // Old-style named destinations (a plain dictionary), which MuPDF doesn't look at.
+                int m = pdf_dict_len(ctx, val);
+                dests = pdf_new_dict(ctx, pdf, m > 0 ? m : 1);
+                for (int j = 0; j < m; j++) {
+                    pdf_obj *dest = pdf_dict_get_val(ctx, val, j);
+                    if (dest_is_kept(ctx, dest, pages, count)) pdf_dict_put(ctx, dests, pdf_dict_get_key(ctx, val, j), dest);
+                }
+                pdf_dict_put(ctx, root, key, dests);
+                pdf_drop_obj(ctx, dests);
+                dests = NULL;
+                continue;
+            }
+            pdf_dict_put(ctx, root, key, val);
+        }
+    }
+    fz_always(ctx) pdf_drop_obj(ctx, dests);
+    fz_catch(ctx) fz_rethrow(ctx);
+}
+
+int smu_apply_plan(smu_doc *doc, const int *sources, const int *turns, int count, char *err, int errlen) {
+    fz_context *ctx = doc->ctx;
+    pdf_document *pdf = doc->pdf;
+    int *volatile list = NULL;     // page indexes for pdf_rearrange_pages
+    int *volatile used = NULL;     // original pages already listed once
+    int *volatile before = NULL;   // object numbers of the original pages
+    int *volatile after = NULL;    // object numbers of the pages now, sorted
+    int *volatile annots = NULL;   // object numbers of every annotation on the pages now, sorted
+    pdf_obj *volatile catalog = NULL;
+    pdf_obj *volatile husk = NULL;
+    fz_try(ctx) {
+        int pages = pdf_count_pages(ctx, pdf);
+        if (count <= 0) fz_throw(ctx, FZ_ERROR_ARGUMENT, "A PDF needs at least one page");
+        for (int i = 0; i < count; i++) {
+            if (sources[i] < 0 || sources[i] >= pages) fz_throw(ctx, FZ_ERROR_ARGUMENT, "There's no page %d", sources[i] + 1);
+            if (turns[i] % 90 != 0) fz_throw(ctx, FZ_ERROR_ARGUMENT, "Pages turn in quarter turns");
+        }
+        list = fz_malloc_array(ctx, count, int);
+        used = fz_calloc(ctx, (size_t)pages, sizeof(int));
+        before = fz_malloc_array(ctx, pages, int);
+        for (int p = 0; p < pages; p++) before[p] = pdf_to_num(ctx, pdf_lookup_page_obj(ctx, pdf, p));
+        pdf_obj *root = pdf_dict_get(ctx, pdf_trailer(ctx, pdf), PDF_NAME(Root));
+        catalog = pdf_copy_dict(ctx, root);
+        pdf_obj *acroform = pdf_dict_get(ctx, catalog, PDF_NAME(AcroForm));
+
+        // 1. A page listed again becomes a new page object at the end of the tree, so each copy can be
+        //    turned on its own and has its own annotations (pdf_rearrange_pages would list the same object).
+        for (int i = 0; i < count; i++) {
+            if (used[sources[i]]) {
+                list[i] = duplicate_page(ctx, pdf, acroform, pdf_lookup_page_obj(ctx, pdf, sources[i]));
+            } else {
+                list[i] = sources[i];
+                used[sources[i]] = 1;
+            }
+        }
+        // Every annotation names its page: pdf_rearrange_pages drops widgets without /P from their fields.
+        for (int i = 0; i < count; i++) {
+            pdf_obj *page = pdf_lookup_page_obj(ctx, pdf, list[i]);
+            pdf_obj *page_annots = pdf_dict_get(ctx, page, PDF_NAME(Annots));
+            int n = pdf_array_len(ctx, page_annots);
+            for (int j = 0; j < n; j++) {
+                pdf_obj *a = pdf_array_get(ctx, page_annots, j);
+                if (pdf_is_dict(ctx, a) && !pdf_dict_get(ctx, a, PDF_NAME(P))) pdf_dict_put(ctx, a, PDF_NAME(P), page);
+            }
+        }
+
+        // 2. The new page tree. Outlines, named destinations and links to dropped pages go.
+        pdf_rearrange_pages(ctx, pdf, count, list, PDF_CLEAN_STRUCTURE_KEEP);
+
+        after = fz_malloc_array(ctx, count, int);
+        int annot_count = 0;
+        for (int i = 0; i < count; i++) {
+            pdf_obj *page = pdf_lookup_page_obj(ctx, pdf, i);
+            after[i] = pdf_to_num(ctx, page);
+            annot_count += pdf_array_len(ctx, pdf_dict_get(ctx, page, PDF_NAME(Annots)));
+        }
+        qsort(after, (size_t)count, sizeof(int), compare_ints);
+        annots = fz_malloc_array(ctx, annot_count > 0 ? annot_count : 1, int);
+        int k = 0;
+        for (int i = 0; i < count; i++) {
+            pdf_obj *page_annots = pdf_dict_get(ctx, pdf_lookup_page_obj(ctx, pdf, i), PDF_NAME(Annots));
+            int n = pdf_array_len(ctx, page_annots);
+            for (int j = 0; j < n && k < annot_count; j++) annots[k++] = pdf_to_num(ctx, pdf_array_get(ctx, page_annots, j));
+        }
+        qsort(annots, (size_t)k, sizeof(int), compare_ints);
+
+        // 3. The rest of the old catalog: the form, page labels, metadata, …
+        restore_catalog(ctx, pdf, catalog, after, count);
+
+        // 4. Nothing that's left may reach a dropped page: the form loses its widgets, and each dropped page
+        //    object is emptied, so whatever still points at it (a structure tree, an article thread) can't
+        //    keep its content in the file.
+        pdf_obj *form_fields = pdf_dict_getp(ctx, pdf_trailer(ctx, pdf), "Root/AcroForm/Fields");
+        for (int i = pdf_array_len(ctx, form_fields) - 1; i >= 0; i--)
+            if (prune_field(ctx, pdf_array_get(ctx, form_fields, i), annots, k, 0)) pdf_array_delete(ctx, form_fields, i);
+        for (int p = 0; p < pages; p++) {
+            if (before[p] <= 0 || has_num(after, count, before[p])) continue;
+            husk = pdf_new_dict(ctx, pdf, 1);
+            pdf_update_object(ctx, pdf, before[p], husk);
+            pdf_drop_obj(ctx, husk);
+            husk = NULL;
+        }
+
+        // 5. Turns, on top of each page's own /Rotate.
+        for (int i = 0; i < count; i++) {
+            if (turns[i] == 0) continue;
+            pdf_obj *page = pdf_lookup_page_obj(ctx, pdf, i);
+            int rotate = pdf_dict_get_inheritable_int(ctx, page, PDF_NAME(Rotate)) + turns[i];
+            rotate = ((rotate % 360) + 360) % 360;
+            pdf_dict_put_int(ctx, page, PDF_NAME(Rotate), (rotate + 45) / 90 * 90 % 360);
+        }
+    }
+    fz_always(ctx) {
+        pdf_drop_obj(ctx, husk);
+        pdf_drop_obj(ctx, catalog);
+        fz_free(ctx, annots);
+        fz_free(ctx, after);
+        fz_free(ctx, before);
+        fz_free(ctx, used);
+        fz_free(ctx, list);
+    }
+    fz_catch(ctx) return caught(ctx, err, errlen);
+    return SMU_OK;
+}
+
 // MARK: forms
 
 static int is_on(fz_context *ctx, pdf_obj *widget) {
