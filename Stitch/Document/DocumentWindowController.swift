@@ -625,6 +625,32 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
+    /// Writes the pages (slot ids) to a new PDF in the save folder and opens it in a new tab. The document itself
+    /// isn't changed: no History entry, nothing unsaved.
+    func extractPages(_ ids: Set<UUID>) {
+        let chosen = session.plan.slots.indices.filter { ids.contains(session.plan.slots[$0].id) }
+        guard !chosen.isEmpty, !refusedWhilePagesPending() else { return }
+        pdfView.commitEditing()
+        let values = formChanges()
+        let folder = prefs.saveFolder
+        let base = OutputNaming.extractBaseName(original: session.original, displayPages: chosen)
+        let destination = OutputNaming.uniqueURL(in: folder, base: base, ext: "pdf")
+        let others = documents?.windows.filter { $0 !== self }.map(\.session.original) ?? []
+        let request = session.extractRequest(Set(chosen.map { session.plan.slots[$0].id }), formValues: values,
+                                             to: destination, protected: others)
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { Result { try SaveCopy.run(request) } }.value
+            switch result {
+            case .success(let outcome):
+                documents?.noteRecent(outcome.url)
+                documents?.open(outcome.url)
+                showToast("Extracted to \(FileManager.default.displayName(atPath: folder.path))", reveal: outcome.url)
+            case .failure(let error):
+                showToast("Couldn't extract the pages: \(error.localizedDescription)")
+            }
+        }
+    }
+
     private func baselineAfterSave() {
         refreshDirty()
     }

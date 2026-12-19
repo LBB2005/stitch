@@ -43,4 +43,15 @@ enum OutputNaming {
         while exists(candidate(n)) { n += 1 }
         return candidate(n)
     }
+
+    /// The name of an extract: `Lease (page 3)`, `Lease (pages 3–5)` for a run, `Lease (2 pages)` otherwise.
+    /// `displayPages` are 0-based.
+    static func extractBaseName(original: URL, displayPages: [Int]) -> String {
+        let name = original.deletingPathExtension().lastPathComponent
+        let pages = Array(Set(displayPages)).sorted()
+        guard let first = pages.first, let last = pages.last else { return name }
+        if pages.count == 1 { return "\(name) (page \(first + 1))" }
+        if last - first + 1 == pages.count { return "\(name) (pages \(first + 1)–\(last + 1))" }
+        return "\(name) (\(pages.count) pages)"
+    }
 }

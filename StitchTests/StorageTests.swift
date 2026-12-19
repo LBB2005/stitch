@@ -30,6 +30,13 @@ final class StorageTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(Profile.self, from: Data(json.utf8)).firstName, "Liam")
     }
 
+    func testExtractBaseName() {
+        let lease = URL(fileURLWithPath: "/tmp/Lease.pdf")
+        XCTAssertEqual(OutputNaming.extractBaseName(original: lease, displayPages: [2]), "Lease (page 3)")
+        XCTAssertEqual(OutputNaming.extractBaseName(original: lease, displayPages: [2, 3, 4]), "Lease (pages 3–5)")
+        XCTAssertEqual(OutputNaming.extractBaseName(original: lease, displayPages: [0, 2]), "Lease (2 pages)")
+    }
+
     func testProfileRoundTrips() throws {
         var profile = Profile(firstName: "A", lastName: "B", emails: [Profile.Email(address: "c"), Profile.Email(label: "School", address: "g")],
                               phone: "d", studentID: "e", dateOfBirth: "f", passportNumber: "X1234567", driversLicense: "D7654321")

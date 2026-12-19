@@ -423,6 +423,57 @@ final class EditSessionTests: XCTestCase {
     override func setUpWithError() throws { fx = try Fixtures() }
     override func tearDown() { fx.cleanUp() }
 
+    private func extractSession(pages: Int = 4) throws -> (EditSession, URL) {
+        let url = fx.textPDF("Lease.pdf", pages: pages, label: "Lease")
+        return (try EditSession(original: url, password: nil), url)
+    }
+
+    func testExtractNeverUsesTheOriginalPath() throws {
+        let (session, original) = try extractSession()
+        defer { session.close() }
+        let ids = Set(session.plan.slots.prefix(1).map(\.id))
+        let before = try fx.digest(original)
+        let request = session.extractRequest(ids, formValues: [:], to: original)
+        XCTAssertThrowsError(try SaveCopy.run(request)) {
+            XCTAssertEqual(($0 as? SaveCopy.Failure)?.errorDescription, SaveCopy.Failure.wouldReplaceOriginal.errorDescription)
+        }
+        XCTAssertEqual(try fx.digest(original), before)
+    }
+
+    func testExtractKeepsOnlyTheChosenPagesAndTheirOverlays() throws {
+        let (session, _) = try extractSession()
+        defer { session.close() }
+        func box(_ page: Int, _ text: String) -> Overlay {
+            Overlay(page: page, rect: CGRect(x: 100, y: 300, width: 160, height: 24), rotation: 0, kind: .text(TextBox(text: text)))
+        }
+        for (page, text) in [(0, "On one"), (2, "On three"), (3, "On four")] { session.add(box(page, text), actionName: "Text Box") }
+        let ids = Set([session.plan.slots[2].id, session.plan.slots[3].id])
+        let out = fx.url("Lease (pages 3–4).pdf")
+        let request = session.extractRequest(ids, formValues: [:], to: out)
+        XCTAssertEqual(request.plan?.slots.map(\.source), [2, 3])
+        XCTAssertEqual(request.overlays.map(\.page).sorted(), [0, 1])
+        let result = try SaveCopy.run(request)
+        XCTAssertEqual(result.url, out)
+        let saved = try MuPDFDocument(url: out)
+        XCTAssertEqual(saved.pageCount, 2)
+        let first = String(String.UnicodeScalarView(try saved.chars(onPage: 0).map(\.scalar)))
+        XCTAssertTrue(first.contains("Lease page 3") && first.contains("On three") && !first.contains("On one"))
+        XCTAssertEqual(session.plan.slots.count, 4, "the document itself is unchanged")
+        XCTAssertTrue(session.history.entries.allSatisfy { $0.summary != "Extracted" })
+    }
+
+    func testExtractOfProtectedPDFKeepsPassword() throws {
+        let src = fx.textPDF("Secret.pdf", pages: 3, label: "Secret")
+        let locked = fx.url("Locked.pdf")
+        XCTAssertTrue(try XCTUnwrap(PDFDocument(url: src)).write(to: locked, withOptions: [.userPasswordOption: "pw", .ownerPasswordOption: "owner"]))
+        let session = try EditSession(original: locked, password: "pw")
+        defer { session.close() }
+        let out = fx.url("Locked (page 2).pdf")
+        _ = try SaveCopy.run(session.extractRequest(Set([session.plan.slots[1].id]), formValues: [:], to: out))
+        XCTAssertThrowsError(try MuPDFDocument(url: out)) { XCTAssertEqual($0 as? MuPDFDocument.Failure, .needsPassword) }
+        XCTAssertEqual(try MuPDFDocument(url: out, password: "pw").pageCount, 1)
+    }
+
     func testOverlaysUndoAndRedo() throws {
         let session = try EditSession(original: fx.textPDF("Lease.pdf", pages: 1, label: "Lease"), password: nil)
         defer { session.close() }

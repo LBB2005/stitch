@@ -537,6 +537,24 @@ final class EditSession {
                          workDir: workDir)
     }
 
+    /// A request that writes only these pages (slot ids, in display order) to `destination`: the text edits, moves,
+    /// form values and password carry over, and so do the overlays on those pages, remapped to the new page numbers.
+    func extractRequest(_ ids: Set<UUID>, formValues values: [String: String], to destination: URL,
+                        protected: [URL] = []) -> SaveCopy.Request {
+        let subset = plan.subset(ids)
+        var request = saveRequest(fallbackFolder: destination.deletingLastPathComponent(), exactDestination: destination,
+                                  protected: protected)
+        request.plan = subset
+        request.formValues = values
+        request.overlays = overlays.compactMap { overlay in
+            guard let slot = plan.slot(at: overlay.page), let index = subset.index(of: slot.id) else { return nil }
+            var moved = overlay
+            moved.page = index
+            return moved
+        }
+        return request
+    }
+
     func didSave(to url: URL, fileID: SaveCopy.FileID? = nil) {
         savedCopy = url
         savedCopyID = fileID
