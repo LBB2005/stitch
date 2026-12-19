@@ -220,10 +220,10 @@ final class PagePlanTests: XCTestCase {
 
     /// A hand-built two-page PDF with the catalog entries PDFKit never writes: an /AcroForm (on page 1, "Name",
     /// a field that is its own widget, and "Code", a field with one widget kid that doesn't name its page),
-    /// a structure tree, /PageLabels,
-    /// /Lang, and an /OpenAction and old-style /Dests that point at page 1. `heavy` draws 300 KB of
-    /// incompressible image on page 1.
-    private func catalogPDF(_ name: String, heavy: Bool = false) -> URL {
+    /// a structure tree, /PageLabels, /Lang, and an /OpenAction and old-style /Dests that point at page 1.
+    /// `heavy` draws 300 KB of incompressible image on page 1. `orphan` adds a third field, "Orphan", whose
+    /// widget is on no page (some form generators make these).
+    private func catalogPDF(_ name: String, heavy: Bool = false, orphan: Bool = false) -> URL {
         func stream(_ dict: String, _ body: Data) -> Data {
             var d = Data("<< \(dict) /Length \(body.count) >>\nstream\n".utf8)
             d.append(body)
@@ -256,7 +256,7 @@ final class PagePlanTests: XCTestCase {
             << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 11 0 R \
             /Resources << /Font << /F1 7 0 R >> >> /StructParents 1 >>
             """.utf8),
-            Data("<< /Fields [8 0 R 9 0 R] /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv 7 0 R >> >> >>".utf8),
+            Data("<< /Fields [8 0 R 9 0 R\(orphan ? " 17 0 R" : "")] /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv 7 0 R >> >> >>".utf8),
             stream("", page1),
             Data("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".utf8),
             Data("""
@@ -274,7 +274,7 @@ final class PagePlanTests: XCTestCase {
             stream("/Type /XObject /Subtype /Image /Width \(heavy ? 400 : 1) /Height \(heavy ? 250 : 1) /ColorSpace /DeviceRGB /BitsPerComponent 8",
                    heavy ? pixels : Data([0, 0, 0])),
             Data("<< /Type /StructElem /S /P /P 13 0 R /Pg 4 0 R /K 0 >>".utf8),
-        ]
+        ] + (orphan ? [Data("<< /Type /Annot /Subtype /Widget /FT /Tx /T (Orphan) /V (kept) /Rect [0 0 0 0] /F 2 >>".utf8)] : [])
         var file = Data("%PDF-1.7\n".utf8)
         var offsets: [Int] = []
         for (i, body) in objects.enumerated() {
@@ -331,7 +331,7 @@ final class PagePlanTests: XCTestCase {
             var code: CGPDFDictionaryRef?
             XCTAssertTrue(CGPDFArrayGetDictionary(fields, 1, &code))
             XCTAssertEqual(code.flatMap { array($0, "Kids") }.map(CGPDFArrayGetCount), 1, "Code keeps its widget")
-            XCTAssertNotNil(dictionary(catalog, "PageLabels"))
+            XCTAssertNil(dictionary(catalog, "PageLabels"), "labels go by index, so they'd name the wrong pages")
             XCTAssertNotNil(dictionary(catalog, "StructTreeRoot"))
             var lang: CGPDFStringRef?
             XCTAssertTrue(CGPDFDictionaryGetString(catalog, "Lang", &lang))
@@ -383,7 +383,49 @@ final class PagePlanTests: XCTestCase {
             XCTAssertEqual(dictionary(catalog, "AcroForm").flatMap { array($0, "Fields") }.map(CGPDFArrayGetCount), 0)
             XCTAssertNil(array(catalog, "OpenAction"))
             XCTAssertEqual(dictionary(catalog, "Dests").map(CGPDFDictionaryGetCount), 1)
+            XCTAssertNil(dictionary(catalog, "PageLabels"))
+        }
+    }
+
+    func testTurningPagesKeepsPageLabels() throws {
+        let doc = try MuPDFDocument(url: catalogPDF("catalog.pdf"))
+        try doc.apply(PagePlan(slots: [PageSlot(id: UUID(), source: 0, turn: 90), PageSlot(id: UUID(), source: 1, turn: 0)]))
+        let out = fx.url("catalog-turned.pdf")
+        try doc.save(to: out)
+        try withCatalog(out) { catalog in
             XCTAssertNotNil(dictionary(catalog, "PageLabels"))
         }
+    }
+
+    /// The names of the fields the saved file's /AcroForm lists at its top level.
+    private func topLevelFieldNames(_ url: URL) throws -> [String] {
+        var names: [String] = []
+        try withCatalog(url) { catalog in
+            let fields = try XCTUnwrap(dictionary(catalog, "AcroForm").flatMap { array($0, "Fields") })
+            for i in 0..<CGPDFArrayGetCount(fields) {
+                var field: CGPDFDictionaryRef?
+                var title: CGPDFStringRef?
+                guard CGPDFArrayGetDictionary(fields, i, &field), let field, CGPDFDictionaryGetString(field, "T", &title),
+                      let title, let name = CGPDFStringCopyTextString(title) else { continue }
+                names.append(name as String)
+            }
+        }
+        return names
+    }
+
+    func testFieldsOnNoPageSurvive() throws {
+        // Reordering keeps every field, including one whose widget was never on a page.
+        let doc = try MuPDFDocument(url: catalogPDF("orphan.pdf", orphan: true))
+        try doc.apply(PagePlan(slots: [PageSlot(id: UUID(), source: 1, turn: 0), PageSlot(id: UUID(), source: 0, turn: 0)]))
+        let out = fx.url("orphan-reversed.pdf")
+        try doc.save(to: out)
+        XCTAssertEqual(try topLevelFieldNames(out), ["Name", "Code", "Orphan"])
+
+        // Dropping page 1 removes only its widgets' fields.
+        let dropping = try MuPDFDocument(url: catalogPDF("orphan2.pdf", orphan: true))
+        try dropping.apply(PagePlan(slots: [PageSlot(id: UUID(), source: 1, turn: 0)]))
+        let dropped = fx.url("orphan-dropped.pdf")
+        try dropping.save(to: dropped)
+        XCTAssertEqual(try topLevelFieldNames(dropped), ["Orphan"])
     }
 }

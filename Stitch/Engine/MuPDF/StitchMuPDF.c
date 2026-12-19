@@ -714,28 +714,60 @@ static int dest_is_kept(fz_context *ctx, pdf_obj *dest, const int *pages, int co
     return !pdf_is_indirect(ctx, target) || has_num(pages, count, pdf_to_num(ctx, target));
 }
 
-// Drops the widgets that are on no page now (`annots`: sorted object numbers of every annotation on the
-// pages) and the fields left with no widgets. Returns 1 when `field` itself should go.
-// Throws on MuPDF errors; the caller is inside fz_try.
-static int prune_field(fz_context *ctx, pdf_obj *field, const int *annots, int count, int depth) {
+// Sorted object numbers of annotations, for `prune_field`.
+typedef struct {
+    const int *nums;
+    int count;
+} num_set;
+
+// Drops the widgets that were on a dropped page (`dropped`) and aren't on any page now (`kept`), and the
+// fields that only had such widgets. Widgets that were never on a page (some form generators make them)
+// stay. Returns 1 when `field` itself should go. Throws on MuPDF errors; the caller is inside fz_try.
+static int prune_field(fz_context *ctx, pdf_obj *field, num_set dropped, num_set kept, int depth) {
     if (depth > 32) return 0;
     pdf_obj *kids = pdf_dict_get(ctx, field, PDF_NAME(Kids));
     int n = pdf_array_len(ctx, kids);
     if (n > 0) {
         for (int i = n - 1; i >= 0; i--)
-            if (prune_field(ctx, pdf_array_get(ctx, kids, i), annots, count, depth + 1)) pdf_array_delete(ctx, kids, i);
+            if (prune_field(ctx, pdf_array_get(ctx, kids, i), dropped, kept, depth + 1)) pdf_array_delete(ctx, kids, i);
         return pdf_array_len(ctx, kids) == 0;
     }
     if (!pdf_name_eq(ctx, pdf_dict_get(ctx, field, PDF_NAME(Subtype)), PDF_NAME(Widget))) return 0;
     int num = pdf_to_num(ctx, field);
-    return num > 0 && !has_num(annots, count, num);
+    return has_num(dropped.nums, dropped.count, num) && !has_num(kept.nums, kept.count, num);
+}
+
+// Sorted object numbers of the annotations on the pages with these indexes. Free with fz_free.
+// Throws on MuPDF errors; the caller is inside fz_try.
+static int *page_annot_nums(fz_context *ctx, pdf_document *pdf, const int *indexes, int count, int *out_count) {
+    int total = 0;
+    for (int i = 0; i < count; i++)
+        total += pdf_array_len(ctx, pdf_dict_get(ctx, pdf_lookup_page_obj(ctx, pdf, indexes[i]), PDF_NAME(Annots)));
+    int *nums = fz_malloc_array(ctx, total > 0 ? total : 1, int);
+    volatile int k = 0;
+    fz_try(ctx) {
+        for (int i = 0; i < count; i++) {
+            pdf_obj *annots = pdf_dict_get(ctx, pdf_lookup_page_obj(ctx, pdf, indexes[i]), PDF_NAME(Annots));
+            int n = pdf_array_len(ctx, annots);
+            for (int j = 0; j < n && k < total; j++) nums[k++] = pdf_to_num(ctx, pdf_array_get(ctx, annots, j));
+        }
+    }
+    fz_catch(ctx) {
+        fz_free(ctx, nums);
+        fz_rethrow(ctx);
+    }
+    qsort(nums, (size_t)k, sizeof(int), compare_ints);
+    *out_count = k;
+    return nums;
 }
 
 // pdf_rearrange_pages makes a new catalog with only /Pages, /Outlines, /StructTreeRoot, /OCProperties
 // and named destinations. Puts back the old catalog's other entries (`old` is a copy of it), leaving out
-// destinations that point at dropped pages. `pages`: sorted object numbers of the pages now.
-// Throws on MuPDF errors; the caller is inside fz_try.
-static void restore_catalog(fz_context *ctx, pdf_document *pdf, pdf_obj *old, const int *pages, int count) {
+// destinations that point at dropped pages, and /PageLabels unless the pages kept their order
+// (`same_order`): labels are given by page index, so after a move or drop they'd name the wrong pages.
+// `pages`: sorted object numbers of the pages now. Throws on MuPDF errors; the caller is inside fz_try.
+static void restore_catalog(fz_context *ctx, pdf_document *pdf, pdf_obj *old, const int *pages, int count,
+                            int same_order) {
     pdf_obj *root = pdf_dict_get(ctx, pdf_trailer(ctx, pdf), PDF_NAME(Root));
     pdf_obj *volatile dests = NULL;
     fz_try(ctx) {
@@ -764,6 +796,7 @@ static void restore_catalog(fz_context *ctx, pdf_document *pdf, pdf_obj *old, co
                 continue;
             }
             if (pdf_dict_get(ctx, root, key)) continue;
+            if (pdf_name_eq(ctx, key, PDF_NAME(PageLabels)) && !same_order) continue;
             if (!strcmp(pdf_to_name(ctx, key), "OpenAction") && !dest_is_kept(ctx, val, pages, count)) continue;
             if (pdf_name_eq(ctx, key, PDF_NAME(Dests))) {
                 // Old-style named destinations (a plain dictionary), which MuPDF doesn't look at.
@@ -793,6 +826,7 @@ int smu_apply_plan(smu_doc *doc, const int *sources, const int *turns, int count
     int *volatile before = NULL;   // object numbers of the original pages
     int *volatile after = NULL;    // object numbers of the pages now, sorted
     int *volatile annots = NULL;   // object numbers of every annotation on the pages now, sorted
+    int *volatile gone = NULL;     // dropped original pages' indexes, then their annotations' object numbers
     pdf_obj *volatile catalog = NULL;
     pdf_obj *volatile husk = NULL;
     fz_try(ctx) {
@@ -820,6 +854,18 @@ int smu_apply_plan(smu_doc *doc, const int *sources, const int *turns, int count
                 used[sources[i]] = 1;
             }
         }
+        // The annotations of the pages that are dropped, before pdf_rearrange_pages forgets those pages.
+        int gone_pages = 0;
+        gone = fz_malloc_array(ctx, pages, int);
+        for (int p = 0; p < pages; p++)
+            if (!used[p]) gone[gone_pages++] = p;
+        int gone_count = 0;
+        int *gone_annots = page_annot_nums(ctx, pdf, gone, gone_pages, &gone_count);
+        fz_free(ctx, gone);
+        gone = gone_annots;
+        int same_order = count == pages;
+        for (int i = 0; i < count && same_order; i++) same_order = sources[i] == i;
+
         // Every annotation names its page: pdf_rearrange_pages drops widgets without /P from their fields.
         for (int i = 0; i < count; i++) {
             pdf_obj *page = pdf_lookup_page_obj(ctx, pdf, list[i]);
@@ -835,31 +881,25 @@ int smu_apply_plan(smu_doc *doc, const int *sources, const int *turns, int count
         pdf_rearrange_pages(ctx, pdf, count, list, PDF_CLEAN_STRUCTURE_KEEP);
 
         after = fz_malloc_array(ctx, count, int);
-        int annot_count = 0;
         for (int i = 0; i < count; i++) {
-            pdf_obj *page = pdf_lookup_page_obj(ctx, pdf, i);
-            after[i] = pdf_to_num(ctx, page);
-            annot_count += pdf_array_len(ctx, pdf_dict_get(ctx, page, PDF_NAME(Annots)));
+            after[i] = pdf_to_num(ctx, pdf_lookup_page_obj(ctx, pdf, i));
+            list[i] = i;   // done with the rearrange list: now it numbers the new pages
         }
         qsort(after, (size_t)count, sizeof(int), compare_ints);
-        annots = fz_malloc_array(ctx, annot_count > 0 ? annot_count : 1, int);
-        int k = 0;
-        for (int i = 0; i < count; i++) {
-            pdf_obj *page_annots = pdf_dict_get(ctx, pdf_lookup_page_obj(ctx, pdf, i), PDF_NAME(Annots));
-            int n = pdf_array_len(ctx, page_annots);
-            for (int j = 0; j < n && k < annot_count; j++) annots[k++] = pdf_to_num(ctx, pdf_array_get(ctx, page_annots, j));
-        }
-        qsort(annots, (size_t)k, sizeof(int), compare_ints);
+        int annot_count = 0;
+        annots = page_annot_nums(ctx, pdf, list, count, &annot_count);
 
-        // 3. The rest of the old catalog: the form, page labels, metadata, …
-        restore_catalog(ctx, pdf, catalog, after, count);
+        // 3. The rest of the old catalog: the form, metadata, … (and page labels if the order is unchanged).
+        restore_catalog(ctx, pdf, catalog, after, count, same_order);
 
-        // 4. Nothing that's left may reach a dropped page: the form loses its widgets, and each dropped page
+        // 4. Nothing that's left may reach a dropped page: the form loses that page's widgets, and each dropped page
         //    object is emptied, so whatever still points at it (a structure tree, an article thread) can't
         //    keep its content in the file.
         pdf_obj *form_fields = pdf_dict_getp(ctx, pdf_trailer(ctx, pdf), "Root/AcroForm/Fields");
         for (int i = pdf_array_len(ctx, form_fields) - 1; i >= 0; i--)
-            if (prune_field(ctx, pdf_array_get(ctx, form_fields, i), annots, k, 0)) pdf_array_delete(ctx, form_fields, i);
+            if (prune_field(ctx, pdf_array_get(ctx, form_fields, i), (num_set){gone, gone_count},
+                            (num_set){annots, annot_count}, 0))
+                pdf_array_delete(ctx, form_fields, i);
         for (int p = 0; p < pages; p++) {
             if (before[p] <= 0 || has_num(after, count, before[p])) continue;
             husk = pdf_new_dict(ctx, pdf, 1);
@@ -880,6 +920,7 @@ int smu_apply_plan(smu_doc *doc, const int *sources, const int *turns, int count
     fz_always(ctx) {
         pdf_drop_obj(ctx, husk);
         pdf_drop_obj(ctx, catalog);
+        fz_free(ctx, gone);
         fz_free(ctx, annots);
         fz_free(ctx, after);
         fz_free(ctx, before);

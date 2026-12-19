@@ -160,7 +160,9 @@ final class MuPDFDocument: @unchecked Sendable {
 
     /// Rebuilds the pages in the plan's order: reordered, turned, dropped and duplicated. Does nothing when
     /// the plan is the identity for this document (an identity plan with fewer slots than pages still drops
-    /// the pages after them, as Extract needs).
+    /// the pages after them, as Extract needs). If it throws because the plan is bad (no pages, a page that
+    /// doesn't exist, a turn that isn't a quarter turn), the document is unchanged; if it throws for any other
+    /// reason, the document is left half rebuilt and must be discarded, not saved or used again.
     func apply(_ plan: PagePlan) throws {
         guard !(plan.isIdentity && plan.slots.count == pageCount) else { return }
         let sources = plan.slots.map { Int32($0.source) }
