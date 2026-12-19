@@ -5,9 +5,24 @@ import Foundation
 /// "Applicant Email", "Phone #", "DOB", "USC ID", "Zip"… Fields about someone else (emergency contact,
 /// parent, employer, reference) are never matched.
 enum AutoFill {
-    static func match(_ fieldName: String) -> ProfileItem? {
+    /// What a field's name (or tooltip) says: one of your details, a field that must stay out of Fill My
+    /// Info (someone else's, or about a document rather than its number), or nothing either way.
+    enum Verdict: Equatable, Sendable {
+        case item(ProfileItem)
+        case excluded
+        case noMatch
+
+        var item: ProfileItem? {
+            if case .item(let item) = self { return item }
+            return nil
+        }
+    }
+
+    static func match(_ fieldName: String) -> ProfileItem? { verdict(fieldName).item }
+
+    static func verdict(_ fieldName: String) -> Verdict {
         let words = tokens(fieldName)
-        guard !words.isEmpty else { return nil }
+        guard !words.isEmpty else { return .noMatch }
         let joined = words.joined()
         let set = Set(words)
         func has(_ w: String) -> Bool { set.contains(w) }
@@ -17,51 +32,51 @@ enum AutoFill {
         let someoneElse = ["emergency", "parent", "guardian", "mother", "father", "spouse", "employer", "company",
                            "reference", "supervisor", "contact2", "beneficiary", "physician", "doctor", "insurance",
                            "witness", "landlord", "manager", "agent", "recipient"]
-        if someoneElse.contains(where: { joined.contains($0) }) { return nil }
+        if someoneElse.contains(where: { joined.contains($0) }) { return .excluded }
 
         // ID numbers. Fields about the document rather than its number (expiry, country or state of issue,
         // class) are left alone. A bare "License Number" may be a professional license, so it needs "driver".
         if contains("passport") {
             let aboutIt = ["expir", "issu", "country", "date", "place", "nationality", "valid", "photo", "type"]
-            return aboutIt.contains(where: contains) ? nil : .passportNumber
+            return aboutIt.contains(where: contains) ? .excluded : .item(.passportNumber)
         }
         if (contains("licen") && (contains("driver") || has("dl"))) || hasAny(["dl", "dln", "dlnumber", "dlno"])
             || (contains("driver") && hasAny(["id", "number", "no"])) {
             let aboutIt = ["expir", "issu", "class", "date", "valid", "state", "restriction", "endorse", "country"]
-            return aboutIt.contains(where: contains) ? nil : .driversLicense
+            return aboutIt.contains(where: contains) ? .excluded : .item(.driversLicense)
         }
 
-        if contains("email") || (has("e") && has("mail")) { return .email }
-        if hasAny(["phone", "tel", "telephone", "mobile", "cell", "cellphone"]) || contains("phone") { return .phone }
-        if has("dob") || contains("birth") { return .dateOfBirth }
+        if contains("email") || (has("e") && has("mail")) { return .item(.email) }
+        if hasAny(["phone", "tel", "telephone", "mobile", "cell", "cellphone"]) || contains("phone") { return .item(.phone) }
+        if has("dob") || contains("birth") { return .item(.dateOfBirth) }
         if contains("studentid") || contains("studentnumber") || contains("studentno") || joined == "uscid"
             || contains("uscid") || (has("student") && hasAny(["id", "number", "no"])) || joined == "sid" {
-            return .studentID
+            return .item(.studentID)
         }
 
-        if hasAny(["zip", "zipcode", "postcode", "postal"]) || contains("zipcode") || contains("postalcode") { return .zip }
-        if has("city") || has("town") { return .city }
-        if (has("state") || has("province")) && !contains("statement") { return .state }
-        if has("country") { return .country }
-        if contains("address2") || contains("addressline2") || hasAny(["apt", "apartment", "suite", "unit"]) { return .street2 }
+        if hasAny(["zip", "zipcode", "postcode", "postal"]) || contains("zipcode") || contains("postalcode") { return .item(.zip) }
+        if has("city") || has("town") { return .item(.city) }
+        if (has("state") || has("province")) && !contains("statement") { return .item(.state) }
+        if has("country") { return .item(.country) }
+        if contains("address2") || contains("addressline2") || hasAny(["apt", "apartment", "suite", "unit"]) { return .item(.street2) }
         if contains("street") || contains("address1") || contains("addressline1") || has("addr") || has("address") {
-            return .street
+            return .item(.street)
         }
 
         if contains("firstname") || contains("givenname") || has("fname") || joined == "first" || (has("first") && has("name")) {
-            return .firstName
+            return .item(.firstName)
         }
         if contains("lastname") || contains("surname") || contains("familyname") || has("lname") || joined == "last"
             || (has("last") && has("name")) {
-            return .lastName
+            return .item(.lastName)
         }
         let notAPersonName = ["school", "college", "university", "course", "class", "file", "user", "program",
                               "business", "organization", "org", "event", "project", "product", "middle", "nick"]
         if has("name") || contains("fullname") || contains("yourname") || contains("printname") {
-            if notAPersonName.contains(where: { joined.contains($0) }) { return nil }
-            return .fullName
+            if notAPersonName.contains(where: { joined.contains($0) }) { return .excluded }
+            return .item(.fullName)
         }
-        return nil
+        return .noMatch
     }
 
     /// The email whose label the field names ("School Email" → your email labelled School), else nil for
@@ -120,7 +135,11 @@ extension AutoFill {
     /// and whether the field already has something in it (those are left alone).
     static func plan(fields: [Field], profile: Profile, address: Profile.Address?) -> [FieldMatch] {
         fields.compactMap { field in
-            guard let item = match(field.name) ?? field.toolTip.flatMap(match) else { return nil }
+            // The tooltip only speaks when the name says nothing either way: a field named as someone
+            // else's ("Guardian_Phone") stays empty even with a generic tooltip ("Phone number").
+            let byName = verdict(field.name)
+            let chosen = byName == .noMatch ? field.toolTip.map(verdict) ?? .noMatch : byName
+            guard let item = chosen.item else { return nil }
             let value = item == .email ? profile.value(.email, email: emailIndex(for: field, in: profile))
                                        : profile.value(item, address: address)
             guard !value.isEmpty else { return nil }

@@ -480,3 +480,9 @@ BugScanM10Tests.swift:29: error: -[StitchTests.BugScanM10Tests testSomeoneElsesF
 ** TEST FAILED **
 ```
 (testTooltipStillFillsAFieldWithAMeaninglessName and testSomeoneElsesTooltipStillKeepsItEmpty pass.)
+
+## Pass: M10 fixed
+- Changed: Stitch/Engine/AutoFill.swift: new `Verdict` (`.item`, `.excluded`, `.noMatch`) and `verdict(_:)` (the old `match` body; someone-else names, passport/licence "about the document" names and not-a-person names return `.excluded`); `match` is now `verdict(...).item`, so its callers and SignEditTests are unchanged. `plan` consults the tooltip only when the name's verdict is `.noMatch`.
+- Test: BugScanM10Tests (2 of 4 red) -> green; SidebarTests green
+- check.sh: PASS C1, PASS C2 (264 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1/H2/H4/H6/M1/M3-M9 and Verify H5 as missing; they're all in git log), PASS C5 (15 graded PASS), FAIL C6 (M11-M14 still open, expected)
+- Next: M10 needs grading. Next open bug: M11.
