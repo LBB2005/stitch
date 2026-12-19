@@ -31,6 +31,8 @@ struct ArrangeView: View {
             OrderSwitch()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 2)
+            // A Merge that fails comes back here: say why.
+            if let banner = model.banner, case .error = banner { BannerView(banner: banner) }
 
             Well(padding: Self.wellPadding) {
                 if tiles.isEmpty {

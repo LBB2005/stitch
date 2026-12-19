@@ -449,6 +449,8 @@ final class AppModel {
     private func fail(message: String) {
         banner = .error(message)
         go(returnScreen == .working ? .home : returnScreen, forward: false)
+        // With the panel closed nobody sees the banner: say it the way a finished job does.
+        if panel?.isOpen != true { Notifier.shared.post(title: "Stitch couldn't finish", body: message) }
     }
 
     func startOver() {

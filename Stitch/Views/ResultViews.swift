@@ -38,6 +38,8 @@ struct DoneView: View {
     var body: some View {
         if let result = model.result {
             VStack(spacing: 12) {
+                // A Split into Parts that fails comes back here: say why.
+                if let banner = model.banner, case .error = banner { BannerView(banner: banner) }
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 34))
                     .foregroundStyle(.green)

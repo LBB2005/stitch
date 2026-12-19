@@ -507,3 +507,9 @@ BugScanM12Tests.swift:114: error: -[StitchTests.BugScanM12Tests testDoneShowsAnE
 BugScanM12Tests.swift:100: error: -[StitchTests.BugScanM12Tests testFailedMergeFromArrangeShowsTheError] : XCTAssertTrue failed - Arrange doesn't show why the merge failed ("“outlined-….pdf” couldn’t be moved to “Saved” because either the former doesn’t exist, or the folder containing the latter doesn’t exist."); it shows: arrangepagespagesjsortedbylecturenumberuseorderaddeddragtoreorderhoverapageandclickxtodropitfilenamelecturepdfsavetosavedvpagessavedcancelsavetomerge
 ** TEST FAILED **
 ```
+
+## Pass: M12 fixed
+- Changed: Stitch/Views/ArrangeView.swift and Stitch/Views/ResultViews.swift (DoneView): draw `BannerView` when `model.banner` is an error (a failed Merge comes back to Arrange, a failed Split into Parts to Done); the LibreOffice notice stays Home-only (Arrange already says "Left out … needs LibreOffice"). Stitch/App/AppModel.swift: `fail` posts a notification ("Stitch couldn't finish" + the message) when the panel isn't open, the way `finish` does on success.
+- Test: BugScanM12Tests (2 tests) red -> green
+- check.sh: PASS C1, PASS C2 (267 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1…M11 and Verify H5 as missing; they're all in git log), PASS C5 (17 graded PASS), FAIL C6 (M12-M14 open before this commit, expected)
+- Next: M12 needs grading. The notification path isn't covered by the test (Notifier has no seam and the repro could only use existing API). The test reads the drawn screen with Vision on a white background (hosted SwiftUI exposes no accessibility tree here). Next open bug: M13.
