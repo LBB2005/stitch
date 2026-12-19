@@ -7,18 +7,27 @@ import PDFKit
 /// - `original` is read, never written. Its name only changes when the person renames it from the
 ///   title (`moved(to:)`); its contents never do.
 /// - The viewer shows a working copy in the document's temp folder: the original plus `textEdits` and
-///   `moves`, applied by MuPDF, so what you see is what gets saved. Overlays are drawn on top of it by the viewer.
+///   `moves`, then `plan` (pages reordered, turned, deleted, duplicated), applied by MuPDF, so what you see is
+///   what gets saved. Overlays are drawn on top of it by the viewer.
 /// - Save Copy applies everything to the original afresh and writes a new file (`SaveCopy`).
+/// - Pages: callers (the viewer, the panels) speak **display** pages, the working copy's page indexes.
+///   `textEdits`, `moves` and the caches are keyed by **source** page, the original's, so a duplicated page
+///   shows its edits on every copy; the methods below convert at the boundary and hand back values whose
+///   `page` is the display page asked for. `overlays` and History entries hold display pages, moved along by
+///   every page action.
 @MainActor
 @Observable
 final class EditSession {
     private(set) var original: URL
     let password: String?
     let workDir: URL
-    let pageCount: Int
+    /// The original's page count.
+    let sourcePageCount: Int
     let flags: MuPDFDocument.Flags
 
     private(set) var workingCopy: URL
+    /// The pages in display order, each showing a page of the original.
+    private(set) var plan: PagePlan
     private(set) var textEdits: [TextEdit] = []
     /// Pieces of pages (text, images, drawings) moved somewhere else on their page, or removed.
     private(set) var moves: [PageMove] = []
@@ -39,6 +48,10 @@ final class EditSession {
     @ObservationIgnored private var savedFormValues: [String: String] = [:]
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var rebuild: Task<Void, Never>?
+    /// Source pages changed since the viewer last got a working copy.
+    @ObservationIgnored private var pendingPages = Set<Int>()
+    /// The pages were rearranged since the viewer last got a working copy, so it must swap in the whole document.
+    @ObservationIgnored private var pendingPlan = false
     @ObservationIgnored private var layoutDoc: MuPDFDocument?
     @ObservationIgnored private var blocksCache: [Int: [TextBlock]] = [:]
     @ObservationIgnored private var itemsCache: [Int: [PageItem]] = [:]
@@ -52,14 +65,19 @@ final class EditSession {
 
     /// Called after `overlays` change (the viewer redraws them).
     @ObservationIgnored var onOverlaysChanged: (() -> Void)?
-    /// Called with a new working copy and the pages that changed.
+    /// Called with a new working copy and the display pages that changed (every copy of an edited page).
     @ObservationIgnored var onWorkingCopyChanged: ((URL, Set<Int>) -> Void)?
+    /// Called instead of `onWorkingCopyChanged` with a new working copy whose pages were rearranged since the
+    /// last one: the viewer swaps in the whole document.
+    @ObservationIgnored var onPagesChanged: ((URL) -> Void)?
     /// Called when a rebuild fails.
     @ObservationIgnored var onError: ((String) -> Void)?
     /// Called when an edit's new text had to grow past its box (it may overlap other content).
     @ObservationIgnored var onOverflow: (() -> Void)?
 
     var name: String { original.lastPathComponent }
+    /// Pages as shown (and saved).
+    var pageCount: Int { plan.slots.count }
     var isSigned: Bool { overlays.contains(where: \.isSigning) }
 
     /// The original was renamed (by the person, from the title). Later rebuilds and saves read it there.
@@ -72,7 +90,8 @@ final class EditSession {
         self.original = original
         self.password = password
         let doc = try MuPDFDocument(url: original, password: password)
-        pageCount = doc.pageCount
+        sourcePageCount = doc.pageCount
+        plan = .identity(pageCount: doc.pageCount)
         flags = doc.flags
         layoutDoc = doc
         workDir = try Workspace.makeJobDir()
@@ -238,15 +257,29 @@ final class EditSession {
 
     // MARK: text already in the PDF
 
+    /// The original's page shown at a display page.
+    private func source(_ page: Int) -> Int? { plan.slot(at: page)?.source }
+
+    /// The original page's geometry, for a display page. Its user space is the shown page's too (/Rotate
+    /// doesn't change user space), so convert through user space on turned pages.
     func pageInfo(_ page: Int) -> MuPDFDocument.PageInfo? {
+        source(page).flatMap(sourceInfo)
+    }
+
+    private func sourceInfo(_ page: Int) -> MuPDFDocument.PageInfo? {
         if let hit = pageInfoCache[page] { return hit }
         let info = try? layoutDoc?.pageInfo(page)
         pageInfoCache[page] = info
         return info
     }
 
-    /// The original's text blocks on a page (cached). Empty for scans.
+    /// The original's text blocks on a display page (cached). Empty for scans.
     func blocks(onPage page: Int) -> [TextBlock] {
+        guard let source = source(page) else { return [] }
+        return sourceBlocks(source).map { shown($0, \.page, on: page) }
+    }
+
+    private func sourceBlocks(_ page: Int) -> [TextBlock] {
         if let hit = blocksCache[page] { return hit }
         let chars = (try? layoutDoc?.chars(onPage: page)) ?? []
         let blocks = TextLayout.blocks(from: chars, page: page)
@@ -254,35 +287,51 @@ final class EditSession {
         return blocks
     }
 
+    /// A value keyed by source page, as handed out for a display page.
+    private func shown<T>(_ value: T, _ page: WritableKeyPath<T, Int>, on display: Int) -> T {
+        var value = value
+        value[keyPath: page] = display
+        return value
+    }
+
     func edit(_ id: UUID) -> TextEdit? { textEdits.first { $0.id == id } }
 
     /// The edit, or else the original block, under a display-space point. Text that was moved is found
     /// where it is now; `offset` says how far it went from its block.
     func editTarget(at point: CGPoint, page: Int) -> (edit: TextEdit?, block: TextBlock, offset: CGSize)? {
+        guard let source = source(page) else { return nil }
         var point = point
         var offset = CGSize.zero
-        let pageMoves = moves.filter { $0.page == page }
+        let pageMoves = moves.filter { $0.page == source }
         if let move = pageMoves.last(where: { !$0.deleted && $0.destination.insetBy(dx: -2, dy: -2).contains(point) }) {
             offset = move.offset
             point = CGPoint(x: point.x - offset.width, y: point.y - offset.height)
         } else if pageMoves.contains(where: { $0.source.contains(point) }) {
             return nil   // it was here, but it's gone
         }
-        for edit in textEdits.reversed() where edit.page == page {
-            if TextLayout.layout(edit).rect.insetBy(dx: -2, dy: -2).contains(point) { return (edit, edit.block, offset) }
+        for edit in textEdits.reversed() where edit.page == source {
+            if TextLayout.layout(edit).rect.insetBy(dx: -2, dy: -2).contains(point) {
+                let edit = shown(edit, \.block.page, on: page)
+                return (edit, edit.block, offset)
+            }
         }
-        let covered = textEdits.filter { $0.page == page }.map(\.block.rect)
-        guard let block = blocks(onPage: page).first(where: { $0.rect.insetBy(dx: -2, dy: -2).contains(point) }),
+        let covered = textEdits.filter { $0.page == source }.map(\.block.rect)
+        guard let block = sourceBlocks(source).first(where: { $0.rect.insetBy(dx: -2, dy: -2).contains(point) }),
               !covered.contains(block.rect) else { return nil }
-        return (nil, block, offset)
+        return (nil, shown(block, \.page, on: page), offset)
     }
 
     // MARK: moving what's on the page
 
-    /// The original's pieces on a page (cached): runs of text, images and drawings.
+    /// The original's pieces on a display page (cached): runs of text, images and drawings.
     func items(onPage page: Int) -> [PageItem] {
+        guard let source = source(page) else { return [] }
+        return sourceItems(source).map { shown($0, \.page, on: page) }
+    }
+
+    private func sourceItems(_ page: Int) -> [PageItem] {
         if let hit = itemsCache[page] { return hit }
-        guard let doc = layoutDoc, let info = pageInfo(page) else { return [] }
+        guard let doc = layoutDoc, let info = sourceInfo(page) else { return [] }
         let chars = (try? doc.chars(onPage: page)) ?? []
         let objects = (try? doc.objects(onPage: page)) ?? []
         let items = PageItems.items(chars: chars, objects: objects, page: page, pageSize: info.displaySize)
@@ -292,10 +341,11 @@ final class EditSession {
 
     /// Where a piece is shown now (display space): moved, and grown by text edited inside it.
     func currentRect(of item: PageItem) -> CGRect? {
-        let move = moves.first { $0.page == item.page && $0.source == item.rect }
+        guard let source = source(item.page) else { return nil }
+        let move = moves.first { $0.page == source && $0.source == item.rect }
         if move?.deleted == true { return nil }
         var rect = item.rect
-        for edit in textEdits where edit.page == item.page && edit.block.rect.intersects(item.rect) {
+        for edit in textEdits where edit.page == source && edit.block.rect.intersects(item.rect) {
             rect = rect.union(TextLayout.layout(edit).rect)
         }
         return rect.offsetBy(dx: move?.offset.width ?? 0, dy: move?.offset.height ?? 0)
@@ -303,7 +353,8 @@ final class EditSession {
 
     /// The piece under a display-space point, with where it is shown now. Moved pieces lie on top.
     func item(at point: CGPoint, page: Int) -> (item: PageItem, rect: CGRect)? {
-        let moved = moves.filter { $0.page == page && $0.offset != .zero }.map(\.source)
+        guard let source = source(page) else { return nil }
+        let moved = moves.filter { $0.page == source && $0.offset != .zero }.map(\.source)
         let hits = items(onPage: page).compactMap { item -> (item: PageItem, rect: CGRect, moved: Bool)? in
             guard let rect = currentRect(of: item), rect.insetBy(dx: -2, dy: -2).contains(point) else { return nil }
             return (item, rect, moved.contains(item.rect))
@@ -317,44 +368,49 @@ final class EditSession {
 
     /// Moves a piece by a display-space distance. Moving it back where it was forgets the move.
     func move(_ item: PageItem, by delta: CGSize) {
-        guard delta != .zero else { return }
+        guard delta != .zero, let source = source(item.page) else { return }
         var list = moves
-        if let i = list.firstIndex(where: { $0.page == item.page && $0.source == item.rect }) {
+        if let i = list.firstIndex(where: { $0.page == source && $0.source == item.rect }) {
             list[i].offset = CGSize(width: list[i].offset.width + delta.width, height: list[i].offset.height + delta.height)
             if abs(list[i].offset.width) < 0.01, abs(list[i].offset.height) < 0.01, !list[i].deleted { list.remove(at: i) }
         } else {
-            list.append(PageMove(page: item.page, source: item.rect, offset: delta))
+            list.append(PageMove(page: source, source: item.rect, offset: delta))
         }
-        let shown = (currentRect(of: item) ?? item.rect).offsetBy(dx: delta.width, dy: delta.height)
-        setMoves(list, page: item.page, actionName: "Move", summary: "Moved \(item.label)", kind: .move, rect: shown)
+        let rect = (currentRect(of: item) ?? item.rect).offsetBy(dx: delta.width, dy: delta.height)
+        setMoves(list, source: source, page: item.page, actionName: "Move", summary: "Moved \(item.label)", kind: .move,
+                 rect: rect)
     }
 
     /// Removes a piece from the page.
     func delete(_ item: PageItem) {
+        guard let source = source(item.page) else { return }
         var list = moves
-        if let i = list.firstIndex(where: { $0.page == item.page && $0.source == item.rect }) {
+        if let i = list.firstIndex(where: { $0.page == source && $0.source == item.rect }) {
             guard !list[i].deleted else { return }
             list[i].deleted = true
         } else {
-            list.append(PageMove(page: item.page, source: item.rect, offset: .zero, deleted: true))
+            list.append(PageMove(page: source, source: item.rect, offset: .zero, deleted: true))
         }
-        setMoves(list, page: item.page, actionName: "Delete", summary: "Deleted \(item.label)", kind: .delete, rect: nil)
+        setMoves(list, source: source, page: item.page, actionName: "Delete", summary: "Deleted \(item.label)", kind: .delete,
+                 rect: nil)
     }
 
-    private func setMoves(_ list: [PageMove], page: Int, actionName: String, summary: String, kind: HistoryEntry.Kind,
-                          rect: CGRect?) {
+    /// `source` is the original's page that changed; `page` the display page History shows.
+    private func setMoves(_ list: [PageMove], source: Int, page: Int, actionName: String, summary: String,
+                          kind: HistoryEntry.Kind, rect: CGRect?) {
         let before = moves
         moves = list
         changed(actionName, summary, kind: kind, page: page, textRect: rect)
         undoManager.registerUndo(withTarget: self) {
-            $0.setMoves(before, page: page, actionName: actionName, summary: summary, kind: kind, rect: rect)
+            $0.setMoves(before, source: source, page: page, actionName: actionName, summary: summary, kind: kind, rect: rect)
         }
         undoManager.setActionName(actionName)
-        rebuildWorkingCopy(pages: [page])
+        rebuildWorkingCopy(pages: [source])
     }
 
     /// Adds or changes an edit. Changing it back to the original text removes it.
     func commitText(_ text: String, for block: TextBlock, editing existing: TextEdit?) {
+        guard let source = source(block.page) else { return }
         let trimmed = text.replacingOccurrences(of: "\r", with: "")
         var edits = textEdits
         if let existing, let i = edits.firstIndex(where: { $0.id == existing.id }) {
@@ -362,37 +418,42 @@ final class EditSession {
             if trimmed == block.text { edits.remove(at: i) } else { edits[i].text = trimmed }
         } else {
             if trimmed == block.text { return }
-            edits.append(TextEdit(block: block, text: trimmed))
+            edits.append(TextEdit(block: shown(block, \.page, on: source), text: trimmed))
         }
-        setTextEdits(edits, pages: [block.page], actionName: "Edit Text",
+        setTextEdits(edits, pages: [source], page: block.page, actionName: "Edit Text",
                      summary: HistoryLog.changeSummary(from: existing?.text ?? block.text, to: trimmed), rect: block.rect)
     }
 
     /// Several edits at once (Replace All): one undo step and one rebuild.
     func commitTexts(_ changes: [(text: String, block: TextBlock, existing: TextEdit?)], actionName: String, summary: String) {
         var edits = textEdits
-        var pages = Set<Int>()
+        var pages = Set<Int>(), shownPages = Set<Int>()
         for change in changes {
+            guard let source = source(change.block.page) else { continue }
             let trimmed = change.text.replacingOccurrences(of: "\r", with: "")
             if let existing = change.existing, let i = edits.firstIndex(where: { $0.id == existing.id }) {
                 if trimmed == existing.text { continue }
                 if trimmed == change.block.text { edits.remove(at: i) } else { edits[i].text = trimmed }
             } else {
                 if trimmed == change.block.text { continue }
-                edits.append(TextEdit(block: change.block, text: trimmed))
+                edits.append(TextEdit(block: shown(change.block, \.page, on: source), text: trimmed))
             }
-            pages.insert(change.block.page)
+            pages.insert(source)
+            shownPages.insert(change.block.page)
         }
         guard !pages.isEmpty else { return }
-        setTextEdits(edits, pages: pages, actionName: actionName, summary: summary, rect: nil)
+        setTextEdits(edits, pages: pages, page: shownPages.count == 1 ? shownPages.first : nil, actionName: actionName,
+                     summary: summary, rect: nil)
     }
 
-    private func setTextEdits(_ edits: [TextEdit], pages: Set<Int>, actionName: String, summary: String, rect: CGRect?) {
+    /// `pages` are the original's pages that changed; `page` the display page History shows.
+    private func setTextEdits(_ edits: [TextEdit], pages: Set<Int>, page: Int?, actionName: String, summary: String,
+                              rect: CGRect?) {
         let before = textEdits
         textEdits = edits
-        changed(actionName, summary, kind: .textEdit, page: pages.count == 1 ? pages.first : nil, textRect: rect)
+        changed(actionName, summary, kind: .textEdit, page: page, textRect: rect)
         undoManager.registerUndo(withTarget: self) {
-            $0.setTextEdits(before, pages: pages, actionName: actionName, summary: summary, rect: rect)
+            $0.setTextEdits(before, pages: pages, page: page, actionName: actionName, summary: summary, rect: rect)
         }
         undoManager.setActionName(actionName)
         rebuildWorkingCopy(pages: pages)
@@ -402,14 +463,21 @@ final class EditSession {
 
     private func overlapsOtherText(_ edit: TextEdit) -> Bool {
         let laid = TextLayout.layout(edit).rect
-        return blocks(onPage: edit.page).contains { $0.rect != edit.block.rect && $0.rect.intersects(laid) }
+        return sourceBlocks(edit.page).contains { $0.rect != edit.block.rect && $0.rect.intersects(laid) }
     }
 
-    /// Re-applies every text edit to the original in the background and hands the viewer the result.
-    private func rebuildWorkingCopy(pages: Set<Int>) {
+    /// Re-applies every text edit, move and the plan to the original in the background and hands the viewer the
+    /// result. `pages` are the original's pages that changed; `planChanged` says the pages were rearranged.
+    /// Only the latest rebuild reaches the viewer, so what earlier ones changed is kept until one does: a
+    /// rebuild after any page action since the last working copy swaps the whole document (`onPagesChanged`);
+    /// otherwise the viewer replaces every display page showing a changed page (`onWorkingCopyChanged`).
+    private func rebuildWorkingCopy(pages: Set<Int> = [], planChanged: Bool = false) {
+        pendingPages.formUnion(pages)
+        if planChanged { pendingPlan = true }
         rebuild?.cancel()
         generation += 1
-        let gen = generation, edits = textEdits, moves = moves, original = original, password = password, dir = workDir
+        let gen = generation, edits = textEdits, moves = moves, plan = plan, original = original, password = password
+        let dir = workDir
         isRebuilding = true
         rebuild = Task { [weak self] in
             let result = await Task.detached(priority: .userInitiated) { () -> Result<URL, Error> in
@@ -418,6 +486,7 @@ final class EditSession {
                     let doc = try MuPDFDocument(url: original, password: password)
                     try StampRenderer.apply(edits, to: doc, workDir: dir)
                     try PageItems.apply(moves, edits: edits, to: doc)
+                    try doc.apply(plan)
                     try doc.save(to: out)
                     return out
                 }
@@ -428,7 +497,11 @@ final class EditSession {
             case .success(let url):
                 let old = workingCopy
                 workingCopy = url
-                onWorkingCopyChanged?(url, pages)
+                let whole = pendingPlan
+                let shown = Set(pendingPages.flatMap(plan.displayIndexes(ofSource:)))
+                pendingPlan = false
+                pendingPages = []
+                if whole { onPagesChanged?(url) } else { onWorkingCopyChanged?(url, shown) }
                 if old.lastPathComponent != "working-0.pdf" { try? FileManager.default.removeItem(at: old) }
             case .failure(let error):
                 onError?(error.localizedDescription)
@@ -440,7 +513,8 @@ final class EditSession {
 
     func saveRequest(fallbackFolder: URL, exactDestination: URL? = nil, flatten: Bool = false,
                      protected: [URL] = []) -> SaveCopy.Request {
-        SaveCopy.Request(original: original, password: password, textEdits: textEdits, moves: moves, formValues: formValues,
+        SaveCopy.Request(original: original, password: password, textEdits: textEdits, moves: moves, plan: plan,
+                         formValues: formValues,
                          overlays: overlays, flatten: flatten, previousCopy: exactDestination == nil ? savedCopy : nil,
                          previousCopyID: exactDestination == nil ? savedCopyID : nil,
                          exactDestination: exactDestination, protected: protected, fallbackFolder: fallbackFolder,
@@ -467,5 +541,95 @@ final class EditSession {
             session.recordFormChange(actionName, summary: summary, page: page, before: after, after: before, apply: apply)
         }
         undoManager.setActionName(actionName)
+    }
+}
+
+// MARK: pages
+
+extension EditSession {
+    /// Moves the pages to `index`, counted in display order before the move (`PagePlan.move`).
+    func movePages(_ ids: Set<UUID>, to index: Int) {
+        let from = displayPages(ids)
+        var next = plan
+        next.move(ids, to: index)
+        let to = next.slots.indices.filter { ids.contains(next.slots[$0].id) }
+        let summary = from.count == 1 ? "Moved page \(from[0] + 1) to \(to[0] + 1)" : "Moved \(from.count) pages"
+        changePages(next, "Move Pages", summary: summary, page: to.first)
+    }
+
+    /// Turns the pages by a quarter turn (positive is clockwise).
+    func rotatePages(_ ids: Set<UUID>, by degrees: Int) {
+        let pages = displayPages(ids)
+        var next = plan
+        next.rotate(ids, by: degrees)
+        let way = switch (degrees % 360 + 360) % 360 {
+        case 90: "right"
+        case 270: "left"
+        default: "180°"
+        }
+        let summary = pages.count == 1 ? "Rotated page \(pages[0] + 1) \(way)" : "Rotated \(pages.count) pages \(way)"
+        changePages(next, "Rotate", summary: summary, page: pages.first)
+    }
+
+    /// Deletes the pages, and the overlays on them, which it returns. Refuses to delete every page.
+    @discardableResult
+    func deletePages(_ ids: Set<UUID>) -> [Overlay] {
+        let pages = displayPages(ids)
+        var next = plan
+        guard next.delete(ids) else { return [] }
+        let summary = pages.count == 1 ? "Deleted page \(pages[0] + 1)" : "Deleted \(pages.count) pages"
+        return changePages(next, "Delete Pages", summary: summary, page: min(pages[0], next.slots.count - 1))
+    }
+
+    /// Puts a copy of each page right after it (without its overlays). Returns the copies' slot ids.
+    @discardableResult
+    func duplicatePages(_ ids: Set<UUID>) -> [UUID] {
+        let pages = displayPages(ids)
+        var next = plan
+        let copies = next.duplicate(ids)
+        let summary = pages.count == 1 ? "Duplicated page \(pages[0] + 1)" : "Duplicated \(pages.count) pages"
+        changePages(next, "Duplicate Pages", summary: summary, page: copies.first.flatMap(next.index(of:)))
+        return copies
+    }
+
+    /// Display pages of these slots, in order.
+    private func displayPages(_ ids: Set<UUID>) -> [Int] {
+        plan.slots.indices.filter { ids.contains(plan.slots[$0].id) }
+    }
+
+    /// Switches to `next`: overlays follow their slots, and those on deleted pages go (returned). One undo step
+    /// and one History entry; nothing when the plan didn't change.
+    @discardableResult
+    private func changePages(_ next: PagePlan, _ actionName: String, summary: String, page: Int?) -> [Overlay] {
+        guard next != plan else { return [] }
+        var kept: [Overlay] = [], removed: [Overlay] = []
+        for var overlay in overlays {
+            if let slot = plan.slot(at: overlay.page) {
+                guard let index = next.index(of: slot.id) else { removed.append(overlay); continue }
+                overlay.page = index
+            }
+            kept.append(overlay)
+        }
+        setPlan(next, overlays: kept, restoring: [:], actionName: actionName, summary: summary, page: page)
+        return removed
+    }
+
+    /// Puts a plan and its overlays in place. History's pages follow their slots (those on pages that are gone
+    /// are cleared) and `pages` (entry id → page) are given back. Registers the reverse as the undo.
+    private func setPlan(_ next: PagePlan, overlays nextOverlays: [Overlay], restoring pages: [Int: Int],
+                         actionName: String, summary: String, page: Int?) {
+        let before = plan, beforeOverlays = overlays
+        let cleared = history.remapPages { before.slot(at: $0).flatMap { next.index(of: $0.id) } }
+        history.restorePages(pages)
+        plan = next
+        overlays = nextOverlays
+        changed(actionName, summary, kind: .pages, page: page)
+        undoManager.registerUndo(withTarget: self) {
+            $0.setPlan(before, overlays: beforeOverlays, restoring: cleared, actionName: actionName, summary: summary,
+                       page: page)
+        }
+        undoManager.setActionName(actionName)
+        rebuildWorkingCopy(planChanged: true)
+        onOverlaysChanged?()
     }
 }

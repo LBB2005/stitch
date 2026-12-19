@@ -176,6 +176,7 @@ extension HistoryEntry {
         case .move: "arrow.up.and.down.and.arrow.left.and.right"
         case .format: "bold.italic.underline"
         case .fill: "person.text.rectangle"
+        case .pages: "rectangle.stack"
         case .other: "circle"
         }
     }

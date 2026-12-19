@@ -3,7 +3,7 @@ import Foundation
 
 /// One change in a document's History, matching one step of its `UndoManager`.
 struct HistoryEntry: Identifiable, Equatable, Sendable {
-    enum Kind: String, Sendable { case signature, initials, text, textEdit, delete, move, format, fill, other }
+    enum Kind: String, Sendable { case signature, initials, text, textEdit, delete, move, format, fill, pages, other }
 
     var id: Int
     var action: String
@@ -78,6 +78,25 @@ struct HistoryLog: Equatable, Sendable {
         guard cursor < entries.count else { return }
         let group = entries[cursor].group
         while cursor < entries.count, entries[cursor].group == group { cursor += 1 }
+    }
+
+    /// Moves every entry's page through `map` after the pages were rearranged; nil clears the page (it was
+    /// deleted). Returns the pages it cleared, by entry id, so undoing can put them back (`restorePages`).
+    @discardableResult
+    mutating func remapPages(_ map: (Int) -> Int?) -> [Int: Int] {
+        var cleared: [Int: Int] = [:]
+        for i in entries.indices {
+            guard let page = entries[i].page else { continue }
+            entries[i].page = map(page)
+            if entries[i].page == nil { cleared[entries[i].id] = page }
+        }
+        return cleared
+    }
+
+    /// Gives these entries (by id) their pages back.
+    mutating func restorePages(_ pages: [Int: Int]) {
+        guard !pages.isEmpty else { return }
+        for i in entries.indices { if let page = pages[entries[i].id] { entries[i].page = page } }
     }
 
     mutating func saved(_ name: String, time: Date = Date()) {

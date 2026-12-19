@@ -429,3 +429,222 @@ final class PagePlanTests: XCTestCase {
         XCTAssertEqual(try topLevelFieldNames(dropped), ["Orphan"])
     }
 }
+
+/// Page actions on an open document: `EditSession` owns the plan, keeps overlays and History on their pages,
+/// undoes each action as one step, and maps the viewer's (display) pages to the original's (source) pages.
+@MainActor
+final class PageActionTests: XCTestCase {
+    var fx: Fixtures!
+
+    override func setUpWithError() throws { fx = try Fixtures() }
+    override func tearDown() { fx.cleanUp() }
+
+    private func session(_ label: String = "Doc") throws -> EditSession {
+        let session = try EditSession(original: fx.textPDF("\(label).pdf", pages: 3, label: label), password: nil)
+        // In the app each action is its own event; here, group them by hand.
+        session.undoManager.groupsByEvent = false
+        return session
+    }
+
+    private func step(_ session: EditSession, _ body: () -> Void) {
+        session.undoManager.beginUndoGrouping()
+        body()
+        session.undoManager.endUndoGrouping()
+    }
+
+    private func id(_ session: EditSession, at display: Int) -> UUID { session.plan.slots[display].id }
+
+    private func note(page: Int, _ text: String = "Note") -> Overlay {
+        Overlay(page: page, rect: CGRect(x: 100, y: 300, width: 120, height: 24), rotation: 0, kind: .text(TextBox(text: text)))
+    }
+
+    /// Waits for the next working copy. `whole` is true when the viewer was told to swap the whole document.
+    private func rebuilt(_ session: EditSession, _ change: () -> Void) async throws -> (whole: Bool, pages: Set<Int>) {
+        let done = expectation(description: "working copy rebuilt")
+        var result = (whole: false, pages: Set<Int>())
+        session.onPagesChanged = { _ in result = (true, []); done.fulfill() }
+        session.onWorkingCopyChanged = { _, pages in result = (false, pages); done.fulfill() }
+        change()
+        await fulfillment(of: [done], timeout: 20)
+        session.onPagesChanged = nil
+        session.onWorkingCopyChanged = nil
+        return result
+    }
+
+    private func text(_ url: URL, page: Int) throws -> String {
+        String(String.UnicodeScalarView(try MuPDFDocument(url: url).chars(onPage: page).map(\.scalar)))
+    }
+
+    func testOverlayFollowsItsPage() throws {
+        let s = try session()
+        defer { s.close() }
+        step(s) { s.add(note(page: 0), actionName: "Text Box") }
+        step(s) { s.movePages([id(s, at: 0)], to: 3) }
+        XCTAssertEqual(s.plan.slots.map(\.source), [1, 2, 0])
+        XCTAssertEqual(s.overlays[0].page, 2)
+    }
+
+    func testDeleteRemovesOverlayAndUndoRestoresIt() throws {
+        let s = try session()
+        defer { s.close() }
+        let ov = note(page: 1)
+        step(s) { s.add(ov, actionName: "Text Box") }
+        var removed: [Overlay] = []
+        step(s) { removed = s.deletePages([id(s, at: 1)]) }
+        XCTAssertEqual(removed.map(\.id), [ov.id])
+        XCTAssertTrue(s.overlays.isEmpty)
+        XCTAssertEqual(s.pageCount, 2)
+        XCTAssertEqual(s.sourcePageCount, 3)
+        XCTAssertNil(s.history.entries[0].page, "the deleted page's History entry shows no page")
+        XCTAssertEqual(s.history.entries.last?.summary, "Deleted page 2")
+        XCTAssertEqual(s.undoManager.undoActionName, "Delete Pages")
+
+        s.undoManager.undo()
+        XCTAssertEqual(s.overlays.map(\.id), [ov.id])
+        XCTAssertEqual(s.overlays.first?.page, 1)
+        XCTAssertEqual(s.pageCount, 3)
+        XCTAssertEqual(s.history.entries[0].page, 1)
+        XCTAssertEqual(s.history.cursor, 1)
+
+        s.undoManager.redo()
+        XCTAssertTrue(s.overlays.isEmpty)
+        XCTAssertEqual(s.pageCount, 2)
+        XCTAssertNil(s.history.entries[0].page)
+        XCTAssertEqual(s.history.cursor, 2)
+    }
+
+    func testDeleteRefusesEveryPage() throws {
+        let s = try session()
+        defer { s.close() }
+        let all = Set(s.plan.slots.map(\.id))
+        XCTAssertTrue(s.deletePages(all).isEmpty)
+        XCTAssertEqual(s.pageCount, 3)
+        XCTAssertTrue(s.plan.isIdentity)
+        XCTAssertTrue(s.history.entries.isEmpty)
+        XCTAssertFalse(s.undoManager.canUndo)
+        XCTAssertFalse(s.hasUnsavedChanges(currentForm: [:]))
+    }
+
+    func testPageActionIsOneHistoryEntry() throws {
+        let s = try session()
+        defer { s.close() }
+        step(s) { s.rotatePages([id(s, at: 0), id(s, at: 2)], by: 90) }
+        XCTAssertEqual(s.history.entries.count, 1)
+        XCTAssertEqual(s.history.entries.last?.summary, "Rotated 2 pages right")
+        XCTAssertEqual(s.history.entries.last?.kind, .pages)
+        XCTAssertEqual(s.plan.slots.map(\.turn), [90, 0, 90])
+        XCTAssertTrue(s.hasUnsavedChanges(currentForm: [:]))
+        XCTAssertEqual(s.undoManager.undoActionName, "Rotate")
+        s.undoManager.undo()
+        XCTAssertTrue(s.plan.isIdentity)
+    }
+
+    func testSummaries() throws {
+        let s = try session()
+        defer { s.close() }
+        step(s) { s.movePages([id(s, at: 2)], to: 0) }
+        XCTAssertEqual(s.history.entries.last?.summary, "Moved page 3 to 1")
+        step(s) { s.movePages([id(s, at: 0), id(s, at: 1)], to: 3) }
+        XCTAssertEqual(s.history.entries.last?.summary, "Moved 2 pages")
+        step(s) { s.rotatePages([id(s, at: 1)], by: -90) }
+        XCTAssertEqual(s.history.entries.last?.summary, "Rotated page 2 left")
+        var copies: [UUID] = []
+        step(s) { copies = s.duplicatePages([id(s, at: 0)]) }
+        XCTAssertEqual(s.history.entries.last?.summary, "Duplicated page 1")
+        XCTAssertEqual(copies, [id(s, at: 1)])
+        XCTAssertEqual(s.undoManager.undoActionName, "Duplicate Pages")
+        step(s) { s.duplicatePages([id(s, at: 0), id(s, at: 3)]) }
+        XCTAssertEqual(s.history.entries.last?.summary, "Duplicated 2 pages")
+        step(s) { s.deletePages([id(s, at: 0), id(s, at: 1)]) }
+        XCTAssertEqual(s.history.entries.last?.summary, "Deleted 2 pages")
+        XCTAssertEqual(s.undoManager.undoActionName, "Delete Pages")
+        step(s) { s.movePages([id(s, at: 0)], to: 0) }
+        XCTAssertEqual(s.history.entries.count, 6, "a move that changes nothing isn't recorded")
+    }
+
+    func testBlocksUseDisplayPages() throws {
+        let s = try session("Shown")
+        defer { s.close() }
+        step(s) { s.movePages([id(s, at: 2)], to: 0) }
+        XCTAssertEqual(s.plan.slots.map(\.source), [2, 0, 1])
+        let block = try XCTUnwrap(s.blocks(onPage: 0).first)
+        XCTAssertTrue(block.text.contains("Shown page 3"))
+        XCTAssertEqual(block.page, 0)
+        XCTAssertEqual(s.items(onPage: 0).first?.page, 0)
+        XCTAssertTrue(s.items(onPage: 0).first?.text.contains("Shown page 3") ?? false)
+        let target = try XCTUnwrap(s.editTarget(at: CGPoint(x: block.rect.midX, y: block.rect.midY), page: 0))
+        XCTAssertEqual(target.block.page, 0)
+        XCTAssertTrue(target.block.text.contains("Shown page 3"))
+    }
+
+    func testTextEditOnDuplicateAppearsOnEveryCopy() async throws {
+        let s = try session("Copy")
+        defer { s.close() }
+        let first = try await rebuilt(s) { step(s) { s.duplicatePages([id(s, at: 0)]) } }
+        XCTAssertTrue(first.whole, "a page action swaps the whole document")
+        let block = try XCTUnwrap(s.blocks(onPage: 1).first { $0.text.contains("Copy page 1") })
+        let second = try await rebuilt(s) { step(s) { s.commitText("Copy page 9", for: block, editing: nil) } }
+        XCTAssertFalse(second.whole)
+        XCTAssertEqual(second.pages, [0, 1], "every display page that shows the edited page")
+        XCTAssertEqual(s.textEdits.first?.page, 0, "stored by source page")
+        XCTAssertEqual(PDFDocument(url: s.workingCopy)?.pageCount, 4)
+        XCTAssertTrue(try text(s.workingCopy, page: 0).contains("Copy page 9"))
+        XCTAssertTrue(try text(s.workingCopy, page: 1).contains("Copy page 9"))
+        XCTAssertTrue(try text(s.workingCopy, page: 2).contains("Copy page 2"))
+    }
+
+    func testPageActionRacingATextEditStillSwapsTheWholeDocument() async throws {
+        let s = try session("Race")
+        defer { s.close() }
+        let block = try XCTUnwrap(s.blocks(onPage: 0).first)
+        let result = try await rebuilt(s) {
+            step(s) { s.movePages([id(s, at: 0)], to: 3) }
+            step(s) { s.commitText("Race page 7", for: s.blocks(onPage: 1).first ?? block, editing: nil) }
+        }
+        XCTAssertTrue(result.whole, "the text edit's rebuild replaced the page action's, and still swaps the whole document")
+        XCTAssertTrue(try text(s.workingCopy, page: 0).contains("Race page 2"))
+        XCTAssertTrue(try text(s.workingCopy, page: 1).contains("Race page 7"))
+        XCTAssertTrue(try text(s.workingCopy, page: 2).contains("Race page 1"))
+    }
+
+    func testTextEditOnTurnedPageLandsInPlace() async throws {
+        let s = try session("Spin")
+        defer { s.close() }
+        _ = try await rebuilt(s) { step(s) { s.rotatePages([id(s, at: 0)], by: 90) } }
+        let block = try XCTUnwrap(s.blocks(onPage: 0).first { $0.text.contains("Spin page 1") })
+        let info = try XCTUnwrap(s.pageInfo(0))
+        _ = try await rebuilt(s) { step(s) { s.commitText("Spin page 7", for: block, editing: nil) } }
+        let out = try SaveCopy.run(s.saveRequest(fallbackFolder: fx.dir))
+        let saved = try MuPDFDocument(url: out.url)
+        let savedInfo = try saved.pageInfo(0)
+        XCTAssertEqual(savedInfo.rotation, 90)
+        let edited = try XCTUnwrap(TextLayout.blocks(from: try saved.chars(onPage: 0), page: 0).first { $0.text.contains("Spin page 7") })
+        let was = block.rect.applying(info.toUserSpace)
+        let now = edited.rect.applying(savedInfo.toUserSpace)
+        XCTAssertEqual(now.midX, was.midX, accuracy: 2)
+        XCTAssertEqual(now.midY, was.midY, accuracy: 2)
+    }
+
+    func testHistoryPagesFollowMoves() throws {
+        let s = try session()
+        defer { s.close() }
+        step(s) { s.add(note(page: 2), actionName: "Text Box") }
+        XCTAssertEqual(s.history.entries[0].page, 2)
+        step(s) { s.movePages([id(s, at: 2)], to: 0) }
+        XCTAssertEqual(s.history.entries[0].page, 0)
+        XCTAssertEqual(s.overlays[0].page, 0)
+        s.undoManager.undo()
+        XCTAssertEqual(s.history.entries[0].page, 2)
+        XCTAssertEqual(s.overlays[0].page, 2)
+    }
+
+    func testSaveRequestCarriesThePlan() throws {
+        let s = try session()
+        defer { s.close() }
+        step(s) { s.movePages([id(s, at: 2)], to: 0) }
+        let request = s.saveRequest(fallbackFolder: fx.dir)
+        XCTAssertEqual(request.plan, s.plan)
+        let out = try SaveCopy.run(request)
+        XCTAssertTrue(try text(out.url, page: 0).contains("Doc page 3"))
+    }
+}
