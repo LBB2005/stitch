@@ -80,3 +80,13 @@ Concurrent SaveCopy.render calls on one request delete or half-write each other'
 - Test: BugScanH5Tests.testQuickSecondEditStillRefreshesTheFirstPage and testWalkingHistoryBackRefreshesEveryUndoneEditsPage passed, already fixed (through a real DocumentWindowController: the viewer gets pages [0, 2] in one delivery and shows the new / reverted text on both).
 - check.sh: not run (verify pass, no app change).
 - Next: H6 is the next open line.
+
+## RED H6
+```
+BugScanH6Tests.swift:75: error: -[StitchTests.BugScanH6Tests testCancelledJPEGConversionLeavesNothingBehind] : XCTAssertEqual failed: ("["Photos"]") is not equal to ("[]") - the cancelled conversion left files in the save folder
+BugScanH6Tests.swift:55: error: -[StitchTests.BugScanH6Tests testCancelledMergeSavesNothing] : failed - a cancelled merge finished as if it hadn't been cancelled
+BugScanH6Tests.swift:56: error: -[StitchTests.BugScanH6Tests testCancelledMergeSavesNothing] : XCTAssertEqual failed: ("["Merged.pdf"]") is not equal to ("[]") - the cancelled merge still landed in the save folder
+BugScanH6Tests.swift:111: error: -[StitchTests.BugScanH6Tests testLateCancelDoesNotDerailTheNextJob] : XCTAssertEqual failed: ("Optional(Stitch.AppModel.Screen.home)") is not equal to ("Optional(Stitch.AppModel.Screen.done)") - the first job's late unwind moved the panel off the second job's Working screen
+** TEST FAILED **
+```
+Cancel during OCR's last page still moves Merged.pdf into the save folder; a cancelled JPEG run keeps its new folder and the JPEGs written; Convert, Cancel, Convert: the first job's unwind sends the panel to Home while the second is still working.
