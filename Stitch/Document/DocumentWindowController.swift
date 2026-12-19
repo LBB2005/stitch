@@ -66,6 +66,23 @@ final class DocumentUI {
     /// The pages the viewer shows, by slot: the plan its working copy was built with. Trails `EditSession.plan`
     /// from a page action until the rebuilt document arrives.
     var shownPlan = PagePlan(slots: [])
+    /// The Pages panel's Edit mode, and the pages selected in it (slot ids).
+    var editingPages = false
+    var pageSelection: Set<UUID> = []
+    /// The last page clicked without ⇧: where a ⇧-click range starts.
+    @ObservationIgnored var pageAnchor: UUID?
+    /// Pages being dragged to a new place in Edit mode (empty when none), the page the drag is over, and the gap
+    /// they'd land in.
+    var draggingPages: Set<UUID> = []
+    var pageDragOver: UUID?
+    var pageDrop: PageDrop?
+    /// Names the drag in progress, so only that drag's drop moves pages.
+    @ObservationIgnored var pageDragToken: String?
+
+    struct PageDrop: Equatable {
+        var target: UUID
+        var before: Bool
+    }
 
     var selectedTextBox: TextBox? {
         if case .text(let box) = selection { return box }

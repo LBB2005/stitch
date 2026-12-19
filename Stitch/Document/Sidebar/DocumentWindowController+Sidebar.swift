@@ -48,7 +48,9 @@ extension DocumentWindowController {
     // MARK: pages
 
     /// Moves the pages (slot ids) to `index`, counted in display order before the move.
+    /// Refused while rearranged pages are on their way: `index` means the pages shown, which aren't the session's.
     func movePages(_ ids: Set<UUID>, to index: Int) {
+        guard !refusedWhilePagesPending() else { return }
         endEditingForPages()
         session.movePages(ids, to: index)
     }
@@ -62,15 +64,112 @@ extension DocumentWindowController {
     /// Deletes the pages, and what's placed on them; a toast says what went with them.
     func deletePages(_ ids: Set<UUID>) {
         endEditingForPages()
-        let pages = session.plan.slots.indices.filter { ids.contains(session.plan.slots[$0].id) }
+        // Numbered as the person sees them: the pages shown, which trail the session's while pages are pending.
+        let pages = ids.compactMap { ui.shownPlan.index(of: $0) ?? session.plan.index(of: $0) }.sorted()
         let removed = session.deletePages(ids)
+        ui.pageSelection = ui.pageSelection.filter { session.plan.index(of: $0) != nil }
         if let message = Self.deletedMessage(pages: pages, removed: removed) { showToast(message) }
+    }
+
+    /// How many changes show on page `page` (the Pages panel's dot).
+    func changeCount(onPage page: Int) -> Int {
+        session.changeCount(onDisplayPage: page)
     }
 
     /// Puts a copy of each page right after it.
     func duplicatePages(_ ids: Set<UUID>) {
         endEditingForPages()
         session.duplicatePages(ids)
+    }
+
+    // MARK: page editing (the Pages panel's Edit mode)
+
+    /// Turns the Pages panel's Edit mode on or off. Ending it clears the selection.
+    func setEditingPages(_ on: Bool) {
+        ui.editingPages = on
+        if !on {
+            ui.pageSelection = []
+            ui.pageAnchor = nil
+            endPageDrag()
+        }
+    }
+
+    /// The selected pages the viewer still shows (Undo can take a selected page away).
+    var selectedPages: Set<UUID> {
+        ui.pageSelection.intersection(ui.shownPlan.slots.map(\.id))
+    }
+
+    /// A click on a page in Edit mode: selects it (⌘ adds or removes, ⇧ selects a range) and shows it.
+    func clickPage(_ id: UUID, command: Bool, shift: Bool) {
+        let order = ui.shownPlan.slots.map(\.id)
+        let result = PageSelection.click(id, in: order, current: selectedPages, anchor: ui.pageAnchor,
+                                         command: command, shift: shift)
+        ui.pageSelection = result.selection
+        ui.pageAnchor = result.anchor
+        if let index = ui.shownPlan.index(of: id) { goToPage(index) }
+    }
+
+    func selectAllPages() {
+        guard ui.editingPages else { return }
+        ui.pageSelection = Set(ui.shownPlan.slots.map(\.id))
+    }
+
+    /// Delete or ⌫ in Edit mode. Never every page: a PDF needs one.
+    func deleteSelectedPages() {
+        let ids = selectedPages
+        guard ui.editingPages, PageSelection.canDelete(ids, of: ui.shownPlan.slots.map(\.id)) else { return }
+        deletePages(ids)
+    }
+
+    /// Page → Rotate Left / Right: the selected pages while editing, otherwise the page shown.
+    func rotateFromMenu(by degrees: Int) {
+        let ids = ui.editingPages && !selectedPages.isEmpty ? selectedPages
+            : ui.shownPlan.slot(at: ui.currentPage).map { [$0.id] } ?? []
+        guard !ids.isEmpty else { return }
+        rotatePages(ids, by: degrees)
+    }
+
+    /// Starts dragging page `id`: the selection if it's selected, otherwise just that page. Returns the drag's token.
+    func beginPageDrag(_ id: UUID) -> String {
+        let token = UUID().uuidString
+        ui.draggingPages = PageSelection.targets(id, selection: selectedPages)
+        ui.pageDragToken = token
+        ui.pageDrop = nil
+        return token
+    }
+
+    /// The drag is over page `target`: the insertion line goes before or after it (none over a page being dragged).
+    func updatePageDrop(over target: UUID, before: Bool) {
+        if ui.pageDragOver != target { ui.pageDragOver = target }
+        let drop = ui.draggingPages.contains(target) ? nil : DocumentUI.PageDrop(target: target, before: before)
+        if ui.pageDrop != drop { ui.pageDrop = drop }
+    }
+
+    func clearPageDrop(over target: UUID) {
+        if ui.pageDragOver == target { ui.pageDragOver = nil }
+        if ui.pageDrop?.target == target { ui.pageDrop = nil }
+    }
+
+    /// Drops the dragged pages at the insertion line, once the dropped item turns out to be this drag's own
+    /// (`carried` loads the token it carries): a drag that ended somewhere else leaves its pages behind here, and
+    /// those mustn't move when some other text is dropped later. Returns whether there was somewhere to drop.
+    func dropPages(carried: (@escaping @MainActor @Sendable (String?) -> Void) -> Void) -> Bool {
+        defer { endPageDrag() }
+        guard let token = ui.pageDragToken, !ui.draggingPages.isEmpty, let drop = ui.pageDrop,
+              let index = PageSelection.dropIndex(onto: drop.target, before: drop.before,
+                                                  in: ui.shownPlan.slots.map(\.id)) else { return false }
+        let ids = ui.draggingPages
+        carried { [weak self] loaded in
+            if loaded == token { self?.movePages(ids, to: index) }
+        }
+        return true
+    }
+
+    func endPageDrag() {
+        ui.draggingPages = []
+        ui.pageDragOver = nil
+        ui.pageDrop = nil
+        ui.pageDragToken = nil
     }
 
     /// Finishes any typing first, as its own undo step, never part of the page action's: an inline editor

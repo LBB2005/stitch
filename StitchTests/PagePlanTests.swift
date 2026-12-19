@@ -858,6 +858,64 @@ final class PageActionTests: XCTestCase {
         XCTAssertEqual(c.session.overlays.map(\.page), [1], "Undo takes back the delete, not the typing")
     }
 
+    func testChangeCountFollowsMovedAndDuplicatedPages() throws {
+        let s = try session("Count")
+        defer { s.close() }
+        let block = try XCTUnwrap(s.blocks(onPage: 0).first { $0.text.contains("Count page 1") })
+        step(s) { s.commitText("Count page 9", for: block, editing: nil) }
+        let item = try XCTUnwrap(s.items(onPage: 1).first)
+        step(s) { s.move(item, by: CGSize(width: 10, height: 0)) }
+        step(s) { s.add(note(page: 2), actionName: "Text Box") }
+        XCTAssertEqual((0..<3).map(s.changeCount(onDisplayPage:)), [1, 1, 1])
+        step(s) { s.movePages([id(s, at: 0)], to: 3) }
+        XCTAssertEqual(s.plan.slots.map(\.source), [1, 2, 0])
+        XCTAssertEqual((0..<3).map(s.changeCount(onDisplayPage:)), [1, 1, 1], "each count follows its page")
+        step(s) { s.duplicatePages([id(s, at: 1)]) }
+        step(s) { s.duplicatePages([id(s, at: 3)]) }
+        XCTAssertEqual(s.plan.slots.map(\.source), [1, 2, 2, 0, 0])
+        XCTAssertEqual((0..<5).map(s.changeCount(onDisplayPage:)), [1, 1, 0, 1, 1],
+                       "a text edit shows on every copy; a text box stays on its own page")
+        XCTAssertEqual(s.changeCount(onDisplayPage: 9), 0)
+    }
+
+    func testMovingPagesWaitsForTheRearrangedPages() async throws {
+        let c = try window(fx.textPDF("Order.pdf", pages: 3, label: "Order"))
+        defer { c.close() }
+        var during: [Int] = [], toast: String?
+        await swapped(c) {
+            step(c.session) { c.rotatePages([id(c.session, at: 0)], by: 90) }
+            step(c.session) { c.movePages([id(c.session, at: 2)], to: 0) }
+            during = c.session.plan.slots.map(\.source)
+            toast = c.ui.toast?.text
+        }
+        XCTAssertEqual(during, [0, 1, 2], "a drop position means the pages shown, which aren't the session's yet")
+        XCTAssertEqual(toast, "One moment: the pages are still being rearranged")
+        step(c.session) { c.movePages([id(c.session, at: 2)], to: 0) }
+        XCTAssertEqual(c.session.plan.slots.map(\.source), [2, 0, 1])
+    }
+
+    func testDeleteToastNumbersThePagesShown() async throws {
+        let c = try window(fx.textPDF("Shown.pdf", pages: 3, label: "Shown"))
+        defer { c.close() }
+        step(c.session) { c.session.add(note(page: 2), actionName: "Text Box") }
+        var toast: String?
+        await swapped(c) {
+            step(c.session) { c.duplicatePages([id(c.session, at: 0)]) }
+            // The viewer still shows 3 pages: the last one is page 3 there, page 4 in the session.
+            step(c.session) { c.deletePages([id(c.session, at: 3)]) }
+            toast = c.ui.toast?.text
+        }
+        XCTAssertEqual(toast, "Deleted page 3 and its text box. ⌘Z to undo.")
+    }
+
+    func testChangeCountThroughTheWindow() throws {
+        let c = try window(fx.textPDF("Dot.pdf", pages: 2, label: "Dot"))
+        defer { c.close() }
+        step(c.session) { c.session.add(note(page: 1), actionName: "Text Box") }
+        XCTAssertEqual(c.changeCount(onPage: 0), 0)
+        XCTAssertEqual(c.changeCount(onPage: 1), 1)
+    }
+
     func testDeleteToastNamesWhatWentWithThePage() throws {
         let sig = try XCTUnwrap(Signature.drawn(strokes: [[CGPoint(x: 0, y: 0), CGPoint(x: 40, y: 20)]]))
         let signature = Overlay(page: 2, rect: .zero, rotation: 0, kind: .signature(sig))

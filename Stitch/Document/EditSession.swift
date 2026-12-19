@@ -627,6 +627,14 @@ extension EditSession {
         return copies
     }
 
+    /// How many changes show on display page `page`: text edits and moved pieces of the original page it shows
+    /// (so every copy of a duplicate counts them), plus what's placed on that page itself.
+    func changeCount(onDisplayPage page: Int) -> Int {
+        guard let source = plan.slot(at: page)?.source else { return 0 }
+        return overlays.filter { $0.page == page }.count + textEdits.filter { $0.page == source }.count
+            + moves.filter { $0.page == source }.count
+    }
+
     /// Display pages of these slots, in order.
     private func displayPages(_ ids: Set<UUID>) -> [Int] {
         plan.slots.indices.filter { ids.contains(plan.slots[$0].id) }

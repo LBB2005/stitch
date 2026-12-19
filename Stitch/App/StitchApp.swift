@@ -81,6 +81,16 @@ struct StitchCommands: Commands {
             }
             .disabled(doc == nil)
         }
+        CommandMenu("Page") {
+            // The selected pages in the Pages panel's Edit mode, otherwise the page shown. Preview's keys.
+            Group {
+                Button("Rotate Left") { documents.current?.rotateFromMenu(by: -90) }
+                    .keyboardShortcut("l")
+                Button("Rotate Right") { documents.current?.rotateFromMenu(by: 90) }
+                    .keyboardShortcut("r")
+            }
+            .disabled(doc == nil)
+        }
         CommandGroup(replacing: .sidebar) {
             Button(doc?.ui.isFolded == true ? "Show Sidebar" : "Hide Sidebar") { documents.current?.toggleSidebar() }
                 .keyboardShortcut("s", modifiers: [.command, .control])

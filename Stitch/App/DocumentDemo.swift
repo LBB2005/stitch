@@ -5,12 +5,12 @@ import PDFKit
 
 /// Debug builds only: `-StitchDemo app` shows the empty Stitch window (`app-merge` with files on its merge
 /// list, `app-search` with ⌘K open, `document-rename` a lease with its title being renamed), `document` opens a sample lease with a
-/// signature, a date and a text box placed (Pages panel), `document-pages-wide` the same with a 460 pt sidebar, `document-todo`, `-sign`, `-myinfo`,
+/// signature, a date and a text box placed (Pages panel), `document-pages-wide` the same with a 460 pt sidebar, `document-pages-edit` with the Pages panel in Edit mode and pages 2–3 selected, `document-todo`, `-sign`, `-myinfo`,
 /// `-history`, `-find` and `-folded` the same lease with that panel open or the sidebar folded, `form` a
 /// fillable form, `welcome` first-launch setup (`welcome-info` and so on, one per `Onboarding.Step`), `appsettings` the Settings window (`-signatures`, `-yourinfo` those tabs, shown unlocked).
 @MainActor
 enum DocumentDemo {
-    static let screens: Set<String> = ["app", "app-merge", "app-search", "app-flow", "document-rename", "document", "document-pages-wide", "document-todo", "document-sign", "document-myinfo", "document-history", "document-combine",
+    static let screens: Set<String> = ["app", "app-merge", "app-search", "app-flow", "document-rename", "document", "document-pages-wide", "document-pages-edit", "document-todo", "document-sign", "document-myinfo", "document-history", "document-combine",
                                        "document-find", "document-folded", "form", "appsettings",
                                        "appsettings-signatures", "appsettings-yourinfo",
                                        "welcome", "welcome-flow", "welcome-defaultApp", "welcome-info", "welcome-signature", "welcome-menuBar"]
@@ -211,6 +211,12 @@ enum DocumentDemo {
                 doc.showPanel(.find)
                 doc.ui.find.query = "notice"
                 doc.findChanged()
+            case "document-pages-edit":
+                doc.showPanel(.pages)
+                doc.setEditingPages(true)
+                let slots = doc.ui.shownPlan.slots
+                doc.clickPage(slots[1].id, command: false, shift: false)
+                doc.clickPage(slots[2].id, command: false, shift: true)
             case "document-rename":
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { doc.beginRename() }
             case "document-folded":
@@ -226,7 +232,7 @@ enum DocumentDemo {
     }
 
     /// `-StitchDemo app-flow -saveFolder /some/folder`: drives the one-window flows for real (open into the
-    /// empty window, rename, close back to it, merge there) and writes PASS/FAIL lines to
+    /// empty window, rename, close back to it, merge there, then the Pages panel's page tools) and writes PASS/FAIL lines to
     /// `<saveFolder>/flow.txt`, then quits. The save folder argument keeps the merge out of Downloads.
     private static func flow(_ documents: DocumentController) {
         Task { @MainActor in
@@ -280,6 +286,7 @@ enum DocumentDemo {
                     check("New Tab adds an empty tab beside it", documents.starts.count == 1 && (window?.tabbedWindows?.count ?? 1) == 2)
                 }
             }
+            await pageTools(documents, dir: dir, check: check) { log.append($0) }
             // ⌘K's Spotlight search: any PDF in the home folder whose name has "license" in it.
             let spotlight = SpotlightSearch()
             var found: [URL] = []
@@ -292,6 +299,87 @@ enum DocumentDemo {
             try? log.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
             exit(0)
         }
+    }
+
+    /// The Pages panel's page tools on a fresh 3-page lease: reorder, rotate, duplicate, delete and Undo, Edit
+    /// mode's ⌘A and Delete keys, Extract (opens a tab), then Save Copy, checking the saved pages' order and count.
+    private static func pageTools(_ documents: DocumentController, dir: URL, check: (String, Bool) -> Void,
+                                  log: (String) -> Void) async {
+        let fm = FileManager.default
+        let folder = dir.appendingPathComponent("Pages", isDirectory: true)
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = lease(folder)
+        documents.open(url)
+        guard let doc = documents.windows.first(where: { $0.session.original.lastPathComponent == url.lastPathComponent
+                                                         && $0.session.original.deletingLastPathComponent().lastPathComponent == "Pages" })
+        else { return check("page tools: the lease opens", false) }
+        doc.showPanel(.pages)
+        func until(_ done: () -> Bool) async {
+            for _ in 0..<80 where !done() { try? await Task.sleep(for: .milliseconds(250)) }
+        }
+        /// Each action in its own event, as a person's clicks are; then wait for the rearranged pages.
+        func act(_ body: () -> Void) async {
+            try? await Task.sleep(for: .milliseconds(150))
+            body()
+            await until { !doc.pagesPending }
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+        func slot(_ i: Int) -> UUID { doc.ui.shownPlan.slots[i].id }
+        func titles() -> [String] {
+            (0..<(doc.pdfView.document?.pageCount ?? 0)).map { doc.pdfView.document?.page(at: $0)?.string?.components(separatedBy: "\n").first ?? "" }
+        }
+        let lease = "Residential Lease Agreement", notice = "Notice and Repairs", ending = "Ending the Lease"
+
+        await act { doc.movePages([slot(2)], to: 0) }
+        check("page tools: reorder", titles() == [ending, lease, notice])
+        await act { doc.rotatePages([slot(0)], by: 90) }
+        check("page tools: rotate", doc.pdfView.document?.page(at: 0)?.rotation == 90)
+        await act { doc.duplicatePages([slot(1)]) }
+        check("page tools: duplicate", titles() == [ending, lease, lease, notice])
+        await act { doc.deletePages([slot(3)]) }
+        let deleted = titles()
+        await act { doc.session.undoManager.undo() }
+        check("page tools: delete, then Undo brings it back", deleted == [ending, lease, lease] && titles() == [ending, lease, lease, notice])
+
+        // Edit mode's keys go to the grid, which takes focus when editing starts.
+        doc.setEditingPages(true)
+        try? await Task.sleep(for: .milliseconds(400))
+        // Edit → Select All (⌘A) sends selectAll: to the key window's first responder. The flow runs in the
+        // background, so it sends it there itself rather than taking the person's keyboard.
+        let responder = doc.window?.firstResponder
+        let handled = responder?.tryToPerform(#selector(NSResponder.selectAll(_:)), with: nil) ?? false
+        log("INFO ⌘A: first responder \(responder.map { String(describing: type(of: $0)).prefix(40) } ?? "none"), handled \(handled)")
+        try? await Task.sleep(for: .milliseconds(200))
+        check("page tools: ⌘A selects every page while editing", doc.selectedPages.count == 4)
+        doc.clickPage(slot(2), command: false, shift: false)
+        if let window = doc.window, let delete = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                                  windowNumber: window.windowNumber, context: nil,
+                                                                  characters: "\u{7f}", charactersIgnoringModifiers: "\u{7f}",
+                                                                  isARepeat: false, keyCode: 51) {
+            await act { window.sendEvent(delete) }
+        }
+        let keyed = titles()
+        await act { doc.session.undoManager.undo() }
+        check("page tools: Delete removes the selected page", keyed == [ending, lease, notice] && titles() == [ending, lease, lease, notice])
+        doc.setEditingPages(false)
+        check("page tools: Done clears the selection", doc.ui.pageSelection.isEmpty && !doc.ui.editingPages)
+
+        let before = documents.windows.count
+        doc.extractPages([slot(1), slot(3)])
+        await until { documents.windows.count > before }
+        let extracted = documents.windows.first { !$0.session.original.path.hasPrefix(folder.path) && $0 !== doc
+                                                  && $0.session.original.lastPathComponent.hasPrefix("Lease") }
+        let tabbed = extracted?.window.map { doc.window?.tabbedWindows?.contains($0) == true } ?? false
+        check("page tools: extract opens a 2-page PDF in a new tab", extracted?.session.pageCount == 2 && tabbed)
+
+        var saved: Bool?
+        doc.saveCopy { saved = $0 }
+        await until { saved != nil }
+        let copy = doc.session.savedCopy.flatMap { PDFDocument(url: $0) }
+        let savedTitles = (0..<(copy?.pageCount ?? 0)).map { copy?.page(at: $0)?.string?.components(separatedBy: "\n").first ?? "" }
+        check("page tools: Save Copy keeps the order and count", saved == true && savedTitles == [ending, lease, lease, notice]
+              && copy?.page(at: 0)?.rotation == 90)
+        check("page tools: the original is untouched", PDFDocument(url: url)?.pageCount == 3)
     }
 
     /// `-StitchDemo welcome-flow -saveFolder /some/folder`: first-launch setup in a real window, with its own

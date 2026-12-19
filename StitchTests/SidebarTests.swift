@@ -277,4 +277,57 @@ final class SidebarTests: XCTestCase {
         XCTAssertEqual(PagesPanel.todoTag([item(.initials), item(.signature)]), "Sign here")
         XCTAssertEqual(PagesPanel.todoTag([item(.date), item(.field)]), "2 to fill in")
     }
+
+    // MARK: PageSelection
+
+    private let pageIDs = (0..<5).map { _ in UUID() }
+
+    func testPageSelectionPlainClickSelectsOne() {
+        let r = PageSelection.click(pageIDs[3], in: pageIDs, current: [pageIDs[0], pageIDs[1]], anchor: pageIDs[0],
+                                    command: false, shift: false)
+        XCTAssertEqual(r.selection, [pageIDs[3]])
+        XCTAssertEqual(r.anchor, pageIDs[3])
+    }
+
+    func testPageSelectionCommandToggles() {
+        let added = PageSelection.click(pageIDs[2], in: pageIDs, current: [pageIDs[0]], anchor: pageIDs[0],
+                                        command: true, shift: false)
+        XCTAssertEqual(added.selection, [pageIDs[0], pageIDs[2]])
+        XCTAssertEqual(added.anchor, pageIDs[2])
+        let removed = PageSelection.click(pageIDs[0], in: pageIDs, current: added.selection, anchor: added.anchor,
+                                          command: true, shift: false)
+        XCTAssertEqual(removed.selection, [pageIDs[2]])
+    }
+
+    func testPageSelectionShiftSelectsRangeFromAnchor() {
+        let down = PageSelection.click(pageIDs[3], in: pageIDs, current: [pageIDs[1]], anchor: pageIDs[1],
+                                       command: false, shift: true)
+        XCTAssertEqual(down.selection, [pageIDs[1], pageIDs[2], pageIDs[3]])
+        XCTAssertEqual(down.anchor, pageIDs[1], "the anchor stays put, so the range can be changed")
+        let up = PageSelection.click(pageIDs[0], in: pageIDs, current: down.selection, anchor: down.anchor,
+                                     command: false, shift: true)
+        XCTAssertEqual(up.selection, [pageIDs[0], pageIDs[1]], "a new range replaces the last one")
+        let kept = PageSelection.click(pageIDs[4], in: pageIDs, current: [pageIDs[0], pageIDs[2]], anchor: pageIDs[2],
+                                       command: true, shift: true)
+        XCTAssertEqual(kept.selection, [pageIDs[0], pageIDs[2], pageIDs[3], pageIDs[4]], "⌘⇧ adds the range")
+        let noAnchor = PageSelection.click(pageIDs[2], in: pageIDs, current: [], anchor: nil, command: false, shift: true)
+        XCTAssertEqual(noAnchor.selection, [pageIDs[2]])
+        XCTAssertEqual(noAnchor.anchor, pageIDs[2])
+    }
+
+    func testPageActionsActOnTheSelectionOrTheClickedPage() {
+        let selection: Set<UUID> = [pageIDs[1], pageIDs[2]]
+        XCTAssertEqual(PageSelection.targets(pageIDs[2], selection: selection), selection)
+        XCTAssertEqual(PageSelection.targets(pageIDs[4], selection: selection), [pageIDs[4]])
+        XCTAssertTrue(PageSelection.canDelete(selection, of: pageIDs))
+        XCTAssertFalse(PageSelection.canDelete(Set(pageIDs), of: pageIDs), "a PDF keeps at least one page")
+        XCTAssertFalse(PageSelection.canDelete([], of: pageIDs))
+    }
+
+    func testPageDropIndex() {
+        XCTAssertEqual(PageSelection.dropIndex(onto: pageIDs[2], before: true, in: pageIDs), 2)
+        XCTAssertEqual(PageSelection.dropIndex(onto: pageIDs[2], before: false, in: pageIDs), 3)
+        XCTAssertEqual(PageSelection.dropIndex(onto: pageIDs[4], before: false, in: pageIDs), 5)
+        XCTAssertNil(PageSelection.dropIndex(onto: UUID(), before: true, in: pageIDs))
+    }
 }
