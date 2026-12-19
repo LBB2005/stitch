@@ -446,3 +446,9 @@ BugScanM8Tests.swift:94: error: -[StitchTests.BugScanM8Tests testCancelledWordCo
 BugScanM8Tests.swift:105: error: -[StitchTests.BugScanM8Tests testTwoConversionsAtOnceBothSucceed] : XCTAssertEqual failed: ("["failed: LibreOffice couldn't convert First.rtf.", "converted Second.pdf"]") is not equal to ("["converted First.pdf", "converted Second.pdf"]")
 ** TEST FAILED **
 ```
+
+## Pass: M8 fixed
+- Changed: Stitch/Engine/OfficeConverter.swift: `convert` holds `OfficeGate` (a small actor lock, waiting tasks can be cancelled) around the whole conversion, so two runs never share the profile at once; the profile write, macro install and both runs happen inside it. `run` checks cancellation before launching, re-checks right after `process.run()` (Cancel that arrived before the launch had nothing to stop), and a run terminated by Cancel throws `CancellationError` (ProcessBox keeps a locked `cancelled` flag). `convert` checks cancellation after the macro run and after the plain run, so Cancel never falls through to the `--convert-to` fallback. Pipeline.prepare already rethrows CancellationError, so Word/PowerPoint cancels are no longer reported as "LibreOffice couldn't convert it".
+- Test: BugScanM8Tests (4 tests) red -> green; Office tests in EngineTests/CSVConverterTests green
+- check.sh: PASS C1, PASS C2 (256 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1/H2/H4/H6/M1/M3/M4/M5/M6/M7 and Verify H5 as missing; they're all in git log), PASS C5 (13 graded PASS), FAIL C6 (other bugs still open, expected)
+- Next: M8 needs grading. Chose serialising over a profile per run, so LibreOffice's first-run profile setup still happens once. Next open bug: M9.

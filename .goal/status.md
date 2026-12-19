@@ -17,7 +17,7 @@ M4 fixed Invisible characters (alpha 0, like the OCR layer) are left out of edit
 M5 fixed TodoFinder finds spots in the page's upright frame (PDFKit rotation, plan turns included) and maps them back to user space
 M6 fixed Replace sets the next result to the first match after the inserted text; the rebuild's Find refresh selects it
 M7 fixed Shrink maps link rects and targets through the page's redraw transform: links on rotated pages kept, crop origin applied to targets
-M8 open LibreOffice: Cancel doesn't stop an Excel run; two conversions at once break each other
+M8 fixed LibreOffice runs one at a time (OfficeGate); a cancelled task never launches soffice, a run ended by Cancel throws CancellationError, and Cancel during the Excel macro no longer falls through to a second run
 M9 open Find & Replace eats letters around ligatures
 M10 open Fill My Info uses the tooltip even when the field name says it belongs to someone else
 M11 open Up to 200 pages of MuPDF text extraction run on the main thread when a document opens

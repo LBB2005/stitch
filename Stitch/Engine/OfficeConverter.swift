@@ -47,6 +47,22 @@ enum OfficeConverter {
     /// it falls back to the workbook's own print layout.
     static func convert(_ src: URL, workDir: URL, fitSheetsToWidth: Bool = false) async throws -> URL {
         guard let soffice = sofficeURL else { throw Failure.notInstalled }
+        try await gate.acquire()
+        do {
+            let out = try await convertAlone(src, soffice: soffice, workDir: workDir, fitSheetsToWidth: fitSheetsToWidth)
+            await gate.release()
+            return out
+        } catch {
+            await gate.release()
+            throw error
+        }
+    }
+
+    /// LibreOffice runs one at a time: every run uses Stitch's one profile, and a second `soffice` started on
+    /// it while another is running exits without converting anything.
+    private static let gate = OfficeGate()
+
+    private static func convertAlone(_ src: URL, soffice: URL, workDir: URL, fitSheetsToWidth: Bool) async throws -> URL {
         let dir = workDir.appendingPathComponent("office-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let copy = dir.appendingPathComponent(src.lastPathComponent)
@@ -63,17 +79,18 @@ enum OfficeConverter {
                     extra: ["STITCH_SRC": copy.path, "STITCH_OUT": out.path])
             process.standardOutput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
-            if try await run(ProcessBox(process), name: src.lastPathComponent),
-               FileManager.default.fileExists(atPath: out.path) {
-                return out
-            }
+            let fitted = try await run(ProcessBox(process), name: src.lastPathComponent)
+            try Task.checkCancellation()
+            if fitted, FileManager.default.fileExists(atPath: out.path) { return out }
         }
 
+        try Task.checkCancellation()
         let process = Process()
         confine(process, soffice: soffice, arguments: common + ["--convert-to", "pdf", "--outdir", dir.path, copy.path])
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         let finished = try await run(ProcessBox(process), name: src.lastPathComponent)
+        try Task.checkCancellation()
         guard finished, FileManager.default.fileExists(atPath: out.path) else {
             throw Failure.failed(src.lastPathComponent)
         }
@@ -199,12 +216,16 @@ enum OfficeConverter {
         try Data(fitScript.utf8).write(to: dir.appendingPathComponent(fitScriptName), options: .atomic)
     }
 
-    /// Runs the process to the end; cancelling the task or hitting the timeout terminates it.
+    /// Runs the process to the end; cancelling the task or hitting the timeout terminates it. A cancelled
+    /// task never starts the process, and a run ended by Cancel throws `CancellationError`.
     private static func run(_ box: ProcessBox, name: String) async throws -> Bool {
-        try await withTaskCancellationHandler {
+        try Task.checkCancellation()
+        return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Bool, Error>) in
                 box.process.terminationHandler = { p in
-                    if box.timedOut {
+                    if box.isCancelled {
+                        cont.resume(throwing: CancellationError())
+                    } else if box.timedOut {
                         cont.resume(throwing: Failure.timedOut(name))
                     } else {
                         cont.resume(returning: p.terminationStatus == 0)
@@ -217,6 +238,8 @@ enum OfficeConverter {
                     cont.resume(throwing: error)
                     return
                 }
+                // Cancel can arrive between the check above and the launch, when there was nothing to stop yet.
+                if Task.isCancelled { box.cancel() }
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
                     guard box.process.isRunning else { return }
                     box.timedOut = true
@@ -224,7 +247,7 @@ enum OfficeConverter {
                 }
             }
         } onCancel: {
-            if box.process.isRunning { box.process.terminate() }
+            box.cancel()
         }
     }
 }
@@ -233,5 +256,53 @@ enum OfficeConverter {
 private final class ProcessBox: @unchecked Sendable {
     let process: Process
     var timedOut = false
+    private let lock = NSLock()
+    private var cancelled = false
     init(_ process: Process) { self.process = process }
+
+    var isCancelled: Bool { lock.withLock { cancelled } }
+
+    /// Marks the run cancelled and stops it if it is running (a run that hasn't started yet is stopped by
+    /// `run`'s re-check right after the launch).
+    func cancel() {
+        lock.withLock { cancelled = true }
+        if process.isRunning { process.terminate() }
+    }
+}
+
+/// A one-at-a-time lock for LibreOffice runs that waits without blocking a thread. A task cancelled while it
+/// waits stops waiting and throws `CancellationError`.
+private actor OfficeGate {
+    private var busy = false
+    private var waiters: [(id: UUID, cont: CheckedContinuation<Void, Error>)] = []
+
+    func acquire() async throws {
+        try Task.checkCancellation()
+        guard busy else {
+            busy = true
+            return
+        }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+                waiters.append((id, cont))
+            }
+        } onCancel: {
+            Task { await self.stopWaiting(id) }
+        }
+    }
+
+    /// Hands the lock to the next waiter, or frees it.
+    func release() {
+        if waiters.isEmpty {
+            busy = false
+        } else {
+            waiters.removeFirst().cont.resume()
+        }
+    }
+
+    private func stopWaiting(_ id: UUID) {
+        guard let i = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: i).cont.resume(throwing: CancellationError())
+    }
 }
