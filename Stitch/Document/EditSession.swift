@@ -496,18 +496,25 @@ final class EditSession {
         let dir = workDir
         isRebuilding = true
         rebuild = Task { [weak self] in
-            let result = await Task.detached(priority: .userInitiated) { () -> Result<URL, Error> in
+            let work = Task.detached(priority: .userInitiated) { () -> Result<URL, Error> in
                 Result {
                     let out = dir.appendingPathComponent("working-\(gen).pdf")
                     let doc = try MuPDFDocument(url: original, password: password)
                     try StampRenderer.apply(edits, to: doc, workDir: dir)
                     try PageItems.apply(moves, edits: edits, to: doc)
                     try doc.apply(plan)
+                    try Task.checkCancellation()
                     try doc.save(to: out)
                     return out
                 }
-            }.value
-            guard let self, !Task.isCancelled, gen == generation else { return }
+            }
+            // A detached task doesn't inherit cancellation: pass it on, so a superseded rebuild really stops.
+            let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            guard let self, !Task.isCancelled, gen == generation else {
+                // Superseded: its working copy (if it got that far) will never be shown.
+                if case .success(let url) = result { try? FileManager.default.removeItem(at: url) }
+                return
+            }
             isRebuilding = false
             switch result {
             case .success(let url):

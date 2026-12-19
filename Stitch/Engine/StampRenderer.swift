@@ -31,13 +31,14 @@ enum StampRenderer {
             try doc.removeText(onPage: edit.page, in: edit.block.removalRects)
             let laid = TextLayout.layout(edit)
             guard laid.lines.contains(where: { !$0.text.isEmpty }) else { continue }
-            let url = workDir.appendingPathComponent("text-\(edit.id.uuidString).pdf")
+            // A fresh name per stamp: a rebuild and a save can render the same edit into this folder at once.
+            let url = workDir.appendingPathComponent("text-\(UUID().uuidString).pdf")
+            defer { try? FileManager.default.removeItem(at: url) }
             try write(size: laid.rect.size, to: url) { ctx in
                 TextLayout.draw(laid, fontName: edit.block.fontName, color: edit.block.color, in: ctx)
             }
             try doc.place(url, onPage: edit.page,
                           transform: PageGeometry.stampTransform(forDisplayRect: laid.rect, toUserSpace: info.toUserSpace))
-            try? FileManager.default.removeItem(at: url)
         }
     }
 
@@ -51,11 +52,11 @@ enum StampRenderer {
                 let info = try doc.pageInfo(overlay.page)
                 try doc.redact(onPage: overlay.page, in: [overlay.rect.applying(info.toDisplay)], images: true, lineArt: true)
             }
-            let url = workDir.appendingPathComponent("overlay-\(overlay.id.uuidString).pdf")
+            let url = workDir.appendingPathComponent("overlay-\(UUID().uuidString).pdf")
+            defer { try? FileManager.default.removeItem(at: url) }
             try write(size: overlay.uprightSize, to: url) { overlay.drawContent(in: $0) }
             try doc.place(url, onPage: overlay.page,
                           transform: PageGeometry.uprightTransform(for: overlay.rect, rotation: overlay.rotation))
-            try? FileManager.default.removeItem(at: url)
         }
     }
 }

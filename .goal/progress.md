@@ -68,3 +68,9 @@ BugScanH4Tests.swift:97: error: -[StitchTests.BugScanH4Tests testSupersededRebui
 ** TEST FAILED **
 ```
 Concurrent SaveCopy.render calls on one request delete or half-write each other's `text-<edit id>.pdf` (40 of 48 renders broke); two superseded rebuilds ran to the end and left working-1/2.pdf.
+
+## Pass: H4 fixed
+- Changed: Stitch/Engine/StampRenderer.swift: text and overlay stamps are written under a fresh `UUID()` name (not the edit/overlay id) and deleted with `defer`, so a save and a rebuild rendering the same edits in one work folder never touch each other's files. Stitch/Document/EditSession.swift: rebuildWorkingCopy keeps the detached task's handle and passes the outer task's cancellation to it (`withTaskCancellationHandler`), checks cancellation before writing, and a superseded rebuild deletes the working copy it wrote.
+- Test: BugScanH4Tests.testRendersRunningAtOnceDontShareStampFiles and testSupersededRebuildsStopAndLeaveNoWorkingCopies red -> green
+- check.sh: PASS C1, PASS C2 (239 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), PASS C4, PASS C5, FAIL C6 (other bugs still open, expected).
+- Next: H5 (superseded rebuild's pages) is next; EditSession already keeps `pendingPages` across rebuilds, so H5 may turn out partly fixed — check with a test first. `isRebuilding` is still only cleared by the winning rebuild, as before.
