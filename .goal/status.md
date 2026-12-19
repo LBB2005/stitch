@@ -21,7 +21,7 @@ M8 fixed LibreOffice runs one at a time (OfficeGate); a cancelled task never lau
 M9 fixed Matching runs on the expanded letters; a ligature a match only partly covers keeps its other letters around the replacement, and two matches in one ligature are both replaced
 M10 fixed AutoFill.verdict says matched, excluded or no match; Fill My Info only reads the tooltip when the name says nothing either way
 M11 fixed Opening reads the pages' text in the background with its own MuPDFDocument and refreshes To-Do when it arrives; only the page on screen is read on the main thread
-M12 open A failed Merge or Split from Arrange or Done shows no error
+M12 open A failed Merge or Split from Arrange or Done shows no error (repro: BugScanM12Tests)
 M13 open The filename field keeps an old name while the file is saved under another
 M14 open "Left out" warnings stay after the file was converted on a retry
 M15 blocked Needs Liam: should Back from Arrange keep page removals and the custom order? (scan says "may be intended")

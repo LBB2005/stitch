@@ -499,3 +499,11 @@ BugScanM11Tests.swift:52: error: -[StitchTests.BugScanM11Tests testOpeningDoesNo
 - Test: BugScanM11Tests.testOpeningDoesNotReadEveryPageOnTheMainThread red -> green (BugScanM5Tests, SidebarTests green)
 - check.sh: PASS C1, PASS C2 (265 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake), PASS C5 (16 graded PASS), FAIL C6 (M12-M14 still open, expected)
 - Next: M11 needs grading. The original's text never changes (caches are keyed by source page), so one read per session is enough; a rename during the read doesn't matter (the file is opened at the start). Next open bug: M12.
+
+## RED M12
+Test: BugScanM12Tests (a real `AppModel`: two PDFs → Merge → Arrange; the save folder is deleted, then Merge fails back to Arrange with `banner = .error`. The screen is drawn off-screen and read with Vision; a probe checks the screen's own text is read). Arrange and Done never draw the banner:
+```
+BugScanM12Tests.swift:114: error: -[StitchTests.BugScanM12Tests testDoneShowsAnErrorBanner] : XCTAssertTrue failed - Done doesn't show the error; it shows: mergedfilespageskbsearchablelecturepdfsaveddragmeintoachatstartoverrevealinfinder
+BugScanM12Tests.swift:100: error: -[StitchTests.BugScanM12Tests testFailedMergeFromArrangeShowsTheError] : XCTAssertTrue failed - Arrange doesn't show why the merge failed ("“outlined-….pdf” couldn’t be moved to “Saved” because either the former doesn’t exist, or the folder containing the latter doesn’t exist."); it shows: arrangepagespagesjsortedbylecturenumberuseorderaddeddragtoreorderhoverapageandclickxtodropitfilenamelecturepdfsavetosavedvpagessavedcancelsavetomerge
+** TEST FAILED **
+```
