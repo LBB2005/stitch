@@ -60,6 +60,14 @@ final class MuPDFDocument: @unchecked Sendable {
         let onState: String
     }
 
+    /// An image or a drawn shape on a page.
+    struct PageObject: Sendable, Equatable {
+        enum Kind: Sendable { case image, drawing }
+        let kind: Kind
+        /// Display space.
+        let box: CGRect
+    }
+
     struct Flags: OptionSet, Sendable {
         let rawValue: Int32
         static let xfa = Flags(rawValue: Int32(SMU_DOC_HAS_XFA))
@@ -125,6 +133,29 @@ final class MuPDFDocument: @unchecked Sendable {
                         bold: c.font_flags & Int32(SMU_FONT_BOLD) != 0, italic: c.font_flags & Int32(SMU_FONT_ITALIC) != 0,
                         serif: c.font_flags & Int32(SMU_FONT_SERIF) != 0, mono: c.font_flags & Int32(SMU_FONT_MONO) != 0)
         }
+    }
+
+    /// Every image and drawing on the page.
+    func objects(onPage page: Int) throws -> [PageObject] {
+        var raw: UnsafeMutablePointer<smu_object>?
+        var count: Int32 = 0
+        try call { err, len in smu_page_objects(handle, Int32(page), &raw, &count, err, len) }
+        defer { smu_free(raw) }
+        guard let raw else { return [] }
+        return UnsafeBufferPointer(start: raw, count: Int(count)).map { o in
+            PageObject(kind: o.type == SMU_OBJECT_IMAGE ? .image : .drawing,
+                       box: CGRect(x: CGFloat(o.x0), y: CGFloat(o.y0), width: CGFloat(o.x1 - o.x0), height: CGFloat(o.y1 - o.y0)))
+        }
+    }
+
+    /// Moves what's shown in each display-space region by its display-space offset, or removes it.
+    /// Text stays text and drawings stay vectors.
+    func moveRegions(onPage page: Int, _ regions: [(rect: CGRect, offset: CGSize, delete: Bool)]) throws {
+        guard !regions.isEmpty else { return }
+        let rects = regions.flatMap { [Float($0.rect.minX), Float($0.rect.minY), Float($0.rect.maxX), Float($0.rect.maxY)] }
+        let offsets = regions.flatMap { [Float($0.offset.width), Float($0.offset.height)] }
+        let flags = regions.map { $0.delete ? Int32(SMU_MOVE_DELETE) : 0 }
+        try call { err, len in smu_move_regions(handle, Int32(page), rects, offsets, flags, Int32(regions.count), err, len) }
     }
 
     /// Removes the text touching these display-space rectangles; images and drawings stay.

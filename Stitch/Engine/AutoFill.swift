@@ -19,6 +19,18 @@ enum AutoFill {
                            "witness", "landlord", "manager", "agent", "recipient"]
         if someoneElse.contains(where: { joined.contains($0) }) { return nil }
 
+        // ID numbers. Fields about the document rather than its number (expiry, country or state of issue,
+        // class) are left alone. A bare "License Number" may be a professional license, so it needs "driver".
+        if contains("passport") {
+            let aboutIt = ["expir", "issu", "country", "date", "place", "nationality", "valid", "photo", "type"]
+            return aboutIt.contains(where: contains) ? nil : .passportNumber
+        }
+        if (contains("licen") && (contains("driver") || has("dl"))) || hasAny(["dl", "dln", "dlnumber", "dlno"])
+            || (contains("driver") && hasAny(["id", "number", "no"])) {
+            let aboutIt = ["expir", "issu", "class", "date", "valid", "state", "restriction", "endorse", "country"]
+            return aboutIt.contains(where: contains) ? nil : .driversLicense
+        }
+
         if contains("email") || (has("e") && has("mail")) { return .email }
         if hasAny(["phone", "tel", "telephone", "mobile", "cell", "cellphone"]) || contains("phone") { return .phone }
         if has("dob") || contains("birth") { return .dateOfBirth }
@@ -50,6 +62,16 @@ enum AutoFill {
             return .fullName
         }
         return nil
+    }
+
+    /// The email whose label the field names ("School Email" → your email labelled School), else nil for
+    /// the default. An index into `profile.filledEmails`.
+    static func emailIndex(for field: Field, in profile: Profile) -> Int? {
+        let words = Set(tokens(field.name) + tokens(field.toolTip ?? ""))
+        let generic: Set<String> = ["email", "mail", "e", "address", "my", "main", "primary"]
+        return profile.filledEmails.indices.dropFirst().first { i in
+            tokens(profile.filledEmails[i].label).contains { $0.count >= 2 && !generic.contains($0) && words.contains($0) }
+        }
     }
 
     /// "Applicant_Email[0]" → ["applicant", "email"]; "fName" → ["f", "name"]… camel case is split too,
@@ -99,7 +121,8 @@ extension AutoFill {
     static func plan(fields: [Field], profile: Profile, address: Profile.Address?) -> [FieldMatch] {
         fields.compactMap { field in
             guard let item = match(field.name) ?? field.toolTip.flatMap(match) else { return nil }
-            let value = profile.value(item, address: address)
+            let value = item == .email ? profile.value(.email, email: emailIndex(for: field, in: profile))
+                                       : profile.value(item, address: address)
             guard !value.isEmpty else { return nil }
             let filled = !field.value.trimmingCharacters(in: .whitespaces).isEmpty
             return FieldMatch(field: field, item: item, value: value, alreadyFilled: filled)

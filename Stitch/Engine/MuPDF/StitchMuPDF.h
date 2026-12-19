@@ -59,6 +59,18 @@ typedef struct {
     char font[64];       // font name as stored in the PDF (may carry a "ABCDEF+" subset prefix)
 } smu_char;
 
+#define SMU_OBJECT_IMAGE 1
+#define SMU_OBJECT_DRAWING 2
+
+/// An image or a drawn shape (path) on a page, in display space.
+typedef struct {
+    int32_t type;         // SMU_OBJECT_*
+    float x0, y0, x1, y1;
+} smu_object;
+
+/// `smu_move_regions` flags, one per region.
+#define SMU_MOVE_DELETE 1  // remove what's in the region instead of moving it
+
 typedef struct {
     char name[256];      // fully qualified field name
     int32_t type;        // SMU_FIELD_*
@@ -93,6 +105,17 @@ int smu_remove_text(smu_doc *doc, int page, const float *rects, int rect_count, 
 /// Like `smu_remove_text`, and with SMU_REDACT_* flags also blanks image pixels and removes drawings under
 /// the rectangles: what's covered is gone from the file, not just hidden.
 int smu_redact(smu_doc *doc, int page, const float *rects, int rect_count, int flags, char *err, int errlen);
+
+/// Every image and drawing on the page (text is `smu_page_chars`). Free `*objects` with `smu_free`.
+int smu_page_objects(smu_doc *doc, int page, smu_object **objects, int *count, char *err, int errlen);
+
+/// Moves what the page shows inside each region (display space, 4 floats each: x0 y0 x1 y1) by its
+/// offset (display space, 2 floats each: dx dy), or removes it (SMU_MOVE_DELETE in `flags`, which may be
+/// NULL). The page as it is now is kept as a Form XObject; each region is drawn from it, clipped and
+/// shifted, after text, image pixels and drawings under every region have been removed. So text stays
+/// text and drawings stay vectors, and regions can move onto each other.
+int smu_move_regions(smu_doc *doc, int page, const float *rects, const float *offsets, const int *flags, int count,
+                     char *err, int errlen);
 
 /// 1 when the PDF needed a password to open.
 int smu_is_encrypted(smu_doc *doc);

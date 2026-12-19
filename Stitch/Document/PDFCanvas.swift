@@ -10,7 +10,8 @@ struct PDFCanvas: NSViewRepresentable {
 }
 
 /// PDFKit's view plus Stitch's tools: overlays you can select, drag, resize and delete; text boxes;
-/// and click-to-edit for text already in the PDF. PDFKit still does scrolling, zooming, text selection
+/// and, while editing, click-to-edit for text already in the PDF and drag-to-move for anything on a page
+/// (text, images, drawings). PDFKit still does scrolling, zooming, text selection
 /// and form fields.
 final class StitchPDFView: PDFView {
     enum Tool: Equatable {
@@ -22,12 +23,17 @@ final class StitchPDFView: PDFView {
     private enum Drag {
         case move(Overlay, start: NSPoint)
         case resize(Overlay, anchor: NSPoint, viewSize: NSSize)
+        /// A piece of the page (`shown`: where it is now, display space), picked up while editing.
+        case item(PageItem, shown: CGRect, start: NSPoint, lifted: Bool)
     }
 
     weak var session: EditSession?
     var tool: Tool = .select {
         didSet {
-            if tool != .editText { hoverChrome.isHidden = true }
+            if tool != .editText {
+                hoverChrome.isHidden = true
+                selectedItem = nil
+            }
             onToolChanged?(tool)
             window?.invalidateCursorRects(for: self)
         }
@@ -35,6 +41,12 @@ final class StitchPDFView: PDFView {
 
     private(set) var selectedID: UUID? {
         didSet { if oldValue != selectedID { onSelectionChanged?(selectedID); layoutChrome() } }
+    }
+
+    /// A piece of the page selected while editing (click an image or drawing): arrows nudge it, Delete
+    /// removes it.
+    private(set) var selectedItem: PageItem? {
+        didSet { if oldValue != selectedItem { layoutChrome() } }
     }
 
     var onSelectionChanged: ((UUID?) -> Void)?
@@ -62,6 +74,10 @@ final class StitchPDFView: PDFView {
     private let dropChrome = SelectionChrome()
     private let outlineChrome = SelectionChrome()
     private var outlined: (rect: CGRect, page: Int)?
+    private let itemChrome = SelectionChrome()
+    /// While a piece is dragged: a picture of it following the pointer, and paper over where it was.
+    /// They stay until the rebuilt page arrives, so the piece never jumps back.
+    private var lift: (image: NSImageView, cover: NSView, token: UUID)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -77,6 +93,8 @@ final class StitchPDFView: PDFView {
         dropChrome.isHidden = true
         outlineChrome.style = .hover
         outlineChrome.isHidden = true
+        itemChrome.style = .editing
+        itemChrome.isHidden = true
         registerForDraggedTypes([PlaceItem.pasteboardType])
         // Links in the PDF go through `LinkGuard`. Never make the view its own delegate: PDFView forwards
         // some of its own delegate calls (e.g. scale changes) to its delegate, so that recurses forever.
@@ -94,6 +112,7 @@ final class StitchPDFView: PDFView {
 
     /// Shows a document, keeping the place you were looking at when it's a newer working copy.
     func show(_ doc: PDFDocument, keepPosition: Bool) {
+        endLift()
         let destination = keepPosition ? currentDestination : nil
         let scale = scaleFactor
         let auto = autoScales
@@ -112,6 +131,7 @@ final class StitchPDFView: PDFView {
     /// Swaps in rebuilt pages from a new working copy, so the rest of the document doesn't move.
     func replacePages(_ indexes: Set<Int>, from newDoc: PDFDocument, form: [String: String]) {
         guard let doc = document, doc.pageCount == newDoc.pageCount else { return show(newDoc, keepPosition: true) }
+        endLift()
         let destination = currentDestination
         let destIndex = destination?.page.map { doc.index(for: $0) }
         let sorted = indexes.sorted().filter { $0 < newDoc.pageCount }
@@ -177,6 +197,12 @@ final class StitchPDFView: PDFView {
         return convert(rect, from: p)
     }
 
+    /// A display-space rect (MuPDF's: as the page is shown, y down) in view coordinates.
+    private func displayViewRect(_ rect: CGRect, page: Int) -> NSRect? {
+        guard let info = session?.pageInfo(page) else { return nil }
+        return viewRect(rect.applying(info.toUserSpace), page: page)
+    }
+
     private func docViewRect(_ viewRect: NSRect) -> NSRect? {
         guard let dv = documentView else { return nil }
         return dv.convert(viewRect, from: self)
@@ -222,7 +248,7 @@ final class StitchPDFView: PDFView {
 
     func layoutChrome() {
         guard let dv = documentView else { return }
-        for chrome in [selectionChrome, hoverChrome, dropChrome, outlineChrome] where chrome.superview !== dv {
+        for chrome in [selectionChrome, hoverChrome, dropChrome, outlineChrome, itemChrome] where chrome.superview !== dv {
             chrome.removeFromSuperview()
             dv.addSubview(chrome)
         }
@@ -233,6 +259,13 @@ final class StitchPDFView: PDFView {
             selectionChrome.needsDisplay = true
         } else {
             selectionChrome.isHidden = true
+        }
+        if let item = selectedItem, lift == nil, let shown = session?.currentRect(of: item), let r = displayViewRect(shown, page: item.page),
+           let d = docViewRect(r) {
+            itemChrome.frame = d.insetBy(dx: -SelectionChrome.handle / 2 - 3, dy: -SelectionChrome.handle / 2 - 3)
+            itemChrome.isHidden = false
+        } else {
+            itemChrome.isHidden = true
         }
         if let outlined, let r = viewRect(outlined.rect, page: outlined.page), let d = docViewRect(r) {
             outlineChrome.frame = d.insetBy(dx: -6, dy: -6)
@@ -366,6 +399,7 @@ final class StitchPDFView: PDFView {
             return
         }
         if let ov = overlay(at: pt, page: index) {
+            selectedItem = nil
             select(ov.id)
             if event.clickCount >= 2, ov.textBox != nil { return beginEditing(ov) }
             drag = .move(ov, start: p)
@@ -383,13 +417,18 @@ final class StitchPDFView: PDFView {
             onPlaceTextBox?(index, pt)
         case .editText:
             select(nil)
-            if let info = session.pageInfo(index), let target = session.editTarget(at: pt.applying(info.toDisplay), page: index) {
-                beginEditing(target.block, edit: target.edit, page: index, info: info)
-            } else if session.blocks(onPage: index).isEmpty {
+            selectedItem = nil
+            if let info = session.pageInfo(index), let hit = session.item(at: pt.applying(info.toDisplay), page: index) {
+                // Decided on mouse up: a drag moves it, a click edits text or selects the piece.
+                drag = .item(hit.item, shown: hit.rect, start: p, lifted: false)
+            } else if let info = session.pageInfo(index), let target = session.editTarget(at: pt.applying(info.toDisplay), page: index) {
+                beginEditing(target.block, edit: target.edit, offset: target.offset, page: index, info: info)
+            } else if session.blocks(onPage: index).isEmpty, session.items(onPage: index).isEmpty {
                 onMessage?("This page is a scan, so it has no text to edit. Use a text box with a white background to cover and retype: Save Copy removes what's under it.")
             }
         case .select, .place:
             select(nil)
+            selectedItem = nil
             super.mouseDown(with: event)
         }
     }
@@ -414,18 +453,120 @@ final class StitchPDFView: PDFView {
             let w = max(size.width * scale, 12), h = max(size.height * scale, 12 * size.height / max(size.width, 1))
             let r = NSRect(x: p.x < anchor.x ? anchor.x - w : anchor.x, y: p.y < anchor.y ? anchor.y - h : anchor.y, width: w, height: h)
             preview(ov.resized(to: convert(r, to: page)))
+        case .item(let item, let shown, let start, let lifted):
+            if !lifted {
+                guard hypot(p.x - start.x, p.y - start.y) >= 3 else { return }
+                beginLift(item, shown: shown)
+                self.drag = .item(item, shown: shown, start: start, lifted: true)
+            }
+            let padded = shown.insetBy(dx: -PageItems.padding, dy: -PageItems.padding)
+            guard let lift, let r = displayViewRect(padded, page: item.page) else { return }
+            let delta = clampedDelta(for: item, shown: shown, from: start, to: p)
+            if let d = docViewRect(r.offsetBy(dx: delta.view.width, dy: delta.view.height)) { lift.image.frame = d }
+            autoscroll(with: event)
         }
+    }
+
+    /// How far a dragged piece goes, in view and display space, kept so at least half of it stays on the page.
+    private func clampedDelta(for item: PageItem, shown: CGRect, from start: NSPoint,
+                              to p: NSPoint) -> (view: CGSize, display: CGSize) {
+        guard let page = document?.page(at: item.page), let info = session?.pageInfo(item.page) else { return (.zero, .zero) }
+        let a = convert(start, to: page).applying(info.toDisplay), b = convert(p, to: page).applying(info.toDisplay)
+        var dx = b.x - a.x, dy = b.y - a.y
+        let size = info.displaySize
+        dx = min(max(dx, -shown.midX), size.width - shown.midX)
+        dy = min(max(dy, -shown.midY), size.height - shown.midY)
+        let display = CGSize(width: dx, height: dy)
+        // Back to the view: through user space, as a vector.
+        let user = CGPoint(x: dx, y: dy).applying(CGAffineTransform(a: info.toUserSpace.a, b: info.toUserSpace.b,
+                                                                       c: info.toUserSpace.c, d: info.toUserSpace.d, tx: 0, ty: 0))
+        let o = convert(NSPoint.zero, from: page), v = convert(NSPoint(x: user.x, y: user.y), from: page)
+        return (CGSize(width: v.x - o.x, height: v.y - o.y), display)
+    }
+
+    /// Picks a piece up: a picture of it to drag, and blank paper where it was.
+    private func beginLift(_ item: PageItem, shown: CGRect) {
+        guard let dv = documentView, let page = document?.page(at: item.page),
+              let r = displayViewRect(shown.insetBy(dx: -PageItems.padding, dy: -PageItems.padding), page: item.page),
+              let d = docViewRect(r), let info = session?.pageInfo(item.page) else { return }
+        endLift()
+        hoverChrome.isHidden = true
+        let userRect = shown.insetBy(dx: -PageItems.padding, dy: -PageItems.padding).applying(info.toUserSpace)
+        let drawRect = userRect.applying(page.transform(for: .cropBox))
+        let image = NSImage(size: d.size, flipped: false) { dst in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            ctx.scaleBy(x: dst.width / max(drawRect.width, 1), y: dst.height / max(drawRect.height, 1))
+            ctx.translateBy(x: -drawRect.minX, y: -drawRect.minY)
+            page.draw(with: .cropBox, to: ctx)
+            return true
+        }
+        let cover = NSView(frame: d)
+        cover.wantsLayer = true
+        cover.layer?.backgroundColor = CGColor(gray: 1, alpha: 1)   // the paper
+        let view = NSImageView(frame: d)
+        view.image = image
+        view.imageScaling = .scaleAxesIndependently
+        view.wantsLayer = true
+        view.alphaValue = 0.9
+        view.shadow = NSShadow()
+        view.layer?.shadowOpacity = 0.25
+        view.layer?.shadowRadius = 6
+        view.layer?.shadowOffset = CGSize(width: 0, height: -2)
+        view.layer?.borderColor = NSColor.controlAccentColor.cgColor
+        view.layer?.borderWidth = 1
+        dv.addSubview(cover)
+        dv.addSubview(view)
+        lift = (view, cover, UUID())
+        itemChrome.isHidden = true
+        NSCursor.closedHand.set()
+    }
+
+    private func endLift() {
+        guard let lift else { return }
+        lift.image.removeFromSuperview()
+        lift.cover.removeFromSuperview()
+        self.lift = nil
+        layoutChrome()
     }
 
     override func mouseUp(with event: NSEvent) {
         guard let drag else { return super.mouseUp(with: event) }
         self.drag = nil
-        let (original, name): (Overlay, String) = switch drag {
-        case .move(let ov, _): (ov, "Move")
-        case .resize(let ov, _, _): (ov, "Resize")
+        let (original, name): (Overlay, String)
+        switch drag {
+        case .move(let ov, _): (original, name) = (ov, "Move")
+        case .resize(let ov, _, _): (original, name) = (ov, "Resize")
+        case .item(let item, let shown, let start, let lifted):
+            return finishItem(item, shown: shown, start: start, lifted: lifted, at: convert(event.locationInWindow, from: nil))
         }
         if let live = annotationsByID[original.id]?.overlay, live != original {
             session?.update(live, actionName: name)
+        }
+    }
+
+    private func finishItem(_ item: PageItem, shown: CGRect, start: NSPoint, lifted: Bool, at p: NSPoint) {
+        guard let session else { return endLift() }
+        if lifted {
+            let delta = clampedDelta(for: item, shown: shown, from: start, to: p).display
+            guard abs(delta.width) >= 0.5 || abs(delta.height) >= 0.5 else { return endLift() }
+            selectedItem = item
+            session.move(item, by: delta)
+            // The picture stays put until the rebuilt page replaces it; if that fails, don't leave it behind.
+            if let token = lift?.token {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                    if self?.lift?.token == token { self?.endLift() }
+                }
+            }
+            return
+        }
+        // A click: text opens for editing, anything else is selected.
+        guard let page = document?.page(at: item.page), let info = session.pageInfo(item.page) else { return }
+        let point = convert(start, to: page).applying(info.toDisplay)
+        if item.kind == .text, let target = session.editTarget(at: point, page: item.page) {
+            beginEditing(target.block, edit: target.edit, offset: target.offset, page: item.page, info: info)
+        } else {
+            selectedItem = item
+            window?.makeFirstResponder(self)
         }
     }
 
@@ -444,15 +585,15 @@ final class StitchPDFView: PDFView {
         let index = doc.index(for: page)
         let pt = convert(p, to: page)
         if overlay(at: pt, page: index) == nil, let info = session.pageInfo(index),
-           let target = session.editTarget(at: pt.applying(info.toDisplay), page: index) {
-            let display = target.edit.map { TextLayout.layout($0).rect } ?? target.block.rect
-            let user = display.applying(info.toUserSpace)
-            if let r = viewRect(user, page: index), let d = docViewRect(r) {
+           let hit = session.item(at: pt.applying(info.toDisplay), page: index) {
+            if hit.item != selectedItem, let r = displayViewRect(hit.rect, page: index), let d = docViewRect(r) {
                 hoverChrome.frame = d.insetBy(dx: -6, dy: -4)
                 hoverChrome.isHidden = false
                 if hoverChrome.superview !== documentView { layoutChrome() }
+            } else {
+                hoverChrome.isHidden = true
             }
-            NSCursor.iBeam.set()
+            (hit.item.kind == .text ? NSCursor.iBeam : NSCursor.openHand).set()
         } else {
             hoverChrome.isHidden = true
         }
@@ -467,6 +608,27 @@ final class StitchPDFView: PDFView {
     // MARK: keyboard
 
     override func keyDown(with event: NSEvent) {
+        if let item = selectedItem, let session, selectedID == nil {
+            switch event.keyCode {
+            case 51, 117: // Delete, Forward Delete
+                selectedItem = nil
+                return session.delete(item)
+            case 53: // Escape
+                selectedItem = nil
+                return
+            case 123, 124, 125, 126: // arrows nudge by 1 pt (10 with Shift), as the page is shown (y down)
+                let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
+                let d: CGSize = switch event.keyCode {
+                case 123: CGSize(width: -step, height: 0)
+                case 124: CGSize(width: step, height: 0)
+                case 125: CGSize(width: 0, height: step)
+                default: CGSize(width: 0, height: -step)
+                }
+                return session.move(item, by: d)
+            default:
+                break
+            }
+        }
         guard let id = selectedID, let session, let ov = session.overlay(id) else {
             if event.keyCode == 53, tool != .select { tool = .select; return }
             return super.keyDown(with: event)
@@ -547,10 +709,11 @@ final class StitchPDFView: PDFView {
     }
 
     /// Opens the editor over text already in the PDF.
-    private func beginEditing(_ block: TextBlock, edit: TextEdit?, page: Int, info: MuPDFDocument.PageInfo) {
+    private func beginEditing(_ block: TextBlock, edit: TextEdit?, offset: CGSize, page: Int, info: MuPDFDocument.PageInfo) {
         guard let session else { return }
+        selectedItem = nil
         let laid = edit.map { TextLayout.layout($0) }
-        let display = laid?.rect ?? block.rect
+        let display = (laid?.rect ?? block.rect).offsetBy(dx: offset.width, dy: offset.height)
         guard let r = viewRect(display.applying(info.toUserSpace), page: page), let frame = docViewRect(r) else { return }
         hoverChrome.isHidden = true
         let size = (laid?.fontSize ?? block.fontSize) * scaleFactor

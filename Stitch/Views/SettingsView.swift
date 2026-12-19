@@ -82,7 +82,7 @@ struct SettingsView: View {
     }
 }
 
-private struct SettingRow<Accessory: View>: View {
+struct SettingRow<Accessory: View>: View {
     let symbol: String
     let title: String
     @ViewBuilder var accessory: Accessory

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Save Copy: original → text edits → form values → overlays → written in the work folder → moved to its
+/// Save Copy: original → text edits → moved pieces → form values → overlays → written in the work folder → moved to its
 /// final name. The original is only ever read. Copies go next to the original as `Lease_signed.pdf`
 /// (anything signed on it) or `Lease_edited.pdf`, through `OutputNaming.uniqueURL`; if that folder
 /// can't be written (Mail attachments, read-only disks) the copy goes to the fallback folder instead.
@@ -9,6 +9,8 @@ enum SaveCopy {
         var original: URL
         var password: String?
         var textEdits: [TextEdit] = []
+        /// Pieces of pages moved or removed (applied after the text edits, so edited text moves too).
+        var moves: [PageMove] = []
         /// Field name → value (text, "Off", or a checkbox/radio on-state).
         var formValues: [String: String] = [:]
         var overlays: [Overlay] = []
@@ -69,6 +71,7 @@ enum SaveCopy {
     static func render(_ r: Request) throws -> URL {
         let doc = try MuPDFDocument(url: r.original, password: r.password)
         try StampRenderer.apply(r.textEdits, to: doc, workDir: r.workDir)
+        try PageItems.apply(r.moves, edits: r.textEdits, to: doc)
         if !r.formValues.isEmpty {
             let names = (try? doc.fields().map(\.name)) ?? []
             for (name, value) in r.formValues.sorted(by: { $0.key < $1.key }) {

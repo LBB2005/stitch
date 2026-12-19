@@ -41,6 +41,7 @@ final class StartWindowController: NSWindowController, NSWindowDelegate {
             .environment(job)
             .environment(state)
             .environment(SignatureStore.shared)
+            .environment(documents.prefs)
         let host = NSHostingController(rootView: root)
         host.sizingOptions = []
         window.contentViewController = host
@@ -54,11 +55,45 @@ final class StartWindowController: NSWindowController, NSWindowDelegate {
     func relinquishWindow() -> NSWindow? {
         guard let window else { return nil }
         job.cancel()
+        endOnboarding()
         window.delegate = nil
         window.toolbar = nil
         window.contentViewController = nil
         self.window = nil
         return window
+    }
+
+    // MARK: first-launch setup
+
+    func show(_ onboarding: Onboarding) {
+        endOnboarding()
+        onboarding.onEnd = { [weak self] in
+            withAnimation(.snappy(duration: 0.28)) { self?.state.onboarding = nil }
+            self?.toolbarDelegate?.refreshTitle()
+        }
+        state.onboarding = onboarding
+        toolbarDelegate?.refreshTitle()
+    }
+
+    /// Puts setup away without finishing it: typed details are kept, and the next launch picks it up again.
+    private func endOnboarding() {
+        state.onboarding?.leave()
+        state.onboarding = nil
+    }
+
+    func chooseSaveFolder() {
+        guard let window, let prefs = documents?.prefs else { return }
+        let open = NSOpenPanel()
+        open.canChooseDirectories = true
+        open.canChooseFiles = false
+        open.canCreateDirectories = true
+        open.directoryURL = prefs.saveFolder
+        open.prompt = "Choose"
+        open.beginSheetModal(for: window) { response in
+            MainActor.assumeIsolated {
+                if response == .OK, let url = open.url { prefs.saveFolder = url }
+            }
+        }
     }
 
     // MARK: actions
@@ -74,7 +109,10 @@ final class StartWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func add(_ urls: [URL]) {
-        withAnimation(.snappy(duration: 0.28)) { job.add(urls) }
+        withAnimation(.snappy(duration: 0.28)) {
+            endOnboarding()
+            job.add(urls)
+        }
         toolbarDelegate?.refreshTitle()
     }
 
@@ -135,6 +173,7 @@ final class StartWindowController: NSWindowController, NSWindowDelegate {
     }
 
     var titleDetail: String {
+        if state.onboarding != nil { return "Welcome" }
         switch job.phase {
         case .working: return job.progress.message.isEmpty ? "Working…" : job.progress.message
         case .done: return job.result?.title ?? "Done"
@@ -150,6 +189,7 @@ final class StartWindowController: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         job.cancel()
+        endOnboarding()
         toolbarDelegate = nil
         window?.toolbar = nil
         window?.contentViewController = nil
@@ -163,6 +203,8 @@ final class StartWindowController: NSWindowController, NSWindowDelegate {
 final class StartState {
     /// Files over the window right now (nil when nothing is being dragged).
     var dropCount: Int?
+    /// First-launch setup, while it's showing.
+    var onboarding: Onboarding?
 }
 
 /// The start window's toolbar: "Stitch" (or what the merge is doing) and search.
@@ -257,7 +299,10 @@ struct StartView: View {
         GeometryReader { geo in
             ScrollView(.vertical) {
                 Group {
-                    if job.isEmpty {
+                    if let onboarding = state.onboarding {
+                        OnboardingView(controller: controller, documents: documents, onboarding: onboarding)
+                            .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                    } else if job.isEmpty {
                         EmptyCanvas(controller: controller, documents: documents)
                             .transition(.opacity.combined(with: .scale(scale: 0.97)))
                     } else {
@@ -271,12 +316,16 @@ struct StartView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { StartFooter() }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if state.onboarding == nil { StartFooter() }
+        }
         .background(Color(nsColor: .underPageBackgroundColor))
         .overlay(alignment: .topLeading) {
-            DimRail()
-                .padding(.leading, 12)
-                .padding(.top, 10)
+            if state.onboarding == nil {
+                DimRail()
+                    .padding(.leading, 12)
+                    .padding(.top, 10)
+            }
         }
         .onDrop(of: [.fileURL], delegate: CanvasDrop(state: state) { controller.dropped($0) })
         .animation(.snappy(duration: 0.28), value: job.isEmpty)
@@ -697,7 +746,7 @@ private struct DoneBlock: View {
 }
 
 /// Liquid Glass card on macOS 26; a material card before.
-private struct CardGlass: ViewModifier {
+struct CardGlass: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         if #available(macOS 26, *) {

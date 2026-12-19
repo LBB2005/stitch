@@ -24,6 +24,8 @@ final class DocumentController {
     /// Bumped when anything the menus show changes (enabled state, recents).
     private(set) var commandsTick = 0
 
+    /// Set at a normal launch (not in tests or demos): the first empty window shows setup while it's unfinished.
+    @ObservationIgnored var resumesOnboarding = false
     @ObservationIgnored let model: AppModel
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var commandBar: CommandBarController?
@@ -178,10 +180,25 @@ final class DocumentController {
             starts.append(start)
             if let window = start.window {
                 place(window)
+                if resumesOnboarding, Onboarding.isPending(prefs) {
+                    start.show(Onboarding(prefs: prefs, store: .shared))
+                }
                 window.makeKeyAndOrderFront(nil)
             }
         }
         commandsTick += 1
+    }
+
+    /// Stitch → Welcome to Stitch… (and ⌘K): first-launch setup again, on an empty window.
+    func showWelcome() {
+        becomeApp()
+        if let start = starts.first(where: { $0.state.onboarding != nil && $0.window?.isVisible == true }) {
+            start.window?.makeKeyAndOrderFront(nil)
+            return
+        }
+        let start = starts.last { $0.window?.isVisible == true && $0.job.isEmpty } ?? newTab()
+        start.show(Onboarding(prefs: prefs, store: .shared))
+        start.window?.makeKeyAndOrderFront(nil)
     }
 
     /// ⌘T and the tab bar's +: an empty Stitch window as a new tab.

@@ -34,11 +34,10 @@ struct MyInfoPanel: View {
                                     .pickerStyle(.segmented)
                                     .labelsHidden()
                                 }
+                                let chosen = addresses.isEmpty ? nil : min(ui.addressIndex, addresses.count - 1)
                                 FlowLayout(spacing: 6) {
-                                    ForEach(items(profile), id: \.self) { item in
-                                        DetailPill(item: item, address: addresses.isEmpty ? nil : min(ui.addressIndex, addresses.count - 1),
-                                                   value: profile.value(item, address: addresses.isEmpty ? nil : addresses[min(ui.addressIndex, addresses.count - 1)]),
-                                                   controller: controller)
+                                    ForEach(pills(profile, address: chosen)) { pill in
+                                        DetailPill(place: pill.place, title: pill.title, value: pill.value, controller: controller)
                                     }
                                 }
                                 Text("Drag a detail onto a form field to fill it, or anywhere on the page as text.")
@@ -57,9 +56,32 @@ struct MyInfoPanel: View {
         .onAppear { controller.refreshFieldMatches() }
     }
 
-    private func items(_ profile: Profile) -> [ProfileItem] {
-        let order: [ProfileItem] = [.fullName, .email, .phone, .studentID, .dateOfBirth, .fullAddress, .street, .city, .zip]
-        return order.filter { !profile.value($0, address: nil).isEmpty }
+    private struct Pill: Identifiable {
+        var place: PlaceItem
+        var title: String
+        var value: String
+        var id: String { "\(place)" }
+    }
+
+    /// Your filled-in details in panel order: every email (default first), the chosen address's parts.
+    private func pills(_ profile: Profile, address index: Int?) -> [Pill] {
+        let address = index.map { profile.addresses.filter { !$0.isEmpty }[$0] }
+        var out: [Pill] = []
+        func add(_ item: ProfileItem) {
+            let value = profile.value(item, address: address)
+            guard !value.isEmpty else { return }
+            out.append(Pill(place: .profile(item, index: item.isAddress ? index : nil), title: item.label, value: value))
+        }
+        add(.fullName)
+        let emails = profile.filledEmails
+        for (i, email) in emails.enumerated() {
+            let title = emails.count == 1 ? "Email" : "Email · \(email.label.isEmpty ? "\(i + 1)" : email.label)" + (i == 0 ? " (default)" : "")
+            out.append(Pill(place: .profile(.email, index: i), title: title, value: email.address))
+        }
+        for item: ProfileItem in [.phone, .studentID, .dateOfBirth, .passportNumber, .driversLicense, .fullAddress, .street, .city, .zip] {
+            add(item)
+        }
+        return out
     }
 
     @ViewBuilder private var matches: some View {
@@ -92,17 +114,16 @@ struct MyInfoPanel: View {
 }
 
 private struct DetailPill: View {
-    let item: ProfileItem
-    let address: Int?
+    let place: PlaceItem
+    let title: String
     let value: String
     let controller: DocumentWindowController
     @Environment(DocumentUI.self) private var ui
 
     var body: some View {
-        let place = PlaceItem.profile(item, address: item.isAddress ? address : nil)
         let armed = ui.tool == .place(place)
         VStack(alignment: .leading, spacing: 0) {
-            Text(item.label).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
+            Text(title).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
             Text(value).font(.system(size: 11)).lineLimit(1)
         }
         .padding(.horizontal, 9)

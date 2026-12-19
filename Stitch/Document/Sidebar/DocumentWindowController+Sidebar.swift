@@ -191,17 +191,17 @@ extension DocumentWindowController {
     /// The upright size an item would get on the page.
     func naturalSize(of item: PlaceItem) -> CGSize? {
         switch item {
-        case .signature:
-            return SignatureStore.shared.signature.map { Self.signatureSize($0, initials: false) } ?? CGSize(width: 160, height: 40)
-        case .initials:
-            return SignatureStore.shared.initials.map { Self.signatureSize($0, initials: true) } ?? CGSize(width: 60, height: 28)
+        case .signature, .initials, .savedSignature:
+            let (initials, index) = item.signatureChoice ?? (false, 0)
+            return SignatureStore.shared.signature(at: index, initials: initials).map { Self.signatureSize($0, initials: initials) }
+                ?? (initials ? CGSize(width: 60, height: 28) : CGSize(width: 160, height: 40))
         case .date:
             return TextBox(text: formattedDate).naturalSize
         case .textBox:
             return CGSize(width: 90, height: 18)
         case .profile(let p, let a):
             guard ui.revealed else { return CGSize(width: 120, height: 18) }
-            let value = SignatureStore.shared.profile.value(p, address: address(at: a))
+            let value = profileValue(p, index: a)
             return TextBox(text: value.isEmpty ? p.label : value).naturalSize
         }
     }
@@ -211,10 +211,8 @@ extension DocumentWindowController {
     func spot(for item: PlaceItem, page: Int, at point: CGPoint) -> CGRect? {
         if let field = textField(at: point, page: page), item.fillsFields { return field.bounds }
         let kind: TodoItem.Kind? = switch item {
-        case .signature: .signature
-        case .initials: .initials
         case .date: .date
-        default: nil
+        default: item.signatureChoice.map { $0.initials ? .initials : .signature }
         }
         guard let kind else { return nil }
         return ui.todo.first { $0.kind == kind && $0.page == page && !$0.done
@@ -225,6 +223,13 @@ extension DocumentWindowController {
         pdfView.document?.page(at: page)?.annotations.first {
             FormBridge.isWidget($0) && $0.widgetFieldType == .text && $0.bounds.insetBy(dx: -2, dy: -2).contains(point)
         }
+    }
+
+    /// One of your details: the address or email at `index` for those items, else the item itself.
+    func profileValue(_ item: ProfileItem, index: Int?) -> String {
+        let profile = SignatureStore.shared.profile
+        if item == .email { return profile.value(.email, email: index) }
+        return profile.value(item, address: item.isAddress ? address(at: index) : nil)
     }
 
     func address(at index: Int?) -> Profile.Address? {
@@ -244,16 +249,16 @@ extension DocumentWindowController {
         switch item {
         case .textBox:
             if let page, let point { placeTextBox(page: page, at: point) } else { startTextBox() }
-        case .signature, .initials:
-            let initials = item == .initials
-            if (initials ? SignatureStore.shared.initials : SignatureStore.shared.signature) == nil,
+        case .signature, .initials, .savedSignature:
+            let (initials, index) = item.signatureChoice ?? (false, 0)
+            if SignatureStore.shared.signature(at: index, initials: initials) == nil,
                SignatureStore.shared.problem != nil {
                 // It may be saved but unreadable right now (a denied Keychain prompt): ask again before
                 // offering to make a new one over it.
                 SignatureStore.shared.reload()
                 if let problem = SignatureStore.shared.problem { return showToast(problem) }
             }
-            guard let sig = initials ? SignatureStore.shared.initials : SignatureStore.shared.signature else {
+            guard let sig = SignatureStore.shared.signature(at: index, initials: initials) else {
                 return createSignature(initials: initials, thenPlace: page == nil && spot == nil)
             }
             Task {
@@ -268,7 +273,7 @@ extension DocumentWindowController {
         case .profile(let p, let a):
             Task {
                 guard await reveal("use your details") else { return }
-                let value = SignatureStore.shared.profile.value(p, address: address(at: a))
+                let value = profileValue(p, index: a)
                 guard !value.isEmpty else { return showToast("\(p.label) is empty in Settings → Your Info") }
                 putText(value, actionName: p.label, page: page, point: point, spot: spot)
             }
@@ -545,6 +550,7 @@ extension DocumentWindowController {
         guard let page = pdfView.document?.page(at: result.page), let info = session.pageInfo(result.page) else { return nil }
         let b = result.selection.bounds(for: page)
         return session.editTarget(at: CGPoint(x: b.midX, y: b.midY).applying(info.toDisplay), page: result.page)
+            .map { ($0.edit, $0.block) }
     }
 
     func replaceCurrent() {

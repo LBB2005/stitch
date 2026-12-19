@@ -53,7 +53,7 @@ struct DocumentView: View {
 
     private var pill: String? {
         switch ui.tool {
-        case .editText: "Editing text: click any text in the PDF to change it"
+        case .editText: "Editing: click text to change it, or drag text and pictures to move them"
         case .textBox: "Click where the text should go"
         case .place(let item): "Click the page to place \(item.label == "Date" ? "the date" : item.label)"
         case .select: nil

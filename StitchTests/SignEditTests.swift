@@ -292,6 +292,12 @@ final class AutoFillTests: XCTestCase {
             ("Emergency Contact Name", nil), ("Emergency Contact Phone", nil), ("Parent Email", nil),
             ("Employer Address", nil), ("School Name", nil), ("Middle Name", nil), ("Date", nil),
             ("Signature", nil), ("Text1", nil), ("Statement", nil),
+            ("Passport Number", .passportNumber), ("Passport #", .passportNumber), ("passport_no", .passportNumber),
+            ("Passport Expiration Date", nil), ("Passport Country of Issue", nil), ("Passport Issuing Country", nil),
+            ("Driver's License Number", .driversLicense), ("Driver License #", .driversLicense), ("DL#", .driversLicense),
+            ("DriversLicenseNo", .driversLicense), ("Driver's Licence", .driversLicense), ("Driver ID", .driversLicense),
+            ("DL State", nil), ("Driver's License Expiration", nil), ("License Number", nil), ("License Plate", nil),
+            ("Emergency Contact Driver's License", nil),
         ]
         for (name, expected) in cases {
             XCTAssertEqual(AutoFill.match(name), expected, name)

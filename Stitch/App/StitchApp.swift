@@ -24,6 +24,7 @@ struct StitchCommands: Commands {
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { SettingsOpener.open(tab: .general) }
                 .keyboardShortcut(",")
+            Button("Welcome to Stitch…") { documents.showWelcome() }
         }
         CommandGroup(replacing: .newItem) {
             Button("New Tab") { documents.newTab() }
@@ -72,7 +73,7 @@ struct StitchCommands: Commands {
             Button("Fill My Info") { documents.current?.fillMatchingFields(address: nil) }
                 .keyboardShortcut("f", modifiers: [.command, .option])
             Divider()
-            Button(doc?.ui.tool == .editText ? "Stop Editing Text" : "Edit Text") { documents.current?.toggleEditText() }
+            Button(doc?.ui.tool == .editText ? "Stop Editing PDF" : "Edit PDF") { documents.current?.toggleEditText() }
                 .keyboardShortcut("e", modifiers: [.command, .option])
             Divider()
             Button("Create or Change Signature…") { documents.current?.createSignature(initials: false) }
@@ -151,6 +152,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Login items registered with SMAppService may not say so; a launch right after logging in, with
         // Open at Login on, counts as one too.
         if !launchedAtLogin, LoginItem.isEnabled, let since = Self.secondsSinceLogin(), since < 90 { launchedAtLogin = true }
+        // Before any file opens: a PDF opened on the very first launch mustn't make a new user look set up.
+        if !Self.isTesting, UserDefaults.standard.string(forKey: "StitchDemo") == nil {
+            Onboarding.prepare(prefs: model.prefs, store: .shared)
+            documents.resumesOnboarding = true
+        }
     }
 
     /// Seconds since this login session began (when loginwindow started).

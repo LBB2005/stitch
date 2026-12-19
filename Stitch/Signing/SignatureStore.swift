@@ -110,9 +110,24 @@ final class SignatureStore {
         return KeychainStore()
     }
 
-    private(set) var signature: Signature?
-    private(set) var initials: Signature?
+    /// Every saved signature, default first.
+    private(set) var signatures: [Signature] = []
+    /// Every saved set of initials, default first.
+    private(set) var allInitials: [Signature] = []
     private(set) var profile = Profile()
+
+    /// The default signature (what ⌥⌘S, Sign Here and To-Do use).
+    var signature: Signature? { signatures.first }
+    /// The default initials (what ⌥⌘I and Initial All use).
+    var initials: Signature? { allInitials.first }
+
+    func list(initials isInitials: Bool) -> [Signature] { isInitials ? allInitials : signatures }
+
+    /// The signature (or initials) at `index`, or the default when that one's gone.
+    func signature(at index: Int, initials isInitials: Bool) -> Signature? {
+        let list = list(initials: isInitials)
+        return list.indices.contains(index) ? list[index] : list.first
+    }
     /// Set when something saved couldn't be read; shown in Settings.
     private(set) var problem: String?
 
@@ -130,8 +145,8 @@ final class SignatureStore {
     func reload() {
         unreadable = []
         problem = nil
-        signature = value(keychain.read(Signature.self, account: "signature"), account: "signature")
-        initials = value(keychain.read(Signature.self, account: "initials"), account: "initials")
+        signatures = value(keychain.read(SavedSignatures.self, account: "signature"), account: "signature")?.items ?? []
+        allInitials = value(keychain.read(SavedSignatures.self, account: "initials"), account: "initials")?.items ?? []
         profile = value(keychain.read(Profile.self, account: "profile"), account: "profile") ?? Profile()
     }
 
@@ -157,11 +172,54 @@ final class SignatureStore {
         guard !unreadable.contains(account) else { throw KeychainStore.Failure.wontOverwrite(Self.label(account)) }
     }
 
+    /// Replaces the default signature (or initials); nil deletes it, and the next one becomes the default.
     func setSignature(_ value: Signature?, initials isInitials: Bool) throws {
+        var list = list(initials: isInitials)
+        if let value {
+            if list.isEmpty { list = [value] } else { list[0] = value }
+        } else if !list.isEmpty {
+            list.removeFirst()
+        }
+        try setList(list, initials: isInitials)
+    }
+
+    /// Adds another signature (or initials). The first one saved is the default.
+    func addSignature(_ value: Signature, initials isInitials: Bool) throws {
+        try setList(list(initials: isInitials) + [value], initials: isInitials)
+    }
+
+    /// Replaces the one at `index`.
+    func replaceSignature(at index: Int, with value: Signature, initials isInitials: Bool) throws {
+        var list = list(initials: isInitials)
+        guard list.indices.contains(index) else { return try addSignature(value, initials: isInitials) }
+        list[index] = value
+        try setList(list, initials: isInitials)
+    }
+
+    func removeSignature(at index: Int, initials isInitials: Bool) throws {
+        var list = list(initials: isInitials)
+        guard list.indices.contains(index) else { return }
+        list.remove(at: index)
+        try setList(list, initials: isInitials)
+    }
+
+    /// Moves the one at `index` to the top, making it the default.
+    func makeDefaultSignature(at index: Int, initials isInitials: Bool) throws {
+        var list = list(initials: isInitials)
+        guard list.indices.contains(index), index > 0 else { return }
+        list.insert(list.remove(at: index), at: 0)
+        try setList(list, initials: isInitials)
+    }
+
+    private func setList(_ list: [Signature], initials isInitials: Bool) throws {
         let account = isInitials ? "initials" : "signature"
         try guardWritable(account)
-        if let value { try keychain.save(value, account: account) } else { keychain.delete(account: account) }
-        if isInitials { initials = value } else { signature = value }
+        if list.isEmpty {
+            keychain.delete(account: account)
+        } else {
+            try keychain.save(SavedSignatures(items: list), account: account)
+        }
+        if isInitials { allInitials = list } else { signatures = list }
     }
 
     func setProfile(_ value: Profile) throws {
@@ -176,11 +234,28 @@ final class SignatureStore {
             keychain.delete(account: account)
             keychain.delete(account: KeychainStore.backupAccount(account))
         }
-        signature = nil
-        initials = nil
+        signatures = []
+        allInitials = []
         profile = Profile()
         unreadable = []
         problem = nil
+    }
+}
+
+/// What the "signature" and "initials" Keychain items hold: every saved one, default first. Items saved
+/// before Stitch kept several are a single `Signature`, which loads as a list of one.
+struct SavedSignatures: Codable, Equatable, Sendable {
+    var items: [Signature]
+
+    init(items: [Signature]) { self.items = items }
+
+    init(from decoder: Decoder) throws {
+        // Check for the key first: `Signature` decodes leniently, so it would also "read" this wrapper.
+        if let c = try? decoder.container(keyedBy: CodingKeys.self), c.contains(.items) {
+            items = try c.decode([Signature].self, forKey: .items)
+        } else {
+            items = [try Signature(from: decoder)]
+        }
     }
 }
 

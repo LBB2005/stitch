@@ -14,6 +14,19 @@ enum SettingsOpener {
     private static var controller: NSWindowController?
     static var prefs: Preferences?
     static var documents: DocumentController?
+    #if DEBUG
+    /// Demo screenshots only (`-StitchDemo appsettings-…`): the Signatures and Your Info tabs open unlocked.
+    static var demoUnlocked = false
+    #endif
+
+    /// False except in Debug demo screenshots.
+    static var startsUnlocked: Bool {
+        #if DEBUG
+        return demoUnlocked
+        #else
+        return false
+        #endif
+    }
 
     static func open(tab: Tab) {
         state.tab = tab
@@ -52,7 +65,7 @@ struct AppSettingsView: View {
     }
 }
 
-private struct GeneralSettings: View {
+struct GeneralSettings: View {
     @Environment(Preferences.self) private var prefs
     @State private var isDefault = DefaultPDFApp.isStitch
     @State private var error: String?
@@ -108,28 +121,43 @@ private struct GeneralSettings: View {
 
 private struct SignatureSettings: View {
     @Environment(SignatureStore.self) private var store
-    @State private var editing: Bool?   // nil: closed; false: signature; true: initials
+    /// The pad: which list, and which one to change (nil: add a new one).
+    @State private var editing: Edit?
     @State private var error: String?
     /// Saved signatures are only shown, changed or deleted after Touch ID.
-    @State private var unlocked = false
+    @State private var unlocked = SettingsOpener.startsUnlocked
+
+    private struct Edit: Identifiable {
+        let initials: Bool
+        let index: Int?
+        var id: String { "\(initials)-\(index.map(String.init) ?? "new")" }
+    }
 
     var body: some View {
         Form {
             if let problem = store.problem { ProblemNote(text: problem) }
-            row(title: "Signature", sig: store.signature, initials: false)
-            row(title: "Initials", sig: store.initials, initials: true)
+            section(title: "Signatures", initials: false)
+            section(title: "Initials", initials: true)
             if !unlocked, store.signature != nil || store.initials != nil {
                 Button("Show With Touch ID") { unlock() }
             }
             if let error { Text(error).font(.caption).foregroundStyle(.red) }
-            Text("Stored as vector strokes (or typed text) in your login Keychain, only on this Mac. Stitch asks for Touch ID before showing, changing or using either.")
+            Text("Stored as vector strokes (or typed text) in your login Keychain, only on this Mac. Stitch asks for Touch ID before showing, changing or using any of them. The default is what ⌥⌘S, ⌥⌘I and the To-Do list use; the others are in the Sign panel.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
-        .sheet(item: Binding(get: { editing.map(SheetID.init) }, set: { editing = $0?.initials })) { id in
-            SignaturePad(initials: id.initials, suggestedName: unlocked ? store.profile.fullName : nil) { result in
-                if let result { save(result, initials: id.initials) }
+        .sheet(item: $editing) { edit in
+            SignaturePad(initials: edit.initials, suggestedName: unlocked ? store.profile.fullName : nil) { result in
+                if let result {
+                    attempt {
+                        if let index = edit.index {
+                            try store.replaceSignature(at: index, with: result, initials: edit.initials)
+                        } else {
+                            try store.addSignature(result, initials: edit.initials)
+                        }
+                    }
+                }
                 editing = nil
             }
         }
@@ -139,34 +167,41 @@ private struct SignatureSettings: View {
         Task { if await BiometricGate.authorize("show your saved signature") { unlocked = true } }
     }
 
-    private func save(_ value: Signature?, initials: Bool) {
+    private func attempt(_ change: () throws -> Void) {
         do {
-            try store.setSignature(value, initials: initials)
+            try change()
             error = nil
         } catch {
             self.error = error.localizedDescription
         }
     }
 
-    private struct SheetID: Identifiable {
-        let initials: Bool
-        var id: Bool { initials }
-    }
-
-    private func row(title: String, sig: Signature?, initials: Bool) -> some View {
-        LabeledContent(title) {
-            HStack(spacing: 10) {
-                if let sig, unlocked {
-                    SignaturePreview(signature: sig)
-                        .frame(width: 140, height: 44)
-                    Button("Change…") { editing = initials }
-                    Button("Delete", role: .destructive) { save(nil, initials: initials) }
-                } else if sig != nil {
-                    Label("Saved", systemImage: "lock.fill").foregroundStyle(.secondary)
-                } else {
-                    Text("None").foregroundStyle(.secondary)
-                    Button("Create…") { editing = initials }
+    @ViewBuilder private func section(title: String, initials: Bool) -> some View {
+        let list = store.list(initials: initials)
+        let noun = initials ? "Initials" : "Signature"
+        Section(title) {
+            if list.isEmpty {
+                LabeledContent("None saved") {
+                    Button("Create…") { editing = Edit(initials: initials, index: nil) }
                 }
+            } else if !unlocked {
+                Label(list.count == 1 ? "1 saved" : "\(list.count) saved", systemImage: "lock.fill").foregroundStyle(.secondary)
+            } else {
+                ForEach(list.indices, id: \.self) { i in
+                    HStack(spacing: 10) {
+                        SignaturePreview(signature: list[i])
+                            .frame(width: 140, height: 44)
+                        if i == 0 {
+                            Text("Default").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        } else {
+                            Button("Make Default") { attempt { try store.makeDefaultSignature(at: i, initials: initials) } }
+                        }
+                        Spacer()
+                        Button("Change…") { editing = Edit(initials: initials, index: i) }
+                        Button("Delete", role: .destructive) { attempt { try store.removeSignature(at: i, initials: initials) } }
+                    }
+                }
+                Button(initials ? "Add More Initials…" : "Add Another \(noun)…") { editing = Edit(initials: initials, index: nil) }
             }
         }
     }
@@ -203,10 +238,50 @@ private struct YourInfoSettings: View {
                     Section("You") {
                         TextField("First name", text: $draft.firstName)
                         TextField("Last name", text: $draft.lastName)
-                        TextField("Email", text: $draft.email)
                         TextField("Phone", text: $draft.phone)
                         TextField("Student ID", text: $draft.studentID)
                         TextField("Date of birth", text: $draft.dateOfBirth, prompt: Text("MM/DD/YYYY"))
+                    }
+                    Section {
+                        ForEach($draft.emails) { $e in
+                            let isDefault = e.id == draft.emails.first?.id
+                            HStack {
+                                TextField("Label", text: $e.label, prompt: Text("Personal, School…"))
+                                    .labelsHidden()
+                                    .frame(width: 110)
+                                TextField("Email", text: $e.address, prompt: Text("name@example.com"))
+                                    .labelsHidden()
+                                if isDefault {
+                                    Text("Default").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                } else {
+                                    Button("Make Default") { draft.makeDefaultEmail(e.id) }
+                                }
+                                Button {
+                                    draft.emails.removeAll { $0.id == e.id }
+                                } label: {
+                                    Image(systemName: "minus.circle")
+                                }
+                                .buttonStyle(.borderless)
+                                .help("Remove this email")
+                            }
+                        }
+                        Button("Add Email") {
+                            draft.emails.append(Profile.Email(label: draft.emails.isEmpty ? "Personal" : "School"))
+                        }
+                    } header: {
+                        Text("Emails")
+                    } footer: {
+                        Text("Fill My Info uses the default, unless a field names another one's label (“School Email”).")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Section {
+                        TextField("Passport number", text: $draft.passportNumber)
+                        TextField("Driver's license number", text: $draft.driversLicense)
+                    } header: {
+                        Text("ID Numbers")
+                    } footer: {
+                        Text("Only the numbers. Keep scans of the documents themselves somewhere encrypted, not in Stitch.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     ForEach($draft.addresses) { $a in
                         Section {
@@ -257,7 +332,14 @@ private struct YourInfoSettings: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .onAppear { if !unlocked { unlock() } }
+        .onAppear {
+            if SettingsOpener.startsUnlocked, !unlocked {
+                draft = store.profile
+                unlocked = true
+                saved = true
+            }
+            if !unlocked { unlock() }
+        }
         // Closing Settings or switching tabs never throws away typed details.
         .onDisappear { if unlocked, !saved { save() } }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in

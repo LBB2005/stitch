@@ -31,9 +31,62 @@ final class StorageTests: XCTestCase {
     }
 
     func testProfileRoundTrips() throws {
-        var profile = Profile(firstName: "A", lastName: "B", email: "c", phone: "d", studentID: "e", dateOfBirth: "f")
+        var profile = Profile(firstName: "A", lastName: "B", emails: [Profile.Email(address: "c"), Profile.Email(label: "School", address: "g")],
+                              phone: "d", studentID: "e", dateOfBirth: "f", passportNumber: "X1234567", driversLicense: "D7654321")
         profile.addresses = [Profile.Address(label: "School", street: "1 Main", city: "LA", zip: "90007")]
         XCTAssertEqual(try JSONDecoder().decode(Profile.self, from: JSONEncoder().encode(profile)), profile)
+    }
+
+    func testOlderEmailBecomesTheDefault() throws {
+        let profile = try JSONDecoder().decode(Profile.self, from: Data(#"{"email":"a@b.c"}"#.utf8))
+        XCTAssertEqual(profile.emails.map(\.address), ["a@b.c"])
+        // Once there's a list, the old key is ignored.
+        let both = try JSONDecoder().decode(Profile.self, from: Data(#"{"email":"old@b.c","emails":[{"label":"School","address":"new@b.c"}]}"#.utf8))
+        XCTAssertEqual(both.emails.map(\.address), ["new@b.c"])
+    }
+
+    func testDefaultEmailAndMakingAnotherTheDefault() {
+        var profile = Profile(emails: [Profile.Email(label: "Personal", address: ""), Profile.Email(label: "Personal", address: "me@x.com"),
+                                       Profile.Email(label: "School", address: "me@usc.edu")])
+        XCTAssertEqual(profile.email, "me@x.com", "blank emails are skipped")
+        XCTAssertEqual(profile.value(.email, email: 1), "me@usc.edu")
+        XCTAssertEqual(profile.value(.email, email: 9), "me@x.com", "a gone index falls back to the default")
+        profile.makeDefaultEmail(profile.emails[2].id)
+        XCTAssertEqual(profile.email, "me@usc.edu")
+        XCTAssertEqual(profile.emails.count, 3)
+    }
+
+    func testSignatureListLoadsTheOlderSingleSignature() throws {
+        let old = #"{"text":"LBB","fontName":"SnellRoundhand","aspect":3}"#
+        let saved = try JSONDecoder().decode(SavedSignatures.self, from: Data(old.utf8))
+        XCTAssertEqual(saved.items.map(\.text), ["LBB"])
+        let two = SavedSignatures(items: [Signature.typed("A", fontName: "SnellRoundhand")!, Signature.typed("B", fontName: "SnellRoundhand")!])
+        XCTAssertEqual(try JSONDecoder().decode(SavedSignatures.self, from: JSONEncoder().encode(two)), two)
+    }
+
+    func testSeveralSignaturesWithADefault() throws {
+        // An older single signature in the Keychain loads as the default.
+        try keychain.save(Signature.typed("Old", fontName: "SnellRoundhand")!, account: "signature")
+        let store = SignatureStore(keychain: keychain)
+        XCTAssertEqual(store.signature?.text, "Old")
+        try store.addSignature(Signature.typed("Formal", fontName: "SnellRoundhand")!, initials: false)
+        try store.addSignature(Signature.typed("Quick", fontName: "SnellRoundhand")!, initials: false)
+        XCTAssertEqual(store.signatures.map(\.text), ["Old", "Formal", "Quick"])
+        try store.makeDefaultSignature(at: 2, initials: false)
+        XCTAssertEqual(store.signature?.text, "Quick")
+        XCTAssertEqual(store.signature(at: 1, initials: false)?.text, "Old")
+        // Changing the default replaces only it; deleting it promotes the next one.
+        try store.setSignature(Signature.typed("Quick 2", fontName: "SnellRoundhand")!, initials: false)
+        XCTAssertEqual(store.signatures.map(\.text), ["Quick 2", "Old", "Formal"])
+        try store.setSignature(nil, initials: false)
+        XCTAssertEqual(store.signature?.text, "Old")
+        try store.removeSignature(at: 1, initials: false)
+        XCTAssertEqual(store.signatures.map(\.text), ["Old"])
+        XCTAssertNil(store.initials, "initials are a separate list")
+        // It's all in the Keychain, in order.
+        XCTAssertEqual(SignatureStore(keychain: keychain).signatures.map(\.text), ["Old"])
+        try store.removeSignature(at: 0, initials: false)
+        XCTAssertNil(keychain.rawData(account: "signature"), "an empty list deletes the item")
     }
 
     func testSignatureFromAnOlderFormat() throws {

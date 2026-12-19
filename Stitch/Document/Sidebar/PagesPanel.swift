@@ -80,6 +80,7 @@ private struct PageThumb: View {
         let current = ui.currentPage == index
         let session = controller.session
         let changes = session.overlays.filter { $0.page == index }.count + session.textEdits.filter { $0.page == index }.count
+            + session.moves.filter { $0.page == index }.count
         let open = ui.todo.filter { $0.page == index && !$0.done }
         Button {
             controller.goToPage(index)

@@ -97,7 +97,7 @@ final class SidebarTests: XCTestCase {
 
     func testPlanMatchesFillableFieldsAndSkipsSomeoneElses() {
         var profile = Profile()
-        profile.email = "alex@example.com"
+        profile.emails = [Profile.Email(address: "alex@example.com")]
         profile.phone = "555-0100"
         let fields = [
             AutoFill.Field(name: "Phone", toolTip: nil, value: "", page: 0, rect: .zero),
@@ -113,6 +113,25 @@ final class SidebarTests: XCTestCase {
     func testPlanLeavesOutDetailsYouHaventSaved() {
         let fields = [AutoFill.Field(name: "Student ID", toolTip: nil, value: "", page: 0, rect: .zero)]
         XCTAssertTrue(AutoFill.plan(fields: fields, profile: Profile(), address: nil).isEmpty)
+    }
+
+    func testPlanPicksTheEmailAFieldNames() {
+        let profile = Profile(emails: [Profile.Email(label: "Personal", address: "me@gmail.com"),
+                                       Profile.Email(label: "School", address: "me@usc.edu"),
+                                       Profile.Email(label: "Work", address: "me@firm.com")])
+        let fields = ["Email", "School Email", "Work E-mail", "Personal Email", "Email Address"].map {
+            AutoFill.Field(name: $0, toolTip: nil, value: "", page: 0, rect: .zero)
+        }
+        XCTAssertEqual(AutoFill.plan(fields: fields, profile: profile, address: nil).map(\.value),
+                       ["me@gmail.com", "me@usc.edu", "me@firm.com", "me@gmail.com", "me@gmail.com"])
+    }
+
+    func testPlanFillsIDNumbers() {
+        let profile = Profile(passportNumber: "X1234567", driversLicense: "D7654321")
+        let fields = ["Passport Number", "Driver's License No.", "Passport Expiry"].map {
+            AutoFill.Field(name: $0, toolTip: nil, value: "", page: 0, rect: .zero)
+        }
+        XCTAssertEqual(AutoFill.plan(fields: fields, profile: profile, address: nil).map(\.value), ["X1234567", "D7654321"])
     }
 
     // MARK: HistoryLog

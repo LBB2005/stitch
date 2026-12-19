@@ -7,11 +7,35 @@ import PDFKit
 /// list, `app-search` with ⌘K open, `document-rename` a lease with its title being renamed), `document` opens a sample lease with a
 /// signature, a date and a text box placed (Pages panel), `document-todo`, `-sign`, `-myinfo`,
 /// `-history`, `-find` and `-folded` the same lease with that panel open or the sidebar folded, `form` a
-/// fillable form, `appsettings` the Settings window.
+/// fillable form, `welcome` first-launch setup (`welcome-info` and so on, one per `Onboarding.Step`), `appsettings` the Settings window (`-signatures`, `-yourinfo` those tabs, shown unlocked).
 @MainActor
 enum DocumentDemo {
     static let screens: Set<String> = ["app", "app-merge", "app-search", "app-flow", "document-rename", "document", "document-todo", "document-sign", "document-myinfo", "document-history", "document-combine",
-                                       "document-find", "document-folded", "form", "appsettings"]
+                                       "document-find", "document-folded", "form", "appsettings",
+                                       "appsettings-signatures", "appsettings-yourinfo",
+                                       "welcome", "welcome-flow", "welcome-defaultApp", "welcome-info", "welcome-signature", "welcome-menuBar"]
+
+    /// Screens shown with sample details, signatures and initials (in the demo's own Keychain entries).
+    /// Every other screen starts with those entries empty.
+    static let seeded: Set<String> = ["document-sign", "document-myinfo", "form", "appsettings-signatures", "appsettings-yourinfo"]
+
+    static func seedStore(_ on: Bool) {
+        let store = SignatureStore.shared
+        store.deleteAll()
+        guard on else { return }
+        var profile = Profile(firstName: "Liam", lastName: "Blackshaw-Brown", phone: "(213) 555-0142", studentID: "1234567890",
+                              dateOfBirth: "01/01/2006", passportNumber: "X1234567", driversLicense: "D7654321")
+        profile.emails = [Profile.Email(label: "Personal", address: "liam@example.com"),
+                          Profile.Email(label: "School", address: "lbb@school.example.edu")]
+        profile.addresses = [Profile.Address(label: "School", street: "1 University Way", city: "Los Angeles", state: "CA", zip: "90007")]
+        try? store.setProfile(profile)
+        for (text, font) in [("Liam Blackshaw-Brown", "SnellRoundhand"), ("L. Blackshaw-Brown", "SignPainter-HouseScript")] {
+            try? store.addSignature(Signature.typed(text, fontName: font)!, initials: false)
+        }
+        for (text, font) in [("LBB", "SnellRoundhand"), ("LB", "BradleyHandITCTT-Bold")] {
+            try? store.addSignature(Signature.typed(text, fontName: font)!, initials: true)
+        }
+    }
 
     /// `-StitchDemoSnapshot /path.png`: after the demo is up, the frontmost Stitch window draws itself
     /// into that PNG (no Screen Recording permission needed), then Stitch quits.
@@ -99,6 +123,7 @@ enum DocumentDemo {
 
     static func run(_ screen: String, documents: DocumentController) {
         if screen == "app-flow" { return flow(documents) }
+        if screen == "welcome-flow" { return welcomeFlow(report: documents.prefs.saveFolder) }
         defer { snapshotIfAsked() }
         if let style = UserDefaults.standard.string(forKey: "StitchDemoAppearance") {
             NSApp.appearance = NSAppearance(named: style == "dark" ? .darkAqua : .aqua)
@@ -106,9 +131,18 @@ enum DocumentDemo {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("StitchDocDemo", isDirectory: true)
         try? FileManager.default.removeItem(at: dir)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        seedStore(seeded.contains(screen))
         switch screen {
         case "app":
             documents.showHome()
+        case let s where s.hasPrefix("welcome"):
+            documents.showHome()
+            let onboarding = Onboarding(prefs: documents.prefs, store: .shared,
+                                        at: Onboarding.Step(rawValue: String(s.dropFirst("welcome-".count))) ?? .welcome)
+            if onboarding.step == .signature {
+                onboarding.saveSignature(Signature.typed("Liam Blackshaw-Brown", fontName: "SnellRoundhand")!, initials: false)
+            }
+            documents.starts.first?.show(onboarding)
         case "app-merge":
             documents.showHome()
             let files = ["Lecture 2.pdf", "Lecture 1.pdf", "Lecture 3.pdf"].map { name in
@@ -123,6 +157,9 @@ enum DocumentDemo {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { documents.showCommandBar() }
         case "appsettings":
             SettingsOpener.open(tab: .general)
+        case "appsettings-signatures", "appsettings-yourinfo":
+            SettingsOpener.demoUnlocked = true
+            SettingsOpener.open(tab: screen == "appsettings-signatures" ? .signatures : .yourInfo)
         case "form":
             let url = form(dir)
             documents.open(url)
@@ -151,6 +188,7 @@ enum DocumentDemo {
                 doc.ui.revealed = true
                 doc.showPanel(.sign)
             case "document-myinfo":
+                doc.ui.revealed = true
                 doc.showPanel(.myInfo)
             case "document-history":
                 doc.showPanel(.history)
@@ -248,6 +286,85 @@ enum DocumentDemo {
             log.append("INFO Spotlight found \(found.count) PDF(s) for “license”: " + found.prefix(3).map(\.lastPathComponent).joined(separator: ", "))
             let out = documents.prefs.saveFolder.appendingPathComponent("flow.txt")
             try? log.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+            exit(0)
+        }
+    }
+
+    /// `-StitchDemo welcome-flow -saveFolder /some/folder`: first-launch setup in a real window, with its own
+    /// empty preferences and Keychain entries: pressing Return through it, closing and reopening halfway, a PDF
+    /// opening over it, and showing it again. Writes PASS/FAIL lines to `<saveFolder>/flow.txt`, then quits.
+    private static func welcomeFlow(report: URL) {
+        Task { @MainActor in
+            let suite = "StitchWelcomeFlow"
+            UserDefaults().removePersistentDomain(forName: suite)
+            seedStore(false)
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("StitchWelcomeFlow", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            var log: [String] = []
+            // Written as it goes, so a run that gets stuck says where.
+            func check(_ name: String, _ ok: Bool) {
+                log.append((ok ? "PASS " : "FAIL ") + name)
+                try? log.joined(separator: "\n").write(to: report.appendingPathComponent("flow.txt"), atomically: true, encoding: .utf8)
+            }
+            @MainActor func launch() -> DocumentController {
+                let prefs = Preferences(defaults: UserDefaults(suiteName: suite)!)
+                Onboarding.prepare(prefs: prefs, store: .shared)
+                let documents = DocumentController(model: AppModel(prefs: prefs))
+                documents.resumesOnboarding = true
+                documents.showHome()
+                return documents
+            }
+            func settle() async { try? await Task.sleep(for: .milliseconds(700)) }
+            @MainActor func pressReturn(_ window: NSWindow?) async {
+                guard let window, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                               windowNumber: window.windowNumber, context: nil, characters: "\r",
+                                                               charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36) else { return }
+                if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
+                await settle()
+            }
+
+            var app = launch()
+            await settle()
+            var start = app.starts.first
+            check("a new user's first window shows setup", start?.state.onboarding?.step == .welcome)
+            await pressReturn(start?.window)
+            await pressReturn(start?.window)
+            check("Return moves through the steps", start?.state.onboarding?.step == .info)
+            start?.state.onboarding?.firstName = "Ada"
+            start?.window?.performClose(nil)
+            await settle()
+            check("closing halfway keeps typed details", SignatureStore.shared.profile.firstName == "Ada" && app.starts.isEmpty)
+
+            app = launch()
+            await settle()
+            start = app.starts.first
+            check("the next launch picks up at the same step", start?.state.onboarding?.step == .info)
+            let window = start?.window
+            app.open(lease(dir))
+            await settle()
+            check("a PDF opens over setup", app.windows.first?.window === window && app.starts.isEmpty)
+            window?.performClose(nil)
+            await settle()
+            check("closing it shows the normal empty window", app.starts.first != nil && app.starts.first?.state.onboarding == nil)
+            app.starts.first?.window?.performClose(nil)
+            await settle()
+
+            app = launch()
+            await settle()
+            start = app.starts.first
+            check("setup is still there at the next launch", start?.state.onboarding?.step == .info)
+            for _ in 0..<3 { await pressReturn(start?.window) }
+            check("finishing leaves the empty window", start?.state.onboarding == nil && start?.window?.isVisible == true && app.starts.count == 1)
+            app.showWelcome()
+            check("Welcome to Stitch… shows it again in that window", start?.state.onboarding?.step == .welcome && app.starts.count == 1)
+            start?.window?.performClose(nil)
+            await settle()
+            app = launch()
+            await settle()
+            check("finished setup doesn't come back", app.starts.first != nil && app.starts.first?.state.onboarding == nil)
+
+            seedStore(false)
+            UserDefaults().removePersistentDomain(forName: suite)
             exit(0)
         }
     }

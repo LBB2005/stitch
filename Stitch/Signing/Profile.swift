@@ -20,32 +20,61 @@ struct Profile: Codable, Equatable, Sendable {
         var isEmpty: Bool { [street, street2, city, state, zip, country].allSatisfy(\.isEmpty) }
     }
 
+    /// One of your email addresses. The first in `emails` is the default.
+    struct Email: Codable, Equatable, Identifiable, Sendable {
+        var id = UUID()
+        var label = "Personal"
+        var address = ""
+
+        var isEmpty: Bool { address.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
     var firstName = ""
     var lastName = ""
-    var email = ""
+    /// Your emails, default first: Fill My Info and ⌥⌘F use it unless a field names another one's label.
+    var emails: [Email] = []
     var phone = ""
     var studentID = ""
     var dateOfBirth = ""
+    var passportNumber = ""
+    var driversLicense = ""
     var addresses: [Address] = []
 
     var fullName: String { [firstName, lastName].filter { !$0.isEmpty }.joined(separator: " ") }
 
+    /// The emails with something in them, default first.
+    var filledEmails: [Email] { emails.filter { !$0.isEmpty } }
+    /// The default email ("" when none).
+    var email: String { filledEmails.first?.address ?? "" }
+
     var isEmpty: Bool {
-        [firstName, lastName, email, phone, studentID, dateOfBirth].allSatisfy(\.isEmpty)
-            && addresses.allSatisfy(\.isEmpty)
+        [firstName, lastName, phone, studentID, dateOfBirth, passportNumber, driversLicense].allSatisfy(\.isEmpty)
+            && emails.allSatisfy(\.isEmpty) && addresses.allSatisfy(\.isEmpty)
     }
 
-    /// The text for a profile item (address items from `address`, or the first address).
-    func value(_ item: ProfileItem, address: Address? = nil) -> String {
+    /// Moves that email to the top, making it the default.
+    mutating func makeDefaultEmail(_ id: Email.ID) {
+        guard let i = emails.firstIndex(where: { $0.id == id }), i > 0 else { return }
+        emails.insert(emails.remove(at: i), at: 0)
+    }
+
+    /// The text for a profile item: address items from `address` (or the first address), the email from
+    /// `email` (an index into `filledEmails`; the default when nil).
+    func value(_ item: ProfileItem, address: Address? = nil, email emailIndex: Int? = nil) -> String {
         let a = address ?? addresses.first ?? Address()
         switch item {
         case .fullName: return fullName
         case .firstName: return firstName
         case .lastName: return lastName
-        case .email: return email
+        case .email:
+            let list = filledEmails
+            if let emailIndex, list.indices.contains(emailIndex) { return list[emailIndex].address }
+            return email
         case .phone: return phone
         case .studentID: return studentID
         case .dateOfBirth: return dateOfBirth
+        case .passportNumber: return passportNumber
+        case .driversLicense: return driversLicense
         case .street: return a.street
         case .street2: return a.street2
         case .city: return a.city
@@ -58,7 +87,7 @@ struct Profile: Codable, Equatable, Sendable {
 }
 
 enum ProfileItem: String, CaseIterable, Sendable {
-    case fullName, firstName, lastName, email, phone, studentID, dateOfBirth
+    case fullName, firstName, lastName, email, phone, studentID, dateOfBirth, passportNumber, driversLicense
     case street, street2, city, state, zip, country, fullAddress
 
     var label: String {
@@ -70,6 +99,8 @@ enum ProfileItem: String, CaseIterable, Sendable {
         case .phone: "Phone"
         case .studentID: "Student ID"
         case .dateOfBirth: "Date of Birth"
+        case .passportNumber: "Passport No."
+        case .driversLicense: "Driver's License"
         case .street: "Street"
         case .street2: "Apt / Suite"
         case .city: "City"
@@ -95,11 +126,30 @@ extension Profile {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         firstName = try c.lenient(.firstName, "")
         lastName = try c.lenient(.lastName, "")
-        email = try c.lenient(.email, "")
+        emails = try c.lenient(.emails, [])
+        if emails.isEmpty {
+            // Saved before Stitch kept several emails: one `email` string becomes the default.
+            let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+            let old = try legacy.lenient(.email, "")
+            if !old.isEmpty { emails = [Email(address: old)] }
+        }
         phone = try c.lenient(.phone, "")
         studentID = try c.lenient(.studentID, "")
         dateOfBirth = try c.lenient(.dateOfBirth, "")
+        passportNumber = try c.lenient(.passportNumber, "")
+        driversLicense = try c.lenient(.driversLicense, "")
         addresses = try c.lenient(.addresses, [])
+    }
+
+    private enum LegacyKeys: String, CodingKey { case email }
+}
+
+extension Profile.Email {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.lenient(.id, UUID())
+        label = try c.lenient(.label, "Personal")
+        address = try c.lenient(.address, "")
     }
 }
 

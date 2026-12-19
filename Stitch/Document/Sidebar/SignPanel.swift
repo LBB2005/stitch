@@ -12,15 +12,20 @@ struct SignPanel: View {
         let signing = controller.session.overlays.filter(\.isSigning)
         PanelScaffold(title: "Sign") {
             Menu {
-                Button("Change Signature…") { controller.createSignature(initials: false) }
-                Button("Change Initials…") { controller.createSignature(initials: true) }
+                Button("Change Default Signature…") { controller.createSignature(initials: false) }
+                Button("Change Default Initials…") { controller.createSignature(initials: true) }
+                Divider()
+                Button("Add Another Signature…") { controller.addSignature(initials: false) }
+                Button("Add More Initials…") { controller.addSignature(initials: true) }
+                Divider()
+                Button("Manage in Settings…") { SettingsOpener.open(tab: .signatures) }
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Change your signature or initials")
+            .help("Change, add or manage your signatures and initials")
         } content: {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
@@ -47,6 +52,7 @@ struct SignPanel: View {
                                         .foregroundStyle(Color(cgColor: TextBox.Ink.black.cgColor))
                                 }
                             }
+                            others
                         }
                     }
                     PlaceCard(item: .textBox, title: "Text Box", shortcut: "⌥⌘T", controller: controller) {
@@ -83,6 +89,48 @@ struct SignPanel: View {
                 .padding(.horizontal, 12)
                 .padding(.bottom, 12)
             }
+        }
+    }
+}
+
+private struct Other: Identifiable {
+    var index: Int
+    var initials: Bool
+    var id: String { "\(initials)-\(index)" }
+}
+
+private extension SignPanel {
+    func card(_ other: Other) -> some View {
+        let index = other.index, initials = other.initials
+        return PlaceCard(item: .savedSignature(index, initials: initials),
+                         title: "\(initials ? "Initials" : "Signature") \(index + 1)", shortcut: nil, controller: controller) {
+            if let sig = store.signature(at: index, initials: initials) {
+                SignatureImage(signature: sig, height: initials ? 22 : 30, maxWidth: initials ? 70 : 180)
+            }
+        }
+        .contextMenu {
+            Button(initials ? "Make Default Initials" : "Make Default Signature") {
+                controller.makeDefaultSignature(at: index, initials: initials)
+            }
+            Button("Delete", role: .destructive) { controller.deleteSignature(at: index, initials: initials) }
+        }
+    }
+
+    /// Your other saved signatures and initials (not the defaults), two to a row.
+    @ViewBuilder var others: some View {
+        let more = store.signatures.indices.dropFirst().map { Other(index: $0, initials: false) }
+            + store.allInitials.indices.dropFirst().map { Other(index: $0, initials: true) }
+        if !more.isEmpty {
+            PanelSection(title: "Others", trailing: nil)
+            // Signatures are wide: one to a row. Initials fit two to a row.
+            ForEach(more.filter { !$0.initials }) { card($0) }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(more.filter(\.initials)) { card($0) }
+            }
+            Text("Right-click one to make it your default (used by ⌥⌘S, ⌥⌘I and the To-Do list).")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -159,10 +207,11 @@ private struct CreateCard: View {
 struct SignatureImage: View {
     let signature: Signature
     let height: CGFloat
+    var maxWidth: CGFloat = 180
 
     var body: some View {
         var size = signature.size(height: height)
-        if size.width > 180 { size = CGSize(width: 180, height: 180 / signature.aspect) }
+        if size.width > maxWidth { size = CGSize(width: maxWidth, height: maxWidth / signature.aspect) }
         let sig = signature
         let image = NSImage(size: size, flipped: false) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }

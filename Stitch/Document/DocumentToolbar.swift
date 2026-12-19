@@ -107,7 +107,7 @@ final class DocumentToolbar: NSObject, NSToolbarDelegate {
             button.setButtonType(.pushOnPushOff)
             button.bezelStyle = .texturedRounded
             editTextButton = button
-            return item(id, label: "Edit Text", tip: "Click text in the PDF to change it (⌥⌘E)", view: button)
+            return item(id, label: "Edit PDF", tip: "Change text, and move or delete text, pictures and formulas on the page (⌥⌘E)", view: button)
         case ID.text:
             return button(id, "textformat", "Text", "Add a text box: click where it goes (⌥⌘T)", #selector(text))
         case ID.date:

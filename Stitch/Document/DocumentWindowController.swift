@@ -350,7 +350,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         place(initials ? .initials : .signature)
     }
 
-    /// Makes a new signature or initials. Replacing a saved one asks for Touch ID first.
+    /// Makes a new default signature or initials. Replacing a saved one asks for Touch ID first.
     func createSignature(initials: Bool, thenPlace: Bool = false) {
         let saved = initials ? SignatureStore.shared.initials : SignatureStore.shared.signature
         guard saved != nil else { return presentSignaturePad(initials: initials, thenPlace: thenPlace) }
@@ -360,7 +360,35 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    private func presentSignaturePad(initials: Bool, thenPlace: Bool) {
+    /// Saves another signature (or initials) alongside the ones you have; the first one is the default.
+    func addSignature(initials: Bool) {
+        presentSignaturePad(initials: initials, thenPlace: false, adding: true)
+    }
+
+    func makeDefaultSignature(at index: Int, initials: Bool) {
+        Task {
+            guard await reveal(initials ? "change your initials" : "change your signature") else { return }
+            do {
+                try SignatureStore.shared.makeDefaultSignature(at: index, initials: initials)
+                showToast(initials ? "Those are now your default initials" : "That's now your default signature")
+            } catch {
+                showToast("Couldn't save it in the Keychain: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    func deleteSignature(at index: Int, initials: Bool) {
+        Task {
+            guard await reveal(initials ? "delete your initials" : "delete your signature") else { return }
+            do {
+                try SignatureStore.shared.removeSignature(at: index, initials: initials)
+            } catch {
+                showToast("Couldn't change the Keychain: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func presentSignaturePad(initials: Bool, thenPlace: Bool, adding: Bool = false) {
         guard let window else { return }
         let host = NSHostingController(rootView: AnyView(EmptyView()))
         let name = ui.revealed ? SignatureStore.shared.profile.fullName : nil
@@ -368,7 +396,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             if let sheet = host?.view.window { window?.endSheet(sheet) }
             guard let self, let result else { return }
             do {
-                try SignatureStore.shared.setSignature(result, initials: initials)
+                if adding {
+                    try SignatureStore.shared.addSignature(result, initials: initials)
+                } else {
+                    try SignatureStore.shared.setSignature(result, initials: initials)
+                }
                 // No reveal here: making a signature mustn't unlock My Info. Placing asks for Touch ID.
                 if thenPlace { self.placeSignature(initials: initials) }
             } catch {
@@ -408,7 +440,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
 
     func insertProfileItem(_ item: ProfileItem, address: Profile.Address?) {
         let addresses = SignatureStore.shared.profile.addresses.filter { !$0.isEmpty }
-        place(.profile(item, address: address.flatMap { a in addresses.firstIndex { $0.id == a.id } }))
+        let index = item.isAddress ? address.flatMap { a in addresses.firstIndex { $0.id == a.id } } : nil
+        place(.profile(item, index: index))
     }
 
     // MARK: saving

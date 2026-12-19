@@ -216,6 +216,9 @@ final class CommandBarModel {
             Item(id: "info", section: .actions, title: "Your Info…", symbol: "person.text.rectangle", keywords: "my details address phone email") {
                 SettingsOpener.open(tab: .yourInfo)
             },
+            Item(id: "welcome", section: .actions, title: "Welcome to Stitch…", symbol: "hand.wave", keywords: "setup onboarding help tour") {
+                documents.showWelcome()
+            },
             Item(id: "settings", section: .actions, title: "Settings…", symbol: "gearshape", keywords: "preferences folder shrink ocr", shortcut: "⌘,") {
                 SettingsOpener.open(tab: .general)
             },

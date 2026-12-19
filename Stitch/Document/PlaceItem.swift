@@ -4,9 +4,12 @@ import UniformTypeIdentifiers
 /// Something the Sign and My Info panels can put on a page, by dragging it there or by clicking it and
 /// then the page: one entry point (`DocumentWindowController.place`) for drops, clicks, menus and shortcuts.
 enum PlaceItem: Codable, Hashable, Sendable {
+    /// Your default signature or initials.
     case signature, initials, date, textBox
-    /// One of your details; address items use the address at that index.
-    case profile(ProfileItem, address: Int?)
+    /// One of your saved signatures (or initials) by its place in the list; 0 is the default.
+    case savedSignature(Int, initials: Bool)
+    /// One of your details; address items use the address at that index, the email the email at that index.
+    case profile(ProfileItem, index: Int?)
 
     static let pasteboardType = NSPasteboard.PasteboardType("com.stitch.place-item")
 
@@ -14,9 +17,20 @@ enum PlaceItem: Codable, Hashable, Sendable {
         switch self {
         case .signature: "Signature"
         case .initials: "Initials"
+        case .savedSignature(_, let initials): initials ? "Initials" : "Signature"
         case .date: "Date"
         case .textBox: "Text Box"
         case .profile(let item, _): item.label
+        }
+    }
+
+    /// For signatures and initials: which list, and which one in it.
+    var signatureChoice: (initials: Bool, index: Int)? {
+        switch self {
+        case .signature: (false, 0)
+        case .initials: (true, 0)
+        case .savedSignature(let i, let initials): (initials, i)
+        default: nil
         }
     }
 

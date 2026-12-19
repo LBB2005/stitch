@@ -29,6 +29,9 @@ final class Preferences {
     /// Touch ID: don't ask again for 5 minutes after a success.
     var touchIDGrace: Bool { didSet { defaults.set(touchIDGrace, forKey: Key.touchIDGrace) } }
 
+    /// Where first-launch setup is (`Onboarding.Step`), or `Onboarding.done`. Nil until the first launch decides.
+    var onboardingStep: String? { didSet { defaults.set(onboardingStep, forKey: Key.onboardingStep) } }
+
     static let dateFormats = ["MM/dd/yyyy", "dd/MM/yyyy", "yyyy-MM-dd", "MMMM d, yyyy", "d MMMM yyyy"]
 
     func formattedDate(_ date: Date = .now) -> String {
@@ -67,6 +70,7 @@ final class Preferences {
         recentBookmarks = defaults.array(forKey: Key.recentBookmarks) as? [Data] ?? []
         dateFormat = defaults.string(forKey: Key.dateFormat) ?? "MM/dd/yyyy"
         touchIDGrace = defaults.bool(forKey: Key.touchIDGrace)
+        onboardingStep = defaults.string(forKey: Key.onboardingStep)
     }
 
     private enum Key {
@@ -80,5 +84,6 @@ final class Preferences {
         static let recentBookmarks = "recentBookmarks"
         static let dateFormat = "dateFormat"
         static let touchIDGrace = "touchIDGrace"
+        static let onboardingStep = "onboardingStep"
     }
 }

@@ -212,6 +212,78 @@ int smu_page_chars(smu_doc *doc, int page, smu_char **chars, int *count, char *e
     return SMU_OK;
 }
 
+// MARK: images and drawings
+
+typedef struct {
+    smu_object *items;
+    int count;
+    int cap;
+    int failed;
+} object_list;
+
+static void push_object(object_list *list, int type, fz_rect r) {
+    if (list->failed || fz_is_empty_rect(r)) return;
+    if (list->count == list->cap) {
+        int cap = list->cap ? list->cap * 2 : 64;
+        smu_object *grown = realloc(list->items, (size_t)cap * sizeof(smu_object));
+        if (!grown) {
+            list->failed = 1;
+            return;
+        }
+        list->items = grown;
+        list->cap = cap;
+    }
+    smu_object *out = &list->items[list->count++];
+    out->type = type;
+    out->x0 = r.x0; out->y0 = r.y0; out->x1 = r.x1; out->y1 = r.y1;
+}
+
+static void walk_objects(fz_stext_block *block, object_list *list) {
+    for (; block; block = block->next) {
+        if (block->type == FZ_STEXT_BLOCK_STRUCT) {
+            if (block->u.s.down) walk_objects(block->u.s.down->first_block, list);
+        } else if (block->type == FZ_STEXT_BLOCK_IMAGE) {
+            push_object(list, SMU_OBJECT_IMAGE, block->bbox);
+        } else if (block->type == FZ_STEXT_BLOCK_VECTOR) {
+            push_object(list, SMU_OBJECT_DRAWING, block->bbox);
+        }
+    }
+}
+
+int smu_page_objects(smu_doc *doc, int page, smu_object **objects, int *count, char *err, int errlen) {
+    fz_context *ctx = doc->ctx;
+    fz_page *volatile p = NULL;
+    fz_stext_page *volatile text = NULL;
+    object_list list = {0};
+    volatile int result = SMU_OK;
+    *objects = NULL;
+    *count = 0;
+    fz_try(ctx) {
+        p = (fz_page *)pdf_load_page(ctx, doc->pdf, page);
+        fz_stext_options opts;
+        fz_init_stext_options(ctx, &opts);
+        opts.flags |= FZ_STEXT_PRESERVE_IMAGES | FZ_STEXT_COLLECT_VECTORS;
+        text = fz_new_stext_page_from_page(ctx, p, &opts);
+        walk_objects(text->first_block, &list);
+    }
+    fz_always(ctx) {
+        fz_drop_stext_page(ctx, text);
+        fz_drop_page(ctx, p);
+    }
+    fz_catch(ctx) result = caught(ctx, err, errlen);
+    if (result == SMU_OK && list.failed) {
+        set_err(err, errlen, "Out of memory");
+        result = SMU_ERROR;
+    }
+    if (result != SMU_OK) {
+        free(list.items);
+        return result;
+    }
+    *objects = list.items;
+    *count = list.count;
+    return SMU_OK;
+}
+
 int smu_is_encrypted(smu_doc *doc) { return doc->encrypted; }
 
 int smu_remove_text(smu_doc *doc, int page, const float *rects, int rect_count, char *err, int errlen) {
@@ -323,55 +395,45 @@ static void unclosed_state(fz_context *ctx, pdf_document *doc, pdf_obj *page, in
     fz_catch(ctx) fz_rethrow(ctx);
 }
 
-int smu_place_pdf(smu_doc *doc, int page, const char *stamp_path, const float *m, char *err, int errlen) {
-    fz_context *ctx = doc->ctx;
-    pdf_document *dst = doc->pdf;
-    pdf_document *volatile src = NULL;
-    pdf_graft_map *volatile map = NULL;
-    fz_buffer *volatile content = NULL;
+// Puts `xobj` in the page's XObject resources under a fresh name (`prefix` + a number), written to `name`.
+// Throws on MuPDF errors; the caller is inside fz_try.
+static void add_page_xobject(fz_context *ctx, pdf_document *dst, pdf_obj *target, pdf_obj *xobj, const char *prefix,
+                             char *name, size_t cap) {
+    pdf_obj *resources = pdf_dict_get(ctx, target, PDF_NAME(Resources));
+    if (!resources) {
+        pdf_obj *inherited = pdf_dict_get_inheritable(ctx, target, PDF_NAME(Resources));
+        resources = inherited ? pdf_copy_dict(ctx, inherited) : pdf_new_dict(ctx, dst, 2);
+        pdf_dict_put_drop(ctx, target, PDF_NAME(Resources), resources);
+    }
+    pdf_obj *xobjects = pdf_dict_get(ctx, resources, PDF_NAME(XObject));
+    if (!xobjects) xobjects = pdf_dict_put_dict(ctx, resources, PDF_NAME(XObject), 4);
+    for (int n = 1;; n++) {
+        snprintf(name, cap, "%s%d", prefix, n);
+        if (!pdf_dict_gets(ctx, xobjects, name)) break;
+    }
+    pdf_dict_puts(ctx, xobjects, name, xobj);
+}
+
+// Draws `ops` after the page's own content. That content is wrapped in q … Q so whatever state it leaves
+// behind can't move what's drawn after it; first what it left open (a text object, unmatched q's) is
+// closed, or one Q wouldn't be enough. Throws on MuPDF errors; the caller is inside fz_try.
+static void append_after_content(fz_context *ctx, pdf_document *dst, pdf_obj *target, fz_buffer *ops) {
     fz_buffer *volatile head = NULL;
     fz_buffer *volatile tail = NULL;
-    pdf_obj *volatile res = NULL;
-    pdf_obj *volatile xobj = NULL;
     pdf_obj *volatile head_ref = NULL;
     pdf_obj *volatile tail_ref = NULL;
     pdf_obj *volatile list = NULL;
     fz_try(ctx) {
-        src = pdf_open_document(ctx, stamp_path);
-        pdf_obj *stamp = pdf_lookup_page_obj(ctx, src, 0);
-        fz_rect bbox = pdf_to_rect(ctx, pdf_dict_get_inheritable(ctx, stamp, PDF_NAME(MediaBox)));
-        content = page_contents(ctx, stamp);
-        map = pdf_new_graft_map(ctx, dst);
-        res = pdf_graft_mapped_object(ctx, map, pdf_dict_get_inheritable(ctx, stamp, PDF_NAME(Resources)));
-        xobj = pdf_new_xobject(ctx, dst, bbox, fz_identity, res, content);
-
-        pdf_obj *target = pdf_lookup_page_obj(ctx, dst, page);
         int depth = 0, in_text = 0;
         fz_try(ctx) unclosed_state(ctx, dst, target, &depth, &in_text);
         fz_catch(ctx) { depth = 0; in_text = 0; }   // unreadable content: nothing to close
-        pdf_obj *resources = pdf_dict_get(ctx, target, PDF_NAME(Resources));
-        if (!resources) {
-            pdf_obj *inherited = pdf_dict_get_inheritable(ctx, target, PDF_NAME(Resources));
-            resources = inherited ? pdf_copy_dict(ctx, inherited) : pdf_new_dict(ctx, dst, 2);
-            pdf_dict_put_drop(ctx, target, PDF_NAME(Resources), resources);
-        }
-        pdf_obj *xobjects = pdf_dict_get(ctx, resources, PDF_NAME(XObject));
-        if (!xobjects) xobjects = pdf_dict_put_dict(ctx, resources, PDF_NAME(XObject), 4);
-        char name[32];
-        for (int n = 1;; n++) {
-            snprintf(name, sizeof(name), "StitchStamp%d", n);
-            if (!pdf_dict_gets(ctx, xobjects, name)) break;
-        }
-        pdf_dict_puts(ctx, xobjects, name, xobj);
-
-        // Existing content is wrapped in q … Q so whatever state it leaves behind can't move the stamp.
-        // First close what it left open (a text object, unmatched q's), or one Q wouldn't be enough.
         head = string_buffer(ctx, "q\n");
         tail = fz_new_buffer(ctx, 128);
         fz_append_string(ctx, tail, "\n");
         if (in_text) fz_append_string(ctx, tail, "ET\n");
         for (int i = 0; i < depth; i++) fz_append_string(ctx, tail, "Q\n");
-        fz_append_printf(ctx, tail, "Q\nq %g %g %g %g %g %g cm /%s Do Q\n", m[0], m[1], m[2], m[3], m[4], m[5], name);
+        fz_append_string(ctx, tail, "Q\n");
+        fz_append_buffer(ctx, tail, ops);
         head_ref = pdf_add_stream(ctx, dst, head, NULL, 0);
         tail_ref = pdf_add_stream(ctx, dst, tail, NULL, 0);
         list = pdf_new_array(ctx, dst, 4);
@@ -390,13 +452,137 @@ int smu_place_pdf(smu_doc *doc, int page, const char *stamp_path, const float *m
         pdf_drop_obj(ctx, list);
         pdf_drop_obj(ctx, tail_ref);
         pdf_drop_obj(ctx, head_ref);
-        pdf_drop_obj(ctx, xobj);
-        pdf_drop_obj(ctx, res);
         fz_drop_buffer(ctx, tail);
         fz_drop_buffer(ctx, head);
+    }
+    fz_catch(ctx) fz_rethrow(ctx);
+}
+
+int smu_place_pdf(smu_doc *doc, int page, const char *stamp_path, const float *m, char *err, int errlen) {
+    fz_context *ctx = doc->ctx;
+    pdf_document *dst = doc->pdf;
+    pdf_document *volatile src = NULL;
+    pdf_graft_map *volatile map = NULL;
+    fz_buffer *volatile content = NULL;
+    fz_buffer *volatile ops = NULL;
+    pdf_obj *volatile res = NULL;
+    pdf_obj *volatile xobj = NULL;
+    fz_try(ctx) {
+        src = pdf_open_document(ctx, stamp_path);
+        pdf_obj *stamp = pdf_lookup_page_obj(ctx, src, 0);
+        fz_rect bbox = pdf_to_rect(ctx, pdf_dict_get_inheritable(ctx, stamp, PDF_NAME(MediaBox)));
+        content = page_contents(ctx, stamp);
+        map = pdf_new_graft_map(ctx, dst);
+        res = pdf_graft_mapped_object(ctx, map, pdf_dict_get_inheritable(ctx, stamp, PDF_NAME(Resources)));
+        xobj = pdf_new_xobject(ctx, dst, bbox, fz_identity, res, content);
+
+        pdf_obj *target = pdf_lookup_page_obj(ctx, dst, page);
+        char name[32];
+        add_page_xobject(ctx, dst, target, xobj, "StitchStamp", name, sizeof(name));
+        ops = fz_new_buffer(ctx, 64);
+        fz_append_printf(ctx, ops, "q %g %g %g %g %g %g cm /%s Do Q\n", m[0], m[1], m[2], m[3], m[4], m[5], name);
+        append_after_content(ctx, dst, target, ops);
+    }
+    fz_always(ctx) {
+        pdf_drop_obj(ctx, xobj);
+        pdf_drop_obj(ctx, res);
+        fz_drop_buffer(ctx, ops);
         fz_drop_buffer(ctx, content);
         pdf_drop_graft_map(ctx, map);
         pdf_drop_document(ctx, src);
+    }
+    fz_catch(ctx) return caught(ctx, err, errlen);
+    return SMU_OK;
+}
+
+// MARK: moving what's on a page
+
+int smu_move_regions(smu_doc *doc, int page, const float *rects, const float *offsets, const int *flags, int count,
+                     char *err, int errlen) {
+    fz_context *ctx = doc->ctx;
+    pdf_document *pdf = doc->pdf;
+    pdf_page *volatile p = NULL;
+    fz_buffer *volatile content = NULL;
+    fz_buffer *volatile body = NULL;
+    fz_buffer *volatile ops = NULL;
+    pdf_obj *volatile snapshot = NULL;
+    pdf_obj *volatile clips = NULL;
+    pdf_obj *volatile cres = NULL;
+    pdf_obj *volatile form = NULL;
+    if (count <= 0) return SMU_OK;
+    fz_try(ctx) {
+        p = pdf_load_page(ctx, pdf, page);
+        pdf_obj *target = p->obj;
+        fz_rect box;
+        fz_matrix ctm;
+        pdf_page_obj_transform(ctx, target, &box, &ctm);
+        fz_matrix inv = fz_invert_matrix(ctm);
+        fz_rect media = pdf_to_rect(ctx, pdf_dict_get_inheritable(ctx, target, PDF_NAME(MediaBox)));
+        if (fz_is_empty_rect(media)) media = box;
+
+        // 1. The page as it is now, before anything is removed. Redaction gives the page new content and
+        //    new resources and leaves the old objects alone, so this keeps drawing what was there.
+        content = page_contents(ctx, target);
+        snapshot = pdf_new_xobject(ctx, pdf, media, fz_identity,
+                                   pdf_dict_get_inheritable(ctx, target, PDF_NAME(Resources)), content);
+
+        // 2. One small form per region: the snapshot, clipped to the region by the form's BBox.
+        clips = pdf_new_array(ctx, pdf, count);
+        for (int i = 0; i < count; i++) {
+            if (flags && (flags[i] & SMU_MOVE_DELETE)) {
+                pdf_array_push(ctx, clips, PDF_NULL);
+                continue;
+            }
+            fz_rect r = fz_make_rect(rects[i * 4], rects[i * 4 + 1], rects[i * 4 + 2], rects[i * 4 + 3]);
+            cres = pdf_new_dict(ctx, pdf, 1);
+            pdf_obj *xobjects = pdf_dict_put_dict(ctx, cres, PDF_NAME(XObject), 1);
+            pdf_dict_puts(ctx, xobjects, "Page", snapshot);
+            body = string_buffer(ctx, "/Page Do\n");
+            form = pdf_new_xobject(ctx, pdf, fz_transform_rect(r, inv), fz_identity, cres, body);
+            pdf_array_push(ctx, clips, form);
+            pdf_drop_obj(ctx, form);
+            form = NULL;
+            pdf_drop_obj(ctx, cres);
+            cres = NULL;
+            fz_drop_buffer(ctx, body);
+            body = NULL;
+        }
+
+        // 3. Remove text, image pixels and drawings under every region.
+        for (int i = 0; i < count; i++) {
+            pdf_annot *annot = pdf_create_annot(ctx, p, PDF_ANNOT_REDACT);
+            pdf_set_annot_rect(ctx, annot, fz_make_rect(rects[i * 4], rects[i * 4 + 1], rects[i * 4 + 2], rects[i * 4 + 3]));
+            pdf_drop_annot(ctx, annot);
+        }
+        pdf_redact_options opts;
+        memset(&opts, 0, sizeof(opts));
+        opts.black_boxes = 0;
+        opts.image_method = PDF_REDACT_IMAGE_PIXELS;
+        opts.line_art = PDF_REDACT_LINE_ART_REMOVE_IF_COVERED;
+        opts.text = PDF_REDACT_TEXT_REMOVE;
+        pdf_redact_page(ctx, pdf, p, &opts);
+
+        // 4. Draw each region where it went.
+        ops = fz_new_buffer(ctx, 256);
+        for (int i = 0; i < count; i++) {
+            pdf_obj *clip = pdf_array_get(ctx, clips, i);
+            if (!pdf_is_indirect(ctx, clip)) continue;
+            char name[32];
+            add_page_xobject(ctx, pdf, target, clip, "StitchMove", name, sizeof(name));
+            fz_point d = fz_transform_vector(fz_make_point(offsets[i * 2], offsets[i * 2 + 1]), inv);
+            fz_append_printf(ctx, ops, "q 1 0 0 1 %g %g cm /%s Do Q\n", d.x, d.y, name);
+        }
+        if (fz_buffer_storage(ctx, ops, NULL) > 0) append_after_content(ctx, pdf, target, ops);
+    }
+    fz_always(ctx) {
+        pdf_drop_obj(ctx, form);
+        pdf_drop_obj(ctx, cres);
+        pdf_drop_obj(ctx, clips);
+        pdf_drop_obj(ctx, snapshot);
+        fz_drop_buffer(ctx, ops);
+        fz_drop_buffer(ctx, body);
+        fz_drop_buffer(ctx, content);
+        fz_drop_page(ctx, (fz_page *)p);
     }
     fz_catch(ctx) return caught(ctx, err, errlen);
     return SMU_OK;
