@@ -619,6 +619,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         ui.isSaving = true
         let others = documents?.windows.filter { $0 !== self }.map(\.session.original) ?? []
         let request = session.saveRequest(fallbackFolder: prefs.saveFolder, exactDestination: exact, protected: others)
+        // Editing goes on while the copy is written: only what the request holds is saved.
+        let point = session.savePoint
         Task {
             let result = await Task.detached(priority: .userInitiated) { Result { try SaveCopy.run(request) } }.value
             ui.isSaving = false
@@ -630,7 +632,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             }
             switch result {
             case .success(let outcome):
-                session.didSave(to: outcome.url, fileID: outcome.fileID)
+                session.didSave(to: outcome.url, fileID: outcome.fileID, at: point)
                 filledFields = []
                 baselineAfterSave()
                 documents?.noteRecent(outcome.url)
@@ -755,7 +757,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
                 case .alertFirstButtonReturn:
                     self.saveCopy { ok in
                         guard ok else { return }
-                        self.closeConfirmed = true
+                        // Anything changed while the copy was written isn't in it: closing asks again.
+                        self.refreshDirty()
+                        if !self.ui.isDirty { self.closeConfirmed = true }
                         sender.performClose(nil)
                     }
                 case .alertThirdButtonReturn:

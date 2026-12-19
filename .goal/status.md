@@ -3,7 +3,7 @@
 One line per bug: `<ID> <status> <note>`. Statuses: open, verify, fixed, already-fixed, blocked.
 The loop is done when no line says open or verify.
 
-H1 open Edits made while Save Copy runs get marked as saved, so Quit and Close lose them
+H1 fixed Save records the change count, form values and History position when the request is built; closing re-checks after its save
 H2 open Shrink-to-fit and OCR drop every annotation except links
 H3 already-fixed (fixed by 464dc38) Merged PDFs keep one bookmark per file; PDFTools.save swaps two pages and back so PDFKit writes the outline
 H4 open Text-edit rebuilds and Save Copy write the same temp stamp files at once; superseded rebuilds aren't cancelled

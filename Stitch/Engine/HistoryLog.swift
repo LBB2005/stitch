@@ -103,6 +103,15 @@ struct HistoryLog: Equatable, Sendable {
         saves.append(Save(position: cursor, name: name, time: time))
     }
 
+    /// A save of the state just after entry `id` (nil: before any entry), which may be older than the cursor
+    /// when changes were made while the save ran. No marker if that entry was since replaced (undone, then
+    /// something else done): the saved state isn't in History any more.
+    mutating func saved(_ name: String, afterEntry id: Int?, time: Date = Date()) {
+        guard let id else { return saves.append(Save(position: 0, name: name, time: time)) }
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        saves.append(Save(position: index + 1, name: name, time: time))
+    }
+
     /// Oldest first: steps, same-page Edit Text runs grouped, and saves where they happened.
     func rows() -> [Row] {
         var rows: [Row] = []

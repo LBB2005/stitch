@@ -556,12 +556,27 @@ final class EditSession {
         return request
     }
 
-    func didSave(to url: URL, fileID: SaveCopy.FileID? = nil) {
+    /// What a save request is built from. Saving runs in the background and the person can keep editing, so
+    /// take this with the request and hand it to `didSave`: only what the copy holds counts as saved.
+    struct SavePoint {
+        fileprivate let changeCount: Int
+        fileprivate let formValues: [String: String]
+        /// The last applied History entry (nil: none), where History's "Saved" marker goes.
+        fileprivate let historyEntry: Int?
+    }
+
+    var savePoint: SavePoint {
+        SavePoint(changeCount: changeCount, formValues: formValues, historyEntry: history.applied.last?.id)
+    }
+
+    /// `point` is the `savePoint` taken with the request; nil means the copy holds everything as it is now.
+    func didSave(to url: URL, fileID: SaveCopy.FileID? = nil, at point: SavePoint? = nil) {
+        let point = point ?? savePoint
         savedCopy = url
         savedCopyID = fileID
-        savedChangeCount = changeCount
-        savedFormValues = formValues
-        history.saved(url.lastPathComponent)
+        savedChangeCount = point.changeCount
+        savedFormValues = point.formValues
+        history.saved(url.lastPathComponent, afterEntry: point.historyEntry)
     }
 
     // MARK: changes the viewer makes (form fields)

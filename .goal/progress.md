@@ -37,3 +37,9 @@ BugScanH1Tests.swift:61: error: -[StitchTests.BugScanH1Tests testChangeMadeWhile
 ** TEST FAILED **
 ```
 The copy holds only "Before Save" (the request taken at ⌘S), but didSave stores the change count at the end of the save, so the text box added meanwhile counts as saved.
+
+## Pass: H1 fixed
+- Changed: Stitch/Document/EditSession.swift: `SavePoint` (change count, form values, last applied History entry) taken with the request; `didSave(to:fileID:at:)` marks only that as saved. Stitch/Document/DocumentWindowController.swift: `save` takes the point right after building the request and passes it to didSave; the close sheet's Save Copy calls refreshDirty after the save and only sets closeConfirmed if clean, so performClose asks again. Stitch/Engine/HistoryLog.swift: `saved(_:afterEntry:)` puts the "Saved" marker after the entry the copy holds (none if that entry was since replaced).
+- Test: BugScanH1Tests.testChangeMadeWhileSavingStaysUnsaved red -> green
+- check.sh: PASS C1, PASS C2 (235 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), PASS C4, PASS C5, FAIL C6 (other bugs still open, expected).
+- Next: the close-path re-ask isn't covered by a test (it needs an alert sheet); the quit review (DocumentController.reviewBeforeQuit) still quits after its saves finish, as the write-up didn't ask to change it. H2 is the next open line.
