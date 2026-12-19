@@ -389,3 +389,12 @@ Test: BugScanM3Tests.testLaterEditsRemovalKeepsAnEarlierEditsStamp (edit A on "T
 - Test: BugScanM3Tests.testLaterEditsRemovalKeepsAnEarlierEditsStamp red -> green (MuPDFTests still green)
 - check.sh: PASS C1, PASS C2 (247 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: says Fix H1/H2/H4/H6/M1/M7 and Verify H5 are missing; they're all in git log), PASS C5 (9 graded PASS), FAIL C6 (other bugs still open, expected)
 - Next: M3 needs grading. Overlays (`apply(_ overlays:)`) still redact white-background boxes in order, which is intended (a cover box hides what's under it, stamps included). Next open bug: M4.
+
+## RED M4
+Test: BugScanM4Tests.testStitchsInvisibleOCRTextIsNotEditable (a scan made searchable by OCRService.makeSearchable, opened in EditSession). Find's PDFKit text and MuPDF's chars have the words, and so do the editable blocks and the movable text items:
+```
+/Users/liamblackshaw-brown/code/stitch/StitchTests/BugScan/BugScanM4Tests.swift:29: error: -[StitchTests.BugScanM4Tests testStitchsInvisibleOCRTextIsNotEditable] : XCTAssertTrue failed - invisible OCR text came back as editable blocks: ["Mitochondria powerhouse"]
+/Users/liamblackshaw-brown/code/stitch/StitchTests/BugScan/BugScanM4Tests.swift:31: error: -[StitchTests.BugScanM4Tests testStitchsInvisibleOCRTextIsNotEditable] : XCTAssertTrue failed - invisible OCR text came back as movable text: ["Mitochondria powerhouse"]
+** TEST FAILED **
+```
+(testTypedTextStaysEditable passes: typed text is still editable and movable.)
