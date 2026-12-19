@@ -74,3 +74,9 @@ Concurrent SaveCopy.render calls on one request delete or half-write each other'
 - Test: BugScanH4Tests.testRendersRunningAtOnceDontShareStampFiles and testSupersededRebuildsStopAndLeaveNoWorkingCopies red -> green
 - check.sh: PASS C1, PASS C2 (239 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), PASS C4, PASS C5, FAIL C6 (other bugs still open, expected).
 - Next: H5 (superseded rebuild's pages) is next; EditSession already keeps `pendingPages` across rebuilds, so H5 may turn out partly fixed — check with a test first. `isRebuilding` is still only cleared by the winning rebuild, as before.
+
+## Pass: H5 verified
+- Changed: StitchTests/BugScan/BugScanH5Tests.swift (new). No app code: bb529c6 added `pendingPages` to EditSession (each rebuild adds its pages; the winning one hands the viewer all of them and clears it; a failure keeps them), which is the write-up's proposed fix.
+- Test: BugScanH5Tests.testQuickSecondEditStillRefreshesTheFirstPage and testWalkingHistoryBackRefreshesEveryUndoneEditsPage passed, already fixed (through a real DocumentWindowController: the viewer gets pages [0, 2] in one delivery and shows the new / reverted text on both).
+- check.sh: not run (verify pass, no app change).
+- Next: H6 is the next open line.

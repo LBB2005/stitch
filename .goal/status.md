@@ -7,7 +7,7 @@ H1 fixed Save records the change count, form values and History position when th
 H2 fixed Shrink and OCR flatten non-link annotations (MuPDF bake into a work copy) before redrawing; OCR only uses it for the pages it replaces
 H3 already-fixed (fixed by 464dc38) Merged PDFs keep one bookmark per file; PDFTools.save swaps two pages and back so PDFKit writes the outline
 H4 fixed Stamps get a fresh file name per render; a superseded rebuild cancels its detached work and deletes its working copy
-H5 open Superseded rebuilds or several undos refresh only the last batch's pages
+H5 already-fixed (fixed by bb529c6) EditSession keeps pendingPages across rebuilds; the winning rebuild swaps every page changed since the last copy, a failed one keeps them
 H6 open Cancel in the menu bar panel still saves the file; a late cancel yanks the next job off its Working screen
 H7 already-fixed (fixed by 8691421) SaveCopy.sameFile resolves symlinks; a session opened through a link refuses Save Copy As onto the real file
 M1 open MergeJob: a cancelled run can still finish, open a tab, or overwrite the next run's state
