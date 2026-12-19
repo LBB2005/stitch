@@ -413,15 +413,9 @@ final class EditSession {
         guard let source = source(block.page) else { return }
         let trimmed = text.replacingOccurrences(of: "\r", with: "")
         var edits = textEdits
-        if let existing, let i = edits.firstIndex(where: { $0.id == existing.id }) {
-            if trimmed == existing.text { return }
-            if trimmed == block.text { edits.remove(at: i) } else { edits[i].text = trimmed }
-        } else {
-            if trimmed == block.text { return }
-            edits.append(TextEdit(block: shown(block, \.page, on: source), text: trimmed))
-        }
+        guard let was = change(&edits, to: trimmed, block: block, source: source, editing: existing) else { return }
         setTextEdits(edits, pages: [source], page: block.page, actionName: "Edit Text",
-                     summary: HistoryLog.changeSummary(from: existing?.text ?? block.text, to: trimmed), rect: block.rect)
+                     summary: HistoryLog.changeSummary(from: was, to: trimmed), rect: block.rect)
     }
 
     /// Several edits at once (Replace All): one undo step and one rebuild.
@@ -431,19 +425,32 @@ final class EditSession {
         for change in changes {
             guard let source = source(change.block.page) else { continue }
             let trimmed = change.text.replacingOccurrences(of: "\r", with: "")
-            if let existing = change.existing, let i = edits.firstIndex(where: { $0.id == existing.id }) {
-                if trimmed == existing.text { continue }
-                if trimmed == change.block.text { edits.remove(at: i) } else { edits[i].text = trimmed }
-            } else {
-                if trimmed == change.block.text { continue }
-                edits.append(TextEdit(block: shown(change.block, \.page, on: source), text: trimmed))
-            }
+            guard self.change(&edits, to: trimmed, block: change.block, source: source, editing: change.existing) != nil
+            else { continue }
             pages.insert(source)
             shownPages.insert(change.block.page)
         }
         guard !pages.isEmpty else { return }
         setTextEdits(edits, pages: pages, page: shownPages.count == 1 ? shownPages.first : nil, actionName: actionName,
                      summary: summary, rect: nil)
+    }
+
+    /// Sets a block's new text in `edits`: adds an edit, changes it, or removes it when the text is the original's
+    /// again. A block of the original has at most one edit, so one already on it (made through another copy of a
+    /// duplicated page) is changed rather than a second added. Returns the text it had, or nil when nothing changed.
+    private func change(_ edits: inout [TextEdit], to text: String, block: TextBlock, source: Int,
+                        editing existing: TextEdit?) -> String? {
+        let i = existing.flatMap { e in edits.firstIndex { $0.id == e.id } }
+            ?? edits.firstIndex { $0.page == source && $0.block.rect == block.rect }
+        guard let i else {
+            if text == block.text { return nil }
+            edits.append(TextEdit(block: shown(block, \.page, on: source), text: text))
+            return block.text
+        }
+        let was = edits[i].text
+        if text == was { return nil }
+        if text == block.text { edits.remove(at: i) } else { edits[i].text = text }
+        return was
     }
 
     /// `pages` are the original's pages that changed; `page` the display page History shows.

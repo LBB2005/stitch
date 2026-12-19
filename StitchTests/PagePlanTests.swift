@@ -593,6 +593,30 @@ final class PageActionTests: XCTestCase {
         XCTAssertTrue(try text(s.workingCopy, page: 2).contains("Copy page 2"))
     }
 
+    func testReplacingOnBothCopiesOfADuplicateMakesOneEdit() async throws {
+        let s = try session("Twin")
+        defer { s.close() }
+        _ = try await rebuilt(s) { step(s) { s.duplicatePages([id(s, at: 0)]) } }
+        let copies = try [0, 1].map { page in try XCTUnwrap(s.blocks(onPage: page).first { $0.text.contains("Twin page 1") }) }
+        _ = try await rebuilt(s) {
+            step(s) {
+                s.commitTexts(copies.map { (text: "Twin page 8", block: $0, existing: nil) }, actionName: "Replace All",
+                              summary: "Replaced 2")
+            }
+        }
+        XCTAssertEqual(s.textEdits.count, 1, "one edit for one block of the original")
+        // Typing the original text back through either copy takes the change back everywhere.
+        let target = try XCTUnwrap(s.editTarget(at: CGPoint(x: copies[1].rect.midX, y: copies[1].rect.midY), page: 1))
+        _ = try await rebuilt(s) { step(s) { s.commitText(copies[1].text, for: target.block, editing: target.edit) } }
+        XCTAssertTrue(s.textEdits.isEmpty)
+        XCTAssertTrue(try text(s.workingCopy, page: 0).contains("Twin page 1"))
+        XCTAssertTrue(try text(s.workingCopy, page: 1).contains("Twin page 1"))
+        // A new edit through one copy, then an edit through the other without `existing`, still makes one edit.
+        _ = try await rebuilt(s) { step(s) { s.commitText("Twin page 5", for: copies[0], editing: nil) } }
+        _ = try await rebuilt(s) { step(s) { s.commitText("Twin page 6", for: copies[1], editing: nil) } }
+        XCTAssertEqual(s.textEdits.map(\.text), ["Twin page 6"])
+    }
+
     func testPageActionRacingATextEditStillSwapsTheWholeDocument() async throws {
         let s = try session("Race")
         defer { s.close() }
