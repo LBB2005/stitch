@@ -383,3 +383,9 @@ Test: BugScanM3Tests.testLaterEditsRemovalKeepsAnEarlierEditsStamp (edit A on "T
 /Users/liamblackshaw-brown/code/stitch/StitchTests/BugScan/BugScanM3Tests.swift:39: error: -[StitchTests.BugScanM3Tests testLaterEditsRemovalKeepsAnEarlierEditsStamp] : XCTAssertTrue failed - A then B: Four erased; page text: Alpha page 1 | One | Two | Three | Five | Six | Kept this line
 ** TEST FAILED **
 ```
+
+## Pass: M3 fixed
+- Changed: Stitch/Engine/StampRenderer.swift: `apply(_ edits:)` now runs every edit's `removeText` first, then lays out and places every stamp, so a later edit's removal (which MuPDF also applies inside Form XObjects) can't erase letters of an earlier edit's stamp.
+- Test: BugScanM3Tests.testLaterEditsRemovalKeepsAnEarlierEditsStamp red -> green (MuPDFTests still green)
+- check.sh: PASS C1, PASS C2 (247 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: says Fix H1/H2/H4/H6/M1/M7 and Verify H5 are missing; they're all in git log), PASS C5 (9 graded PASS), FAIL C6 (other bugs still open, expected)
+- Next: M3 needs grading. Overlays (`apply(_ overlays:)`) still redact white-background boxes in order, which is intended (a cover box hides what's under it, stamps included). Next open bug: M4.

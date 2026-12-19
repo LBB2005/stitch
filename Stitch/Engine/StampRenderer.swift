@@ -21,14 +21,19 @@ enum StampRenderer {
         ctx.closePDF()
     }
 
-    /// Removes each block's old text and stamps its new text in its place.
+    /// Removes each block's old text and stamps its new text in its place. Every removal runs before any
+    /// stamp is placed: MuPDF's text removal also filters Form XObjects, so a later edit's removal would
+    /// erase the letters of an earlier edit's stamp that reach into its bands.
     static func apply(_ edits: [TextEdit], to doc: MuPDFDocument, workDir: URL) throws {
+        for edit in edits {
+            try Task.checkCancellation()
+            try doc.removeText(onPage: edit.page, in: edit.block.removalRects)
+        }
         var infos: [Int: MuPDFDocument.PageInfo] = [:]
         for edit in edits {
             try Task.checkCancellation()
             let info = try infos[edit.page] ?? doc.pageInfo(edit.page)
             infos[edit.page] = info
-            try doc.removeText(onPage: edit.page, in: edit.block.removalRects)
             let laid = TextLayout.layout(edit)
             guard laid.lines.contains(where: { !$0.text.isEmpty }) else { continue }
             // A fresh name per stamp: a rebuild and a save can render the same edit into this folder at once.
