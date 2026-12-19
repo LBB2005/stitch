@@ -25,7 +25,7 @@ struct TodoItem: Identifiable, Equatable, Sendable {
 /// date label next to a run of underscores, or directly under or beside a blank stretch; plus PDF
 /// signature fields and empty text fields. A miss only makes the list shorter, never changes the PDF.
 enum TodoFinder {
-    /// A line of text on the page, in user space.
+    /// A line of text on the page, in user space (`find` turns it upright using the page's rotation).
     struct Line: Sendable, Equatable {
         var text: String
         var rect: CGRect
@@ -53,6 +53,23 @@ enum TodoFinder {
         var bounds: CGRect
         var lines: [Line]
         var widgets: [Widget]
+        /// The page's rotation as shown (PDFKit's `rotation`). Spots are found in the upright frame, where
+        /// text runs along +x and "above" is +y, and handed back in user space.
+        var rotation: Int = 0
+
+        /// Upright frame (y up, origin at the shown page's bottom-left) → user space.
+        var uprightToUser: CGAffineTransform {
+            PageGeometry.normalized(rotation) == 0 ? .identity : PageGeometry.uprightTransform(for: bounds, rotation: rotation)
+        }
+
+        /// This page as shown: its bounds, lines and fields in the upright frame.
+        var upright: Page {
+            guard PageGeometry.normalized(rotation) != 0 else { return self }
+            let t = uprightToUser.inverted()
+            return Page(index: index, bounds: CGRect(origin: .zero, size: PageGeometry.uprightSize(of: bounds, rotation: rotation)),
+                        lines: lines.map { Line(text: $0.text, rect: $0.rect.applying(t)) },
+                        widgets: widgets.map { var w = $0; w.rect = w.rect.applying(t); return w })
+        }
     }
 
     /// How close (pt) a placed item has to be to count as filling a spot.
@@ -60,7 +77,10 @@ enum TodoFinder {
 
     static func find(pages: [Page], marks: [Mark]) -> [TodoItem] {
         var items: [TodoItem] = []
-        for page in pages {
+        /// Each item's rect as shown, for the reading order.
+        var shown: [CGRect] = []
+        for userPage in pages {
+            let page = userPage.upright
             var spots: [TodoItem] = []
             for line in page.lines { spots += labelSpots(line, on: page) }
             // Dates only count beside a signature or initials spot, so "Date of birth" isn't one.
@@ -85,7 +105,12 @@ enum TodoFinder {
                     break
                 }
             }
-            items += unique
+            let toUser = userPage.uprightToUser
+            for var item in unique {
+                shown.append(item.rect)
+                item.rect = item.rect.applying(toUser)
+                items.append(item)
+            }
         }
         for i in items.indices where items[i].kind != .field && !items[i].done {
             let want: Mark.Kind = switch items[i].kind {
@@ -96,11 +121,11 @@ enum TodoFinder {
             let near = items[i].rect.insetBy(dx: -reach, dy: -reach)
             items[i].done = marks.contains { $0.page == items[i].page && $0.kind == want && $0.rect.intersects(near) }
         }
-        return items.sorted { a, b in
-            if a.page != b.page { return a.page < b.page }
-            if abs(a.rect.maxY - b.rect.maxY) > 4 { return a.rect.maxY > b.rect.maxY }
-            return a.rect.minX < b.rect.minX
-        }
+        return zip(items, shown).sorted { a, b in
+            if a.0.page != b.0.page { return a.0.page < b.0.page }
+            if abs(a.1.maxY - b.1.maxY) > 4 { return a.1.maxY > b.1.maxY }
+            return a.1.minX < b.1.minX
+        }.map(\.0)
     }
 
     // MARK: labels

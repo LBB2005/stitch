@@ -415,3 +415,9 @@ BugScanM5Tests.swift:72: error: XCTAssertEqualWithAccuracy failed: ("130.0040283
 ** TEST FAILED **
 ```
 (testUnrotatedSignatureSpotSitsOnTheUnderscores passes.)
+
+## Pass: M5 fixed
+- Changed: Stitch/Engine/TodoFinder.swift: `Page.rotation` (default 0); `find` turns each page's bounds, lines and fields into the upright frame (inverse of `PageGeometry.uprightTransform`), runs the existing label/blank-space logic there, maps the spots back to user space, and sorts by the upright rects. Stitch/Document/Sidebar/DocumentWindowController+Sidebar.swift: `refreshTodo` passes the shown page's `rotation` (PDFKit page of the viewer's document, so a plan turn counts too).
+- Test: BugScanM5Tests.testRotatedSignatureSpotMatchesTheUprightOne red -> green (testUnrotatedSignatureSpotSitsOnTheUnderscores and SidebarTests green throughout)
+- check.sh: PASS C1, PASS C2 (251 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1/H2/H4/H6/M1/M3/M4/M7 as missing; they're all in git log), PASS C5 (11 graded PASS), FAIL C6 (other bugs still open, expected)
+- Next: M5 needs grading. Unrotated pages skip the conversion (identity), so their spots are exactly as before. Mark "done" checks and drop-snapping compare user-space rects grown on all sides, which a quarter turn doesn't change. Next open bug: M6.

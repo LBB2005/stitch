@@ -254,7 +254,8 @@ extension DocumentWindowController {
                 return TodoFinder.Widget(name: name, label: Self.fieldLabel(a), rect: a.bounds, kind: kind,
                                          value: a.widgetStringValue ?? "")
             }
-            pages.append(TodoFinder.Page(index: i, bounds: page.bounds(for: .cropBox), lines: lines, widgets: widgets))
+            pages.append(TodoFinder.Page(index: i, bounds: page.bounds(for: .cropBox), lines: lines, widgets: widgets,
+                                         rotation: page.rotation))
         }
         let marks = session.overlays.map { ov -> TodoFinder.Mark in
             let kind: TodoFinder.Mark.Kind = switch ov.kind {
