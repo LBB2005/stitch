@@ -161,12 +161,65 @@ final class SaveCopyTests: XCTestCase {
         fx.cleanUp()
     }
 
-    private func request(_ original: URL, overlays: [Overlay] = []) throws -> SaveCopy.Request {
+    private func request(_ original: URL, overlays: [Overlay] = [], plan: PagePlan? = nil) throws -> SaveCopy.Request {
         let work = fx.dir.appendingPathComponent("work-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         let fallback = fx.dir.appendingPathComponent("Downloads")
         try FileManager.default.createDirectory(at: fallback, withIntermediateDirectories: true)
-        return SaveCopy.Request(original: original, overlays: overlays, fallbackFolder: fallback, workDir: work)
+        return SaveCopy.Request(original: original, plan: plan, overlays: overlays, fallbackFolder: fallback, workDir: work)
+    }
+
+    private func reversed(_ pages: Int) -> PagePlan {
+        PagePlan(slots: (0..<pages).reversed().map { PageSlot(id: UUID(), source: $0, turn: 0) })
+    }
+
+    private func text(_ doc: MuPDFDocument, page: Int) throws -> String {
+        String(String.UnicodeScalarView(try doc.chars(onPage: page).map(\.scalar)))
+    }
+
+    func testSavedCopyFollowsThePlan() throws {
+        let original = fx.textPDF("Three.pdf", pages: 3, label: "Plan")
+        let before = try fx.digest(original)
+        let out = try SaveCopy.run(request(original, plan: reversed(3)))
+        let saved = try MuPDFDocument(url: out.url)
+        XCTAssertEqual(saved.pageCount, 3)
+        XCTAssertTrue(try text(saved, page: 0).contains("Plan page 3"))
+        XCTAssertTrue(try text(saved, page: 2).contains("Plan page 1"))
+        XCTAssertEqual(try fx.digest(original), before, "original unchanged")
+    }
+
+    func testOverlayLandsOnItsDisplayPage() throws {
+        let original = fx.textPDF("Two.pdf", pages: 2, label: "Disp")
+        let plan = PagePlan(slots: [PageSlot(id: UUID(), source: 1, turn: 0), PageSlot(id: UUID(), source: 0, turn: 0)])
+        let note = Overlay(page: 0, rect: CGRect(x: 100, y: 300, width: 160, height: 24), rotation: 0, kind: .text(TextBox(text: "Moved note")))
+        let out = try SaveCopy.run(request(original, overlays: [note], plan: plan))
+        let saved = try MuPDFDocument(url: out.url)
+        let first = try text(saved, page: 0)
+        XCTAssertTrue(first.contains("Moved note"))
+        XCTAssertTrue(first.contains("Disp page 2"))
+        XCTAssertFalse(try text(saved, page: 1).contains("Moved note"))
+    }
+
+    func testFormValuesSurviveAPlan() throws {
+        let form = try XCTUnwrap(PDFDocument(url: fx.formPDF("FormPlan.pdf")))
+        let extra = try XCTUnwrap(PDFDocument(url: fx.textPDF("extra.pdf", pages: 1, label: "Extra"))?.page(at: 0))
+        form.insert(extra, at: 1)
+        let original = fx.url("Form2.pdf")
+        XCTAssertTrue(form.write(to: original))
+        var r = try request(original, plan: reversed(2))
+        r.formValues = ["First Name": "Ada", "Student ID": "42"]
+        let out = try SaveCopy.run(r)
+        let fields = try MuPDFDocument(url: out.url).fields()
+        XCTAssertEqual(fields.first { $0.name == "First Name" }?.value, "Ada")
+        XCTAssertEqual(fields.first { $0.name == "Student ID" }?.value, "42")
+    }
+
+    func testExtractSubsetHasOnlyThosePages() throws {
+        let original = fx.textPDF("Three.pdf", pages: 3, label: "Sub")
+        let all = reversed(3)
+        let plan = all.subset(Set(all.slots.prefix(2).map(\.id)))
+        let out = try SaveCopy.run(request(original, plan: plan))
+        XCTAssertEqual(PDFDocument(url: out.url)?.pageCount, 2)
     }
 
     func testUnchangedPDFSavesAsEditedNextToItAndNeverTouchesTheOriginal() throws {
