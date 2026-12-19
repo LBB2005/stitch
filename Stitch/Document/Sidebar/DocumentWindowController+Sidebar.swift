@@ -753,13 +753,13 @@ extension DocumentWindowController {
         let text = t.edit?.text ?? t.block.text
         let found = FindReplace.matches(of: f.query, in: text, caseSensitive: f.caseSensitive)
         let occurrence = found.indices.contains(k) ? k : 0
-        guard let new = FindReplace.replace(f.query, with: f.replacement, in: text, occurrence: occurrence,
-                                            caseSensitive: f.caseSensitive) else {
+        guard let (new, inserted) = FindReplace.replacing(f.query, with: f.replacement, in: text,
+                                                          occurrence: occurrence, caseSensitive: f.caseSensitive) else {
             return showToast("Couldn't find that text in the PDF to replace it")
         }
         // Go on to the first match after the inserted text: the block's matches before it, counted from the
         // block's first result.
-        let end = found[occurrence].lowerBound + f.replacement.count
+        let end = inserted.upperBound
         let before = FindReplace.matches(of: f.query, in: new, caseSensitive: f.caseSensitive).filter { $0.lowerBound < end }.count
         let first = siblings.first.flatMap { s in f.results.firstIndex { $0.id == s.id } } ?? i
         if new == text { return selectResult((first + before) % f.results.count) }

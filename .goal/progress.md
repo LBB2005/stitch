@@ -465,3 +465,9 @@ BugScanM9Tests.swift:29: error: -[StitchTests.BugScanM9Tests testTwoMatchesInsid
 ** TEST FAILED **
 ```
 (testWholeLigatureStillReplaced passes.)
+
+## Pass: M9 fixed
+- Changed: Stitch/Engine/FindReplace.swift: matches are found and replaced in the expanded text (ligatures spelled out). `rebuild` keeps every untouched character as written; a ligature a match only partly covers is spelled out with the uncovered letters on either side of the replacement ("ﬁsh", ish → ash gives "fash"; "oﬃce", of → for gives "forfice"), and two matches inside one ligature both count and are both replaced. New `replacing(...)` also returns where the replacement landed. Stitch/Document/Sidebar/DocumentWindowController+Sidebar.swift: `replaceCurrent` uses that range for the M6 "next match after the inserted text" count, so letters a ligature leaves before the replacement are counted.
+- Test: BugScanM9Tests (3 of 4 red) -> green; SidebarTests and BugScanM6Tests green
+- check.sh: PASS C1, PASS C2 (260 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1/H2/H4/H6/M1/M3/M4/M5/M6/M7/M8 and Verify H5 as missing; they're all in git log), PASS C5 (14 graded PASS), FAIL C6 (other bugs still open, expected)
+- Next: M9 needs grading. `matches` still returns ranges in original characters (a partial-ligature match covers the whole ligature), so Find's result counting per block is unchanged except that a second match in one ligature now counts. Next open bug: M10.
