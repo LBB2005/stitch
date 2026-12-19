@@ -522,3 +522,9 @@ BugScanM13Tests.swift:90: error: -[StitchTests.BugScanM13Tests testANameChosenEl
 BugScanM13Tests.swift:72: error: -[StitchTests.BugScanM13Tests testDroppingMoreFilesUpdatesTheFocusedField] : XCTAssertEqual failed: ("Lecture 1–2.pdf") is not equal to ("Lecture 1–3.pdf") - the field shows "Lecture 1–2.pdf" while Stitch will save as "Lecture 1–3.pdf"
 ** TEST FAILED **
 ```
+
+## Pass: M13 fixed
+- Changed: Stitch/Views/AppKitBridges.swift (`FileNameField`): the coordinator remembers the last text it sent up (`lastSent`). When the model's name differs from what the field shows and the field is mid-edit, a name that isn't the one this field just sent goes into the field editor, keeping the selection (clamped to the new length). Not editing: unchanged (`stringValue` is set).
+- Test: BugScanM13Tests (2 tests) red -> green
+- check.sh: PASS C1, PASS C2 (269 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1…M12 and Verify H5 as missing; they're all in git log), PASS C5 (18 graded PASS), FAIL C6 (M13 M14 open before this commit, expected)
+- Next: M13 needs grading. Next open bug: M14.

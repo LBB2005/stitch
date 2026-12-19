@@ -24,8 +24,22 @@ struct FileNameField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
-        if field.currentEditor() == nil, field.stringValue != text {
-            field.stringValue = text
+        if field.stringValue != text {
+            if let editor = field.currentEditor() {
+                // Mid-edit (the field keeps focus once files are added): a name the model changed on its own
+                // (more files dropped, Save to…) goes into the field editor, or the field shows a name Stitch won't
+                // save under and the next keystroke sends it back. What this field just sent up is left alone.
+                if text != context.coordinator.lastSent {
+                    let selection = editor.selectedRange
+                    editor.string = text
+                    let length = (text as NSString).length
+                    let location = min(selection.location, length)
+                    editor.selectedRange = NSRange(location: location, length: min(selection.length, length - location))
+                    context.coordinator.lastSent = text
+                }
+            } else {
+                field.stringValue = text
+            }
         }
         if context.coordinator.focusToken != focusToken {
             context.coordinator.focusToken = focusToken
@@ -47,11 +61,14 @@ struct FileNameField: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: FileNameField
         var focusToken = -1
+        /// The last text this field sent up through `onChange`.
+        var lastSent: String?
 
         init(parent: FileNameField) { self.parent = parent }
 
         func controlTextDidChange(_ note: Notification) {
             guard let field = note.object as? NSTextField else { return }
+            lastSent = field.stringValue
             parent.onChange(field.stringValue)
         }
 
