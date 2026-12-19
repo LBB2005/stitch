@@ -105,6 +105,7 @@ struct PanelScaffold<Accessory: View, Content: View>: View {
             .padding(.horizontal, 14)
             .padding(.top, 10)
             .padding(.bottom, 8)
+            Divider()
             content()
         }
     }

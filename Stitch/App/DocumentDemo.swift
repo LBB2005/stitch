@@ -5,12 +5,12 @@ import PDFKit
 
 /// Debug builds only: `-StitchDemo app` shows the empty Stitch window (`app-merge` with files on its merge
 /// list, `app-search` with ⌘K open, `document-rename` a lease with its title being renamed), `document` opens a sample lease with a
-/// signature, a date and a text box placed (Pages panel), `document-todo`, `-sign`, `-myinfo`,
+/// signature, a date and a text box placed (Pages panel), `document-pages-wide` the same with a 460 pt sidebar, `document-todo`, `-sign`, `-myinfo`,
 /// `-history`, `-find` and `-folded` the same lease with that panel open or the sidebar folded, `form` a
 /// fillable form, `welcome` first-launch setup (`welcome-info` and so on, one per `Onboarding.Step`), `appsettings` the Settings window (`-signatures`, `-yourinfo` those tabs, shown unlocked).
 @MainActor
 enum DocumentDemo {
-    static let screens: Set<String> = ["app", "app-merge", "app-search", "app-flow", "document-rename", "document", "document-todo", "document-sign", "document-myinfo", "document-history", "document-combine",
+    static let screens: Set<String> = ["app", "app-merge", "app-search", "app-flow", "document-rename", "document", "document-pages-wide", "document-todo", "document-sign", "document-myinfo", "document-history", "document-combine",
                                        "document-find", "document-folded", "form", "appsettings",
                                        "appsettings-signatures", "appsettings-yourinfo",
                                        "welcome", "welcome-flow", "welcome-defaultApp", "welcome-info", "welcome-signature", "welcome-menuBar"]
@@ -165,6 +165,10 @@ enum DocumentDemo {
             documents.open(url)
             documents.current?.showPanel(.myInfo)
         default:
+            // `document-pages-wide`: the sidebar opens at 460 pt (put back once the window is up).
+            let savedWidth = DocumentSplitController.preferredWidth
+            if screen == "document-pages-wide" { DocumentSplitController.preferredWidth = 460 }
+            defer { DocumentSplitController.preferredWidth = savedWidth }
             let url = lease(dir)
             documents.open(url)
             guard let doc = documents.current else { return }

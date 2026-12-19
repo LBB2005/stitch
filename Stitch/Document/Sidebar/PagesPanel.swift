@@ -4,15 +4,13 @@ import PDFKit
 import SwiftUI
 
 /// Page thumbnails, drawn from the viewer's own pages (so placed signatures and text boxes show), cached
-/// per page and redrawn only when that page changes.
+/// per page and redrawn when that page changes or the grid asks for a different size.
 @MainActor
 @Observable
 final class PageThumbnails {
     private var versions: [Int: Int] = [:]
     @ObservationIgnored weak var pdfView: PDFView?
-    @ObservationIgnored private var cache: [Int: NSImage] = [:]
-
-    static let width: CGFloat = 92
+    @ObservationIgnored private var cache: [Int: (width: CGFloat, image: NSImage)] = [:]
 
     func version(_ page: Int) -> Int { versions[page] ?? 0 }
 
@@ -31,13 +29,14 @@ final class PageThumbnails {
         return w > 0 ? h / w : 11 / 8.5
     }
 
-    func image(_ index: Int) -> NSImage? {
+    /// The page drawn for a thumbnail `width` points wide (rendered at twice that, for Retina).
+    func image(_ index: Int, width: CGFloat) -> NSImage? {
         _ = version(index)
-        if let hit = cache[index] { return hit }
+        if let hit = cache[index], hit.width == width { return hit.image }
         guard let page = pdfView?.document?.page(at: index) else { return nil }
-        let w = Self.width * 2
+        let w = width * 2
         let image = page.thumbnail(of: NSSize(width: w, height: w * aspect(index)), for: .cropBox)
-        cache[index] = image
+        cache[index] = (width, image)
         return image
     }
 }
@@ -46,25 +45,40 @@ struct PagesPanel: View {
     let controller: DocumentWindowController
     @Environment(DocumentUI.self) private var ui
 
+    private static let sidePadding: CGFloat = 14
+    private static let gap: CGFloat = 12
+    private static let minThumb: CGFloat = 100
+
+    /// How many thumbnails fit across a panel `width` points wide (at least `minThumb` each).
+    static func columns(forWidth width: CGFloat) -> Int {
+        max(1, Int((width - 2 * sidePadding + gap) / (minThumb + gap)))
+    }
+
     var body: some View {
         let count = controller.pdfView.document?.pageCount ?? controller.session.pageCount
         PanelScaffold(title: "Pages") {
             Text(count == 1 ? "1 page" : "\(count) pages").font(.system(size: 11)).foregroundStyle(.secondary)
         } content: {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 14) {
-                        ForEach(0..<count, id: \.self) { index in
-                            PageThumb(controller: controller, index: index).id(index)
+            GeometryReader { geo in
+                let columns = Self.columns(forWidth: geo.size.width)
+                let thumb = max(1, ((geo.size.width - 2 * Self.sidePadding - Self.gap * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down))
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVGrid(columns: Array(repeating: GridItem(.fixed(thumb), spacing: Self.gap, alignment: .top), count: columns),
+                                  alignment: .center, spacing: Self.gap) {
+                            ForEach(0..<count, id: \.self) { index in
+                                PageThumb(controller: controller, index: index, width: thumb).id(index)
+                            }
                         }
+                        .padding(.horizontal, Self.sidePadding)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
                     }
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity)
+                    .onChange(of: ui.currentPage) { _, page in
+                        withAnimation(.snappy(duration: 0.2)) { proxy.scrollTo(page) }
+                    }
+                    .onAppear { proxy.scrollTo(ui.currentPage) }
                 }
-                .onChange(of: ui.currentPage) { _, page in
-                    withAnimation(.snappy(duration: 0.2)) { proxy.scrollTo(page) }
-                }
-                .onAppear { proxy.scrollTo(ui.currentPage) }
             }
         }
     }
@@ -73,6 +87,7 @@ struct PagesPanel: View {
 private struct PageThumb: View {
     let controller: DocumentWindowController
     let index: Int
+    let width: CGFloat
     @Environment(DocumentUI.self) private var ui
 
     var body: some View {
@@ -82,44 +97,62 @@ private struct PageThumb: View {
         let changes = session.overlays.filter { $0.page == index }.count + session.textEdits.filter { $0.page == index }.count
             + session.moves.filter { $0.page == index }.count
         let open = ui.todo.filter { $0.page == index && !$0.done }
+        let todo = tag(open)
         Button {
             controller.goToPage(index)
         } label: {
-            VStack(spacing: 4) {
-                Group {
-                    if let image = thumbs.image(index) {
-                        Image(nsImage: image).resizable().interpolation(.high)
-                    } else {
-                        Color.white
-                    }
-                }
-                .frame(width: PageThumbnails.width, height: PageThumbnails.width * thumbs.aspect(index))
-                .background(Color.white)
-                .clipShape(RoundedRectangle(cornerRadius: 2))
-                .shadow(color: .black.opacity(0.18), radius: 1.5, y: 0.5)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4)
-                        .strokeBorder(current ? Color.accentColor : .clear, lineWidth: 2.5)
-                        .padding(-4)
-                )
-                Text("\(index + 1)")
-                    .font(.system(size: 11, weight: current ? .semibold : .regular).monospacedDigit())
-                    .foregroundStyle(current ? Color.accentColor : .secondary)
-                if let tag = tag(open) {
-                    Label(tag, systemImage: "pencil.and.scribble")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.orange)
-                } else if changes > 0 {
-                    Text(changes == 1 ? "1 change" : "\(changes) changes")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
+            Group {
+                if let image = thumbs.image(index, width: width) {
+                    Image(nsImage: image).resizable().interpolation(.high)
+                } else {
+                    Color.white
                 }
             }
-            .padding(.top, 4)
+            .frame(width: width, height: width * thumbs.aspect(index))
+            .background(Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: 2))
+            .shadow(color: .black.opacity(0.18), radius: 1.5, y: 0.5)
+            .overlay(
+                RoundedRectangle(cornerRadius: 4)
+                    .strokeBorder(current ? Color.accentColor : .clear, lineWidth: 2.5)
+                    .padding(-4)
+            )
+            .overlay(alignment: .bottom) {
+                Text("\(index + 1)")
+                    .font(.system(size: 10, weight: current ? .semibold : .regular, design: .monospaced))
+                    .foregroundStyle(current ? Color.accentColor : Color.black.opacity(0.7))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    // The page is always white, so the capsule is too: the same in light and dark.
+                    .background(Color.white.opacity(0.92), in: Capsule())
+                    .overlay(Capsule().strokeBorder(.black.opacity(0.12), lineWidth: 0.5))
+                    .padding(.bottom, 6)
+            }
+            .overlay(alignment: .topTrailing) {
+                if let todo {
+                    Image(systemName: "pencil.and.scribble")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 20, height: 20)
+                        .background(Color.orange, in: Circle())
+                        .help(todo)
+                        .padding(5)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if changes > 0 {
+                    Circle()
+                        .fill(Color.accentColor)
+                        .frame(width: 6, height: 6)
+                        .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1))
+                        .help(changes == 1 ? "1 change" : "\(changes) changes")
+                        .padding(7)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Page \(index + 1)\(changes > 0 ? ", \(changes) changes" : "")")
+        .accessibilityLabel("Page \(index + 1)\(changes > 0 ? ", \(changes) changes" : "")\(todo.map { ", \($0)" } ?? "")")
     }
 
     private func tag(_ open: [TodoItem]) -> String? {

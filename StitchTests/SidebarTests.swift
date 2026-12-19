@@ -259,4 +259,11 @@ final class SidebarTests: XCTestCase {
         session.undoManager.redo()
         XCTAssertEqual(fields["Email"], "a@b.c")
     }
+
+    func testPagesGridColumns() {
+        XCTAssertEqual(PagesPanel.columns(forWidth: 278), 2)
+        XCTAssertEqual(PagesPanel.columns(forWidth: 240), 2)
+        XCTAssertEqual(PagesPanel.columns(forWidth: 400), 3)
+        XCTAssertEqual(PagesPanel.columns(forWidth: 520), 4)
+    }
 }
