@@ -9,7 +9,7 @@ H3 already-fixed (fixed by 464dc38) Merged PDFs keep one bookmark per file; PDFT
 H4 open Text-edit rebuilds and Save Copy write the same temp stamp files at once; superseded rebuilds aren't cancelled
 H5 open Superseded rebuilds or several undos refresh only the last batch's pages
 H6 open Cancel in the menu bar panel still saves the file; a late cancel yanks the next job off its Working screen
-H7 verify SaveCopy.sameFile doesn't follow symlinks (fixed in 8691421)
+H7 already-fixed (fixed by 8691421) SaveCopy.sameFile resolves symlinks; a session opened through a link refuses Save Copy As onto the real file
 M1 open MergeJob: a cancelled run can still finish, open a tab, or overwrite the next run's state
 M2 open Save and rebuild read the original from its path, not the snapshot taken at open
 M3 open A later text edit's removal can erase letters an earlier edit just stamped
