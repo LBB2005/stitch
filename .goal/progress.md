@@ -452,3 +452,16 @@ BugScanM8Tests.swift:105: error: -[StitchTests.BugScanM8Tests testTwoConversions
 - Test: BugScanM8Tests (4 tests) red -> green; Office tests in EngineTests/CSVConverterTests green
 - check.sh: PASS C1, PASS C2 (256 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1/H2/H4/H6/M1/M3/M4/M5/M6/M7 and Verify H5 as missing; they're all in git log), PASS C5 (13 graded PASS), FAIL C6 (other bugs still open, expected)
 - Next: M8 needs grading. Chose serialising over a profile per run, so LibreOffice's first-run profile setup still happens once. Next open bug: M9.
+
+## RED M9
+Test: BugScanM9Tests (the `FindReplace.replace`/`replaceAll` calls `replaceCurrent` and `replaceAll` make on a block's text). A match that starts or ends inside a ligature replaces the whole ligature, and a second match inside the same ligature is dropped:
+```
+BugScanM9Tests.swift:19: error: -[StitchTests.BugScanM9Tests testMatchEndingInsideALigatureKeepsItsLastLetters] : XCTAssertEqual failed: ("Optional("force")") is not equal to ("Optional("forfice")")
+BugScanM9Tests.swift:21: error: -[StitchTests.BugScanM9Tests testMatchEndingInsideALigatureKeepsItsLastLetters] : XCTAssertEqual failed: ("force") is not equal to ("forfice")
+BugScanM9Tests.swift:11: error: -[StitchTests.BugScanM9Tests testMatchStartingInsideALigatureKeepsItsFirstLetters] : XCTAssertEqual failed: ("Optional("ash market")") is not equal to ("Optional("fash market")")
+BugScanM9Tests.swift:13: error: -[StitchTests.BugScanM9Tests testMatchStartingInsideALigatureKeepsItsFirstLetters] : XCTAssertEqual failed: ("ash market") is not equal to ("fash market")
+BugScanM9Tests.swift:28: error: -[StitchTests.BugScanM9Tests testTwoMatchesInsideOneLigatureBothReplaced] : XCTAssertEqual failed: ("eport") is not equal to ("epport")
+BugScanM9Tests.swift:29: error: -[StitchTests.BugScanM9Tests testTwoMatchesInsideOneLigatureBothReplaced] : XCTAssertEqual failed: ("1") is not equal to ("2")
+** TEST FAILED **
+```
+(testWholeLigatureStillReplaced passes.)
