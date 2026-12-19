@@ -16,7 +16,7 @@ M3 open A later text edit's removal can erase letters an earlier edit just stamp
 M4 open Stitch's own invisible OCR text counts as editable text
 M5 open To-Do spots are wrong on rotated pages
 M6 open Replace keeps re-replacing when the replacement contains the search term
-M7 verify Internal links put back after shrinking point nowhere (probably fixed by fe41b73)
+M7 open Shrink drops links on rotated pages and ignores the crop origin in link targets (links that survive resolve since fe41b73)
 M8 open LibreOffice: Cancel doesn't stop an Excel run; two conversions at once break each other
 M9 open Find & Replace eats letters around ligatures
 M10 open Fill My Info uses the tooltip even when the field name says it belongs to someone else

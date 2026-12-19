@@ -14,3 +14,12 @@ Each pass appends one entry. RED blocks hold the failing output of a repro test 
 - Test: BugScanH7Tests.testSaveCopyAsOntoTheRealFileOfASymlinkedOriginalIsRefused passed (all three throw wouldReplaceOriginal, the original's digest is unchanged), already fixed by 8691421 (sameFile resolves symlinks before comparing file identity).
 - check.sh: not run (verify pass, no app code changed).
 - Next: the scan's SUSPECTED "original moved in Finder while the tab is open" variant isn't covered by H7's status; it is not a listed bug. M7 is the next verify line, then H1.
+
+## RED M7
+```
+BugScanM7Tests.swift:71: error: XCTAssertEqual failed: ("[[Optional(0), Optional(1), Optional(2)], [], [Optional(0), Optional(1), Optional(2)]]") is not equal to ("[[Optional(0), Optional(1), Optional(2)], [Optional(0), Optional(1), Optional(2)], [Optional(0), Optional(1), Optional(2)]]")
+BugScanM7Tests.swift:74: error: XCTAssertEqual failed: ("6") is not equal to ("9")
+BugScanM7Tests.swift:84: error: XCTAssertEqualWithAccuracy failed: ("700.0") is not equal to ("660.0") +/- ("0.5")
+** TEST FAILED **
+```
+The links that survive do resolve to page objects (fe41b73 fixed the "points nowhere" part), but the links on the rotated page are dropped and the target point ignores the crop box origin, both listed in M7's write-up.
