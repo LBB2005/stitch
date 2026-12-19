@@ -60,3 +60,11 @@ The source shows the filled field and the FreeText comment (fixture checks pass)
 - Test: BugScanH2Tests.testShrinkKeepsFilledFieldsAndComments and testOCRKeepsACommentOnAScannedPage red -> green
 - check.sh: PASS C1, PASS C2 (237 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (flaky, not this fix: "H1/M7 is marked fixed with no 'Fix …:' commit" though both commits exist; `git log | grep -q` under `set -o pipefail` sometimes fails with SIGPIPE. Running the C4 block 3 times on the same tree gave PASS, FAIL, FAIL. check.sh is locked, so it's left as it is), PASS C5, FAIL C6 (other bugs still open, expected).
 - Next: flattening makes fields on shrunk output non-editable (they're drawn into the page), as the write-up proposed. A password-protected input that MuPDF can't open without a password is drawn unflattened, as before. H4 is the next open line. The C4 flake may need Liam to change check.sh (e.g. `grep -c` or `grep … >/dev/null` instead of `grep -q`).
+
+## RED H4
+```
+BugScanH4Tests.swift:71: error: -[StitchTests.BugScanH4Tests testRendersRunningAtOnceDontShareStampFiles] : XCTAssertEqual failed: ("40") is not equal to ("0") - renders running at once broke each other: ["page 1 lost its edit: ", "render failed: cannot open …/text-536833A5-AD01-48D3-8EBD-4E524707983A.pdf: No such file or directory", "render failed: cannot open …/text-A33E0D28-3A88-4C42-BDA8-1EFFAB9A2684.pdf: No such file or directory", "render failed: no objects found"]
+BugScanH4Tests.swift:97: error: -[StitchTests.BugScanH4Tests testSupersededRebuildsStopAndLeaveNoWorkingCopies] : XCTAssertEqual failed: ("["working-3.pdf", "working-1.pdf", "working-2.pdf", "working-0.pdf"]") is not equal to ("["working-0.pdf", "working-3.pdf"]") - superseded rebuilds left their working copies behind
+** TEST FAILED **
+```
+Concurrent SaveCopy.render calls on one request delete or half-write each other's `text-<edit id>.pdf` (40 of 48 renders broke); two superseded rebuilds ran to the end and left working-1/2.pdf.
