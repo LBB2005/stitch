@@ -57,6 +57,10 @@ final class EditSession {
     @ObservationIgnored private var readableBlocksCache: [Int: [TextBlock]] = [:]
     @ObservationIgnored private var itemsCache: [Int: [PageItem]] = [:]
     @ObservationIgnored private var pageInfoCache: [Int: MuPDFDocument.PageInfo] = [:]
+    /// Reads the pages' text off the main thread when the document opens (`readTextInBackground`).
+    @ObservationIgnored private var textRead: Task<Void, Never>?
+    /// The background read finished (or failed): pages it didn't cache are read on demand.
+    @ObservationIgnored private(set) var textReadDone = false
     @ObservationIgnored private var undoObservers: [NSObjectProtocol] = []
     /// While set, changes are one History entry (`batch`).
     @ObservationIgnored private var batching: (action: String, summary: String, kind: HistoryEntry.Kind, page: Int?)?
@@ -122,6 +126,7 @@ final class EditSession {
         undoObservers.forEach(NotificationCenter.default.removeObserver)
         undoObservers = []
         rebuild?.cancel()
+        textRead?.cancel()
         layoutDoc = nil
         Workspace.remove(workDir)
     }
@@ -310,6 +315,44 @@ final class EditSession {
             readableBlocksCache[source] = blocks
         }
         return blocks.map { shown($0, \.page, on: page) }
+    }
+
+    /// The readable blocks on a display page if its text was already read, without reading it. Before the
+    /// background read finishes, a page it hasn't reached gives nil.
+    func readableBlocksIfRead(onPage page: Int) -> [TextBlock]? {
+        guard let source = source(page) else { return [] }
+        guard textReadDone || readableBlocksCache[source] != nil else { return nil }
+        return readableBlocks(onPage: page)
+    }
+
+    /// Reads the original's text (up to `maxPages` source pages) in the background with its own MuPDF document
+    /// (contexts are per thread), fills the text caches on the main actor, then calls `done`. Opening a long PDF
+    /// no longer reads every page on the main thread.
+    func readTextInBackground(maxPages: Int, done: @escaping @MainActor () -> Void) {
+        textRead?.cancel()
+        let url = original, password = password
+        let count = sourcePageCount <= maxPages ? sourcePageCount : 0
+        textRead = Task { [weak self] in
+            let reader = Task.detached(priority: .userInitiated) { () -> [Int: (editable: [TextBlock], readable: [TextBlock])] in
+                guard count > 0, let doc = try? MuPDFDocument(url: url, password: password) else { return [:] }
+                var read: [Int: (editable: [TextBlock], readable: [TextBlock])] = [:]
+                for page in 0..<count {
+                    if Task.isCancelled { return [:] }
+                    guard let chars = try? doc.chars(onPage: page) else { continue }
+                    read[page] = (TextLayout.blocks(from: chars, page: page),
+                                  TextLayout.blocks(from: chars, page: page, includeInvisible: true))
+                }
+                return read
+            }
+            let read = await withTaskCancellationHandler { await reader.value } onCancel: { reader.cancel() }
+            guard let self, !Task.isCancelled else { return }
+            for (page, blocks) in read {
+                if blocksCache[page] == nil { blocksCache[page] = blocks.editable }
+                if readableBlocksCache[page] == nil { readableBlocksCache[page] = blocks.readable }
+            }
+            textReadDone = true
+            done()
+        }
     }
 
     /// A value keyed by source page, as handed out for a display page.

@@ -232,12 +232,15 @@ extension DocumentWindowController {
     func refreshTodo() {
         guard let doc = pdfView.document else { return }
         var pages: [TodoFinder.Page] = []
+        let shown = pdfView.currentPageIndex
         for i in 0..<doc.pageCount {
             guard let page = doc.page(at: i) else { continue }
             var lines: [TodoFinder.Line] = []
-            // Text is read once per page and cached; very long documents only get their fields checked.
-            if doc.pageCount <= 200, let info = session.pageInfo(i) {
-                for block in session.readableBlocks(onPage: i) {
+            // Text is read once per page and cached; very long documents only get their fields checked. While the
+            // background read (`startReadingText`) runs, only the page on screen is read here; the rest wait for it.
+            if doc.pageCount <= Self.todoTextPageLimit, let info = session.pageInfo(i),
+               let blocks = i == shown ? session.readableBlocks(onPage: i) : session.readableBlocksIfRead(onPage: i) {
+                for block in blocks {
                     for line in block.lines {
                         lines.append(TodoFinder.Line(text: line.text, rect: line.rect.applying(info.toUserSpace)))
                     }
@@ -267,6 +270,20 @@ extension DocumentWindowController {
         }
         let todo = TodoFinder.find(pages: pages, marks: marks)
         if ui.todo != todo { ui.todo = todo }
+    }
+
+    /// Documents longer than this only get their fields checked for To-Do.
+    static let todoTextPageLimit = 200
+
+    /// Reads the pages' text in the background when the document opens, then refreshes To-Do. If the window
+    /// opened on Pages only because the text wasn't read yet, it moves to To-Do when spots turn up.
+    func startReadingText() {
+        let openedOnPages = ui.panel == .pages
+        session.readTextInBackground(maxPages: Self.todoTextPageLimit) { [weak self] in
+            guard let self else { return }
+            refreshTodo()
+            if openedOnPages, ui.panel == .pages, ui.todoLeft > 0 { ui.panel = .todo }
+        }
     }
 
     static func fieldLabel(_ a: PDFAnnotation) -> String {

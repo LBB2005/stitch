@@ -204,6 +204,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         refreshTodo()
         refreshFieldMatches()
         ui.panel = ui.todoLeft > 0 || !ui.banners.isEmpty ? .todo : .pages
+        startReadingText()
     }
 
     required init?(coder: NSCoder) { nil }

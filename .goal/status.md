@@ -20,7 +20,7 @@ M7 fixed Shrink maps link rects and targets through the page's redraw transform:
 M8 fixed LibreOffice runs one at a time (OfficeGate); a cancelled task never launches soffice, a run ended by Cancel throws CancellationError, and Cancel during the Excel macro no longer falls through to a second run
 M9 fixed Matching runs on the expanded letters; a ligature a match only partly covers keeps its other letters around the replacement, and two matches in one ligature are both replaced
 M10 fixed AutoFill.verdict says matched, excluded or no match; Fill My Info only reads the tooltip when the name says nothing either way
-M11 open Up to 200 pages of MuPDF text extraction run on the main thread when a document opens
+M11 fixed Opening reads the pages' text in the background with its own MuPDFDocument and refreshes To-Do when it arrives; only the page on screen is read on the main thread
 M12 open A failed Merge or Split from Arrange or Done shows no error
 M13 open The filename field keeps an old name while the file is saved under another
 M14 open "Left out" warnings stay after the file was converted on a retry

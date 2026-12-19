@@ -493,3 +493,9 @@ Test: BugScanM11Tests (a real `DocumentWindowController` opened on a 12-page PDF
 BugScanM11Tests.swift:52: error: -[StitchTests.BugScanM11Tests testOpeningDoesNotReadEveryPageOnTheMainThread] : XCTAssertLessThanOrEqual failed: ("12") is greater than ("1") - opening read 12 pages' text on the main thread: spots on [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 ** TEST FAILED **
 ```
+
+## Pass: M11 fixed
+- Changed: Stitch/Document/EditSession.swift: `readTextInBackground(maxPages:done:)` opens its own `MuPDFDocument` on the original in a detached task (cancelled by `close()`), reads every source page's chars and lays out both the editable and readable blocks, then fills `blocksCache`/`readableBlocksCache` on the main actor and calls `done`; `readableBlocksIfRead(onPage:)` returns cached text only (nil before the read reaches a page; after it finishes, misses read on demand as before). Stitch/Document/Sidebar/DocumentWindowController+Sidebar.swift: `refreshTodo` reads only the page on screen synchronously, other pages come from the cache; `startReadingText()` starts the read and refreshes To-Do when it's done, moving to the To-Do panel if the window opened on Pages and spots turned up. Stitch/Document/DocumentWindowController.swift: `init` calls `startReadingText()`. Edit Text hover now finds the pages already cached once the read is done.
+- Test: BugScanM11Tests.testOpeningDoesNotReadEveryPageOnTheMainThread red -> green (BugScanM5Tests, SidebarTests green)
+- check.sh: PASS C1, PASS C2 (265 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake), PASS C5 (16 graded PASS), FAIL C6 (M12-M14 still open, expected)
+- Next: M11 needs grading. The original's text never changes (caches are keyed by source page), so one read per session is enough; a rename during the read doesn't matter (the file is opened at the start). Next open bug: M12.
