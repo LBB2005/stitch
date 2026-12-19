@@ -1,0 +1,27 @@
+# Loop 1 bug status
+
+One line per bug: `<ID> <status> <note>`. Statuses: open, verify, fixed, already-fixed, blocked.
+The loop is done when no line says open or verify.
+
+H1 open Edits made while Save Copy runs get marked as saved, so Quit and Close lose them
+H2 open Shrink-to-fit and OCR drop every annotation except links
+H3 verify Merged PDFs have no bookmarks on macOS 27 (probably fixed by 464dc38)
+H4 open Text-edit rebuilds and Save Copy write the same temp stamp files at once; superseded rebuilds aren't cancelled
+H5 open Superseded rebuilds or several undos refresh only the last batch's pages
+H6 open Cancel in the menu bar panel still saves the file; a late cancel yanks the next job off its Working screen
+H7 verify SaveCopy.sameFile doesn't follow symlinks (fixed in 8691421)
+M1 open MergeJob: a cancelled run can still finish, open a tab, or overwrite the next run's state
+M2 open Save and rebuild read the original from its path, not the snapshot taken at open
+M3 open A later text edit's removal can erase letters an earlier edit just stamped
+M4 open Stitch's own invisible OCR text counts as editable text
+M5 open To-Do spots are wrong on rotated pages
+M6 open Replace keeps re-replacing when the replacement contains the search term
+M7 verify Internal links put back after shrinking point nowhere (probably fixed by fe41b73)
+M8 open LibreOffice: Cancel doesn't stop an Excel run; two conversions at once break each other
+M9 open Find & Replace eats letters around ligatures
+M10 open Fill My Info uses the tooltip even when the field name says it belongs to someone else
+M11 open Up to 200 pages of MuPDF text extraction run on the main thread when a document opens
+M12 open A failed Merge or Split from Arrange or Done shows no error
+M13 open The filename field keeps an old name while the file is saved under another
+M14 open "Left out" warnings stay after the file was converted on a retry
+M15 blocked Needs Liam: should Back from Arrange keep page removals and the custom order? (scan says "may be intended")
