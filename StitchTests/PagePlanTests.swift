@@ -671,4 +671,123 @@ final class PageActionTests: XCTestCase {
         let out = try SaveCopy.run(request)
         XCTAssertTrue(try text(out.url, page: 0).contains("Doc page 3"))
     }
+
+    // MARK: in a document window
+
+    /// Keeps the windows' `DocumentController` alive (the controllers hold it weakly).
+    private var documents: DocumentController?
+
+    /// A document window on `url`, not shown, with its own preferences; each `step` is one undo step.
+    private func window(_ url: URL) throws -> DocumentWindowController {
+        let prefs = Preferences(defaults: UserDefaults(suiteName: "StitchPageActionTests")!)
+        let documents = DocumentController(model: AppModel(prefs: prefs))
+        self.documents = documents
+        let session = try EditSession(original: url, password: nil)
+        session.undoManager.groupsByEvent = false
+        return DocumentWindowController(session: session, prefs: prefs, documents: documents)
+    }
+
+    /// Runs `change` and waits until the window has swapped in the rearranged pages.
+    private func swapped(_ c: DocumentWindowController, _ change: () -> Void) async {
+        let done = expectation(description: "pages swapped in")
+        let swap = c.session.onPagesChanged
+        c.session.onPagesChanged = { swap?($0); done.fulfill() }
+        change()
+        await fulfillment(of: [done], timeout: 20)
+        c.session.onPagesChanged = swap
+    }
+
+    /// The viewer page an overlay is drawn on.
+    private func drawnPage(_ c: DocumentWindowController, _ id: UUID) -> Int? {
+        guard let doc = c.pdfView.document else { return nil }
+        return (0..<doc.pageCount).first { i in
+            doc.page(at: i)?.annotations.contains { ($0 as? OverlayAnnotation)?.overlay.id == id } == true
+        }
+    }
+
+    func testTypedFormValueSurvivesDeleteAndUndo() async throws {
+        let c = try window(fx.formPDF("Form.pdf", pages: 2))
+        defer { c.close() }
+        let field = try XCTUnwrap(c.pdfView.document?.page(at: 0)?.annotations.first { $0.fieldName == "First Name" })
+        field.widgetStringValue = "Ada"
+        await swapped(c) { step(c.session) { c.deletePages([id(c.session, at: 0)]) } }
+        XCTAssertEqual(c.pdfView.document?.pageCount, 1)
+        XCTAssertNil(c.currentForm()["First Name"], "its page is gone")
+        XCTAssertTrue(c.needsSaving)
+        XCTAssertEqual(c.session.formValues["First Name"], "Ada", "still remembered, though its page is deleted")
+        await swapped(c) { c.session.undoManager.undo() }
+        XCTAssertEqual(c.pdfView.document?.pageCount, 2)
+        XCTAssertEqual(c.currentForm()["First Name"], "Ada")
+    }
+
+    func testOverlaysWaitForTheRearrangedPages() async throws {
+        let c = try window(fx.textPDF("Wait.pdf", pages: 3, label: "Wait"))
+        defer { c.close() }
+        let ov = note(page: 0)
+        step(c.session) { c.session.add(ov, actionName: "Text Box") }
+        XCTAssertEqual(drawnPage(c, ov.id), 0)
+        await swapped(c) {
+            step(c.session) { c.movePages([id(c.session, at: 0)], to: 3) }
+            XCTAssertEqual(drawnPage(c, ov.id), 0, "drawn where it is until the rearranged pages arrive")
+        }
+        XCTAssertEqual(drawnPage(c, ov.id), 2)
+        XCTAssertTrue(c.pdfView.document?.page(at: 2)?.string?.contains("Wait page 1") == true)
+        XCTAssertEqual(c.ui.shownPlan, c.session.plan)
+    }
+
+    func testViewerStaysOnTheSamePage() async throws {
+        let c = try window(fx.textPDF("Stay.pdf", pages: 4, label: "Stay"))
+        defer { c.close() }
+        c.goToPage(2)
+        XCTAssertEqual(c.pdfView.currentPageIndex, 2)
+        await swapped(c) { step(c.session) { c.movePages([id(c.session, at: 2)], to: 0) } }
+        XCTAssertEqual(c.pdfView.currentPageIndex, 0, "follows its page to the front")
+        await swapped(c) { step(c.session) { c.deletePages([id(c.session, at: 0)]) } }
+        XCTAssertEqual(c.pdfView.currentPageIndex, 0, "its page is gone: the one after it")
+        XCTAssertTrue(c.pdfView.currentPage?.string?.contains("Stay page 1") == true)
+    }
+
+    func testFailedRebuildUndoesThePageAction() async throws {
+        let url = fx.textPDF("Gone.pdf", pages: 3, label: "Gone")
+        let c = try window(url)
+        defer { c.close() }
+        let ov = note(page: 1)
+        step(c.session) { c.session.add(ov, actionName: "Text Box") }
+        // The original is gone, so every rebuild fails.
+        try FileManager.default.removeItem(at: url)
+        let failed = expectation(description: "rebuild failed")
+        let report = c.session.onError
+        var toast: String?
+        c.session.onError = { message in
+            c.session.onError = report
+            report?(message)
+            toast = c.ui.toast?.text
+            failed.fulfill()
+        }
+        step(c.session) { c.deletePages([id(c.session, at: 1)]) }
+        await fulfillment(of: [failed], timeout: 20)
+        XCTAssertEqual(c.session.pageCount, 3, "the delete was undone")
+        XCTAssertEqual(c.session.overlays.map(\.page), [1])
+        XCTAssertEqual(drawnPage(c, ov.id), 1)
+        XCTAssertTrue(toast?.hasPrefix("Couldn't rearrange the pages") == true, toast ?? "no toast")
+    }
+
+    func testDeleteToastNamesWhatWentWithThePage() throws {
+        let sig = try XCTUnwrap(Signature.drawn(strokes: [[CGPoint(x: 0, y: 0), CGPoint(x: 40, y: 20)]]))
+        let signature = Overlay(page: 2, rect: .zero, rotation: 0, kind: .signature(sig))
+        let initials = Overlay(page: 2, rect: .zero, rotation: 0, kind: .initials(sig))
+        let box = note(page: 2)
+        typealias W = DocumentWindowController
+        XCTAssertNil(W.deletedMessage(pages: [2], removed: []))
+        XCTAssertEqual(W.deletedMessage(pages: [2], removed: [signature]), "Deleted page 3 and its signature. ⌘Z to undo.")
+        XCTAssertEqual(W.deletedMessage(pages: [2], removed: [initials]), "Deleted page 3 and its initials. ⌘Z to undo.")
+        XCTAssertEqual(W.deletedMessage(pages: [2], removed: [box]), "Deleted page 3 and its text box. ⌘Z to undo.")
+        XCTAssertEqual(W.deletedMessage(pages: [2], removed: [signature, signature]),
+                       "Deleted page 3 and its 2 signatures. ⌘Z to undo.")
+        XCTAssertEqual(W.deletedMessage(pages: [2], removed: [signature, box, box]),
+                       "Deleted page 3, a signature and 2 text boxes. ⌘Z to undo.")
+        XCTAssertEqual(W.deletedMessage(pages: [0, 4], removed: [box]), "Deleted 2 pages and a text box. ⌘Z to undo.")
+        XCTAssertEqual(W.deletedMessage(pages: [0, 4], removed: [signature, initials, box]),
+                       "Deleted 2 pages, a signature, initials and a text box. ⌘Z to undo.")
+    }
 }

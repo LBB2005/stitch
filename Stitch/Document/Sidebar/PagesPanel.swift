@@ -4,21 +4,27 @@ import PDFKit
 import SwiftUI
 
 /// Page thumbnails, drawn from the viewer's own pages (so placed signatures and text boxes show), cached
-/// per page and redrawn when that page changes or the grid asks for a different size.
+/// per slot (so pages moving around keep theirs) and redrawn when that page changes or the grid asks for a
+/// different size.
 @MainActor
 @Observable
 final class PageThumbnails {
-    private var versions: [Int: Int] = [:]
+    private var versions: [UUID: Int] = [:]
     @ObservationIgnored weak var pdfView: PDFView?
-    @ObservationIgnored private var cache: [Int: (width: CGFloat, image: NSImage)] = [:]
+    @ObservationIgnored private var cache: [UUID: (width: CGFloat, image: NSImage)] = [:]
 
-    func version(_ page: Int) -> Int { versions[page] ?? 0 }
+    func version(_ slot: UUID) -> Int { versions[slot] ?? 0 }
 
-    func invalidate(_ pages: Set<Int>) {
-        for page in pages {
-            cache[page] = nil
-            versions[page, default: 0] += 1
+    func invalidate(slots: Set<UUID>) {
+        for slot in slots {
+            cache[slot] = nil
+            versions[slot, default: 0] += 1
         }
+    }
+
+    /// Every page is a new one (the viewer swapped in a whole document).
+    func invalidateAll() {
+        invalidate(slots: Set(versions.keys).union(cache.keys))
     }
 
     func aspect(_ index: Int) -> CGFloat {
@@ -29,16 +35,17 @@ final class PageThumbnails {
         return w > 0 ? h / w : 11 / 8.5
     }
 
-    /// The page drawn for a thumbnail about `width` points wide. Rendered at twice the width rounded up to the
-    /// next 40 pt (Retina), so dragging the sidebar only redraws when it crosses a 40 pt step.
-    func image(_ index: Int, width: CGFloat) -> NSImage? {
-        _ = version(index)
+    /// Slot `slot`'s page, the viewer's page `index`, drawn for a thumbnail about `width` points wide. Rendered at
+    /// twice the width rounded up to the next 40 pt (Retina), so dragging the sidebar only redraws when it
+    /// crosses a 40 pt step.
+    func image(slot: UUID, index: Int, width: CGFloat) -> NSImage? {
+        _ = version(slot)
         let bucket = (width / 40).rounded(.up) * 40
-        if let hit = cache[index], hit.width == bucket { return hit.image }
+        if let hit = cache[slot], hit.width == bucket { return hit.image }
         guard let page = pdfView?.document?.page(at: index) else { return nil }
         let w = bucket * 2
         let image = page.thumbnail(of: NSSize(width: w, height: w * aspect(index)), for: .cropBox)
-        cache[index] = (bucket, image)
+        cache[slot] = (bucket, image)
         return image
     }
 }
@@ -65,7 +72,8 @@ struct PagesPanel: View {
     }
 
     var body: some View {
-        let count = controller.pdfView.document?.pageCount ?? controller.session.pageCount
+        let slots = ui.shownPlan.slots
+        let count = slots.count
         PanelScaffold(title: "Pages") {
             Text(count == 1 ? "1 page" : "\(count) pages").font(.system(size: 11)).foregroundStyle(.secondary)
         } content: {
@@ -77,7 +85,7 @@ struct PagesPanel: View {
                         LazyVGrid(columns: Array(repeating: GridItem(.fixed(thumb), spacing: Self.gap, alignment: .top), count: columns),
                                   alignment: .center, spacing: Self.gap) {
                             ForEach(0..<count, id: \.self) { index in
-                                PageThumb(controller: controller, index: index, width: thumb).id(index)
+                                PageThumb(controller: controller, slot: slots[index].id, index: index, width: thumb).id(index)
                             }
                         }
                         .padding(.horizontal, Self.sidePadding)
@@ -96,6 +104,7 @@ struct PagesPanel: View {
 
 private struct PageThumb: View {
     let controller: DocumentWindowController
+    let slot: UUID
     let index: Int
     let width: CGFloat
     @Environment(DocumentUI.self) private var ui
@@ -112,7 +121,7 @@ private struct PageThumb: View {
             controller.goToPage(index)
         } label: {
             Group {
-                if let image = thumbs.image(index, width: width) {
+                if let image = thumbs.image(slot: slot, index: index, width: width) {
                     Image(nsImage: image).resizable().interpolation(.high)
                 } else {
                     Color.white

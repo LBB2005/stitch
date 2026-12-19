@@ -110,18 +110,19 @@ final class StitchPDFView: PDFView {
 
     // MARK: document
 
-    /// Shows a document, keeping the place you were looking at when it's a newer working copy.
-    func show(_ doc: PDFDocument, keepPosition: Bool) {
+    /// Shows a document, keeping the place you were looking at when it's a newer working copy: the same spot
+    /// on the same page, or on page `onPage` when its pages were rearranged.
+    func show(_ doc: PDFDocument, keepPosition: Bool, onPage: Int? = nil) {
         endLift()
         let destination = keepPosition ? currentDestination : nil
+        let index = onPage ?? destination?.page.flatMap { page in document?.index(for: page) }
         let scale = scaleFactor
         let auto = autoScales
         annotationsByID = [:]
         document = doc
         if keepPosition {
             if !auto { scaleFactor = scale }
-            if let destination, let page = destination.page, let index = destination.page?.document?.index(for: page),
-               let same = doc.page(at: index) {
+            if let destination, let index, let same = doc.page(at: index) {
                 go(to: PDFDestination(page: same, at: destination.point))
             }
         }

@@ -45,6 +45,70 @@ extension DocumentWindowController {
         pdfView.select(id)
     }
 
+    // MARK: pages
+
+    /// Moves the pages (slot ids) to `index`, counted in display order before the move.
+    func movePages(_ ids: Set<UUID>, to index: Int) {
+        endEditingForPages()
+        session.movePages(ids, to: index)
+    }
+
+    /// Turns the pages by a quarter turn (positive is clockwise).
+    func rotatePages(_ ids: Set<UUID>, by degrees: Int) {
+        endEditingForPages()
+        session.rotatePages(ids, by: degrees)
+    }
+
+    /// Deletes the pages, and what's placed on them; a toast says what went with them.
+    func deletePages(_ ids: Set<UUID>) {
+        endEditingForPages()
+        let pages = session.plan.slots.indices.filter { ids.contains(session.plan.slots[$0].id) }
+        let removed = session.deletePages(ids)
+        if let message = Self.deletedMessage(pages: pages, removed: removed) { showToast(message) }
+    }
+
+    /// Puts a copy of each page right after it.
+    func duplicatePages(_ ids: Set<UUID>) {
+        endEditingForPages()
+        session.duplicatePages(ids)
+    }
+
+    /// Finishes any typing first, so it's its own change and never part of the page action's undo step: an
+    /// inline editor commits (an empty new text box goes), and a form field being typed in keeps its value.
+    private func endEditingForPages() {
+        pdfView.commitEditing()
+        if let field = window?.firstResponder as? NSView, field !== pdfView, field.isDescendant(of: pdfView) {
+            window?.makeFirstResponder(pdfView)
+        }
+    }
+
+    /// "Deleted page 3 and its signature. ⌘Z to undo." for the overlays that went with deleted pages (display
+    /// pages, before the delete); nil when none did.
+    static func deletedMessage(pages: [Int], removed: [Overlay]) -> String? {
+        guard !removed.isEmpty, !pages.isEmpty else { return nil }
+        func count(_ n: Int, _ one: String, _ many: String) -> String? {
+            n == 0 ? nil : n == 1 ? one : "\(n) \(many)"
+        }
+        let signatures = removed.filter { if case .signature = $0.kind { true } else { false } }.count
+        let initials = removed.filter { if case .initials = $0.kind { true } else { false } }.count
+        let boxes = removed.count - signatures - initials
+        let one = pages.count == 1
+        let what: String
+        if one, [signatures, initials, boxes].filter({ $0 > 0 }).count == 1 {
+            // Only one kind: "its signature", "its 2 text boxes".
+            let n = signatures + initials + boxes
+            let kind = signatures > 0 ? ("signature", "signatures") : initials > 0 ? ("initials", "sets of initials")
+                : ("text box", "text boxes")
+            what = "page \(pages[0] + 1) and its " + (n == 1 ? kind.0 : "\(n) \(kind.1)")
+        } else {
+            let items = [count(signatures, "a signature", "signatures"), count(initials, "initials", "sets of initials"),
+                         count(boxes, "a text box", "text boxes")].compactMap { $0 }
+            let all = [one ? "page \(pages[0] + 1)" : "\(pages.count) pages"] + items
+            what = all.dropLast().joined(separator: ", ") + " and " + all.last!
+        }
+        return "Deleted \(what). ⌘Z to undo."
+    }
+
     // MARK: thumbnails and to-dos
 
     func overlaysChangedForSidebar() {
@@ -54,7 +118,7 @@ extension DocumentWindowController {
         for o in thumbnailOverlays where new[o.id] != o { pages.insert(o.page) }
         for n in session.overlays where old[n.id] != n { pages.insert(n.page) }
         thumbnailOverlays = session.overlays
-        thumbnails.invalidate(pages)
+        thumbnails.invalidate(slots: Set(pages.compactMap { ui.shownPlan.slot(at: $0)?.id }))
         refreshTodo()
     }
 
@@ -393,8 +457,13 @@ extension DocumentWindowController {
                 a.backgroundColor = value.isEmpty ? nil : NSColor.systemYellow.withAlphaComponent(highlight ? 0.25 : 0.15)
                 touched = true
             }
-            if touched { pdfView.annotationsChanged(on: page); thumbnails.invalidate([i]) }
+            if touched {
+                pdfView.annotationsChanged(on: page)
+                if let slot = ui.shownPlan.slot(at: i) { thumbnails.invalidate(slots: [slot.id]) }
+            }
         }
+        // Also fields on pages deleted for now, so Undo brings those pages back with these values.
+        typedForm.merge(values) { $1 }
         filledFields.formUnion(values.keys)
         pdfView.needsDisplay = true
         refreshDirty()

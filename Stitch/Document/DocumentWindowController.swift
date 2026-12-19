@@ -63,6 +63,9 @@ final class DocumentUI {
     /// Form fields typed into directly (PDFKit's own editing; not undo steps).
     var typedFields = 0
     var hasFormFields = false
+    /// The pages the viewer shows, by slot: the plan its working copy was built with. Trails `EditSession.plan`
+    /// from a page action until the rebuilt document arrives.
+    var shownPlan = PagePlan(slots: [])
 
     var selectedTextBox: TextBox? {
         if case .text(let box) = selection { return box }
@@ -86,6 +89,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     let prefs: Preferences
     private(set) weak var documents: DocumentController?
     private var baselineForm: [String: String] = [:]
+    /// Every form value the viewer has shown (field name → value), kept across whole-document swaps: a value
+    /// typed on a page that's deleted is still here when Undo brings the page back.
+    var typedForm: [String: String] = [:]
+    /// A failed page action was just undone; its rebuild failing too needs no second message.
+    private var rolledBack = false
     private var toolbarDelegate: DocumentToolbar?
     private var toastTask: Task<Void, Never>?
     private var closeConfirmed = false
@@ -125,6 +133,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         window.delegate = self
 
         pdfView.session = session
+        ui.shownPlan = session.plan
         if let doc = PDFDocument(url: session.workingCopy) {
             if doc.isLocked, let pw = session.password { doc.unlock(withPassword: pw) }
             pdfView.document = doc
@@ -180,9 +189,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     private func wireCallbacks() {
         session.onOverlaysChanged = { [weak self] in
             guard let self else { return }
-            pdfView.syncOverlays()
             refreshSelection()
             refreshDirty()
+            // After a page action the overlays already sit on their new pages, but the viewer still shows the
+            // old ones: drawing them now would put them on the wrong page. The swap draws them.
+            guard !pagesPending else { return }
+            pdfView.syncOverlays()
             overlaysChangedForSidebar()
         }
         session.onWorkingCopyChanged = { [weak self] url, pages in
@@ -192,11 +204,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             let form = currentForm()
             pdfView.replacePages(pages, from: doc, form: form)
             refreshDirty()
-            thumbnails.invalidate(pages)
+            thumbnails.invalidate(slots: Set(pages.compactMap { ui.shownPlan.slot(at: $0)?.id }))
             refreshTodo()
             refreshFind()
         }
-        session.onError = { [weak self] in self?.showToast("Couldn't apply the edit: \($0)") }
+        session.onPagesChanged = { [weak self] url in self?.swapInPages(url) }
+        session.onError = { [weak self] in self?.rebuildFailed($0) }
         session.onOverflow = { [weak self] in self?.showToast("The new text is longer and now overlaps other content") }
         pdfView.onSelectionChanged = { [weak self] _ in self?.refreshSelection() }
         pdfView.onToolChanged = { [weak self] tool in
@@ -222,7 +235,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func refreshDirty() {
-        let changes = FormBridge.changes(currentForm(), from: baselineForm)
+        let changes = formChanges()
         let dirty = session.hasUnsavedChanges(currentForm: changes)
         let typed = Set(changes.keys).subtracting(filledFields).count
         if ui.typedFields != typed { ui.typedFields = typed }
@@ -237,9 +250,70 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         pdfView.document.map(FormBridge.values) ?? [:]
     }
 
+    /// Form values that differ from the original: what the viewer shows, plus values typed on pages that are
+    /// deleted for now (`SaveCopy` skips fields it can't find, so those don't reach a saved file).
+    private func formChanges() -> [String: String] {
+        FormBridge.changes(typedForm.merging(currentForm()) { $1 }, from: baselineForm)
+    }
+
     /// Pulls typed form values from the viewer into the session.
     private func captureForm() {
-        session.setFormValues(FormBridge.changes(currentForm(), from: baselineForm))
+        session.setFormValues(formChanges())
+    }
+
+    // MARK: rearranged pages
+
+    /// A page action changed the plan and its rebuilt document hasn't arrived yet.
+    var pagesPending: Bool { session.plan != ui.shownPlan }
+
+    /// Swaps in a working copy whose pages were rearranged: typed form values carried over, the overlays
+    /// drawn on their new pages, and the viewer kept on the page it showed (or the one after it, if that's gone).
+    private func swapInPages(_ url: URL) {
+        guard let doc = PDFDocument(url: url) else { return }
+        if doc.isLocked, let pw = session.password { doc.unlock(withPassword: pw) }
+        typedForm.merge(currentForm()) { $1 }
+        let changes = FormBridge.changes(typedForm, from: baselineForm)
+        for i in 0..<doc.pageCount {
+            if let page = doc.page(at: i) { FormBridge.apply(changes, to: page) }
+        }
+        rolledBack = false
+        let old = ui.shownPlan
+        let next = session.plan
+        let target = Self.page(following: old.slot(at: pdfView.currentPageIndex)?.id, from: old, to: next)
+        ui.shownPlan = next
+        pdfView.show(doc, keepPosition: true, onPage: target)
+        thumbnailOverlays = session.overlays
+        thumbnails.invalidateAll()
+        window?.subtitle = next.slots.count == 1 ? "1 page" : "\(next.slots.count) pages"
+        toolbarDelegate?.refreshTitle()
+        ui.hasFormFields = hasFormFields
+        refreshSelection()
+        refreshDirty()
+        refreshTodo()
+        refreshFind()
+        refreshFieldMatches()
+    }
+
+    /// Where a slot shown in `old` is in `next`; if it's gone, the nearest page after it that's left (else before).
+    static func page(following id: UUID?, from old: PagePlan, to next: PagePlan) -> Int? {
+        guard let id, let at = old.index(of: id) else { return nil }
+        let order = [at] + (1..<max(old.slots.count, 1)).flatMap { [at + $0, at - $0] }
+        return order.lazy.compactMap { old.slot(at: $0).flatMap { next.index(of: $0.id) } }.first
+    }
+
+    /// A rebuild failed. After a page action that leaves the overlays placed for pages the viewer doesn't
+    /// show, so the action is undone (when it's the newest change), putting the plan back to what's shown.
+    private func rebuildFailed(_ message: String) {
+        guard pagesPending else {
+            if !rolledBack { showToast("Couldn't apply the edit: \(message)") }
+            rolledBack = false
+            return
+        }
+        showToast("Couldn't rearrange the pages: \(message)")
+        // Not after an undo or redo: the plan is then one the person went back or forward to, not a new change.
+        guard session.history.applied.last?.kind == .pages, !session.history.canRedo, session.undoManager.canUndo else { return }
+        rolledBack = true
+        session.undoManager.undo()
     }
 
     // MARK: messages

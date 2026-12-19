@@ -182,9 +182,10 @@ extension Fixtures {
         return url
     }
 
-    /// A one-page form: text fields "First Name", "Email", "Student ID" and a checkbox "Agree".
-    func formPDF(_ name: String) -> URL {
-        let blank = textPDF("blank-\(UUID().uuidString).pdf", pages: 1, label: "Application")
+    /// A form: text fields "First Name", "Email", "Student ID" and a checkbox "Agree" on page 1, then
+    /// `pages - 1` pages without fields.
+    func formPDF(_ name: String, pages: Int = 1) -> URL {
+        let blank = textPDF("blank-\(UUID().uuidString).pdf", pages: pages, label: "Application")
         let doc = PDFDocument(url: blank)!
         let page = doc.page(at: 0)!
         for (i, field) in ["First Name", "Email", "Student ID"].enumerated() {
