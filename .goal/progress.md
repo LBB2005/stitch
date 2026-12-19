@@ -471,3 +471,12 @@ BugScanM9Tests.swift:29: error: -[StitchTests.BugScanM9Tests testTwoMatchesInsid
 - Test: BugScanM9Tests (3 of 4 red) -> green; SidebarTests and BugScanM6Tests green
 - check.sh: PASS C1, PASS C2 (260 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1/H2/H4/H6/M1/M3/M4/M5/M6/M7/M8 and Verify H5 as missing; they're all in git log), PASS C5 (14 graded PASS), FAIL C6 (other bugs still open, expected)
 - Next: M9 needs grading. `matches` still returns ranges in original characters (a partial-ligature match covers the whole ligature), so Find's result counting per block is unchanged except that a second match in one ligature now counts. Next open bug: M10.
+
+## RED M10
+Test: BugScanM10Tests (`AutoFill.plan`, the call Fill My Info makes). A field whose name says it's someone else's (guardian, emergency, parent, spouse) or not a person's name (SchoolName) falls through to its generic tooltip and gets your details:
+```
+BugScanM10Tests.swift:35: error: -[StitchTests.BugScanM10Tests testExcludedNameIsNotFilledFromItsTooltip] : XCTAssertEqual failed: ("["Alex Kim"]") is not equal to ("[]")
+BugScanM10Tests.swift:29: error: -[StitchTests.BugScanM10Tests testSomeoneElsesFieldIsNotFilledFromItsTooltip] : XCTAssertEqual failed: ("["Guardian_Phone[0]", "EmergencyContact[0]", "Parent_Email[0]", "SpouseName[0]"]") is not equal to ("[]") - filled someone else's field: ["Guardian_Phone[0] = 555-0100", "EmergencyContact[0] = 555-0100", "Parent_Email[0] = alex@example.com", "SpouseName[0] = Alex Kim"]
+** TEST FAILED **
+```
+(testTooltipStillFillsAFieldWithAMeaninglessName and testSomeoneElsesTooltipStillKeepsItEmpty pass.)
