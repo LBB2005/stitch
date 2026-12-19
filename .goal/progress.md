@@ -528,3 +528,12 @@ BugScanM13Tests.swift:72: error: -[StitchTests.BugScanM13Tests testDroppingMoreF
 - Test: BugScanM13Tests (2 tests) red -> green
 - check.sh: PASS C1, PASS C2 (269 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1…M12 and Verify H5 as missing; they're all in git log), PASS C5 (18 graded PASS), FAIL C6 (M13 M14 open before this commit, expected)
 - Next: M13 needs grading. Next open bug: M14.
+
+## RED M14
+Test: BugScanM14Tests (a real `AppModel`: a good PDF and an unreadable "Lecture 2.pdf" → Merge leaves it out → Back → the file is fixed in place, standing in for installing LibreOffice → Merge again). The retry prepares it and puts its pages in the grid, but `startMerge` only merges into `skipped`, so Arrange, Done and Home still say it's left out:
+```
+BugScanM14Tests.swift:60: error: -[StitchTests.BugScanM14Tests testAFileConvertedOnARetryIsNoLongerLeftOut] : XCTAssertNil failed: "Lecture 2.pdf (couldn't be read)" - the file is in the grid but still marked left out: Lecture 2.pdf (couldn't be read)
+BugScanM14Tests.swift:63: error: -[StitchTests.BugScanM14Tests testAFileConvertedOnARetryIsNoLongerLeftOut] : XCTAssertEqual failed: ("["Lecture 2.pdf (couldn't be read)"]") is not equal to ("[]") - Arrange still says Left out: ["Lecture 2.pdf (couldn't be read)"]
+BugScanM14Tests.swift:68: error: -[StitchTests.BugScanM14Tests testAFileConvertedOnARetryIsNoLongerLeftOut] : XCTAssertEqual failed: ("["Lecture 2.pdf (couldn't be read)"]") is not equal to ("[]") - Done says Left out: ["Lecture 2.pdf (couldn't be read)"] though the file was merged
+** TEST FAILED **
+```
