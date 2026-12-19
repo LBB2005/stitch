@@ -33,7 +33,7 @@ swift scripts/make-icon.swift        # redraw the app icon PNGs
 `Stitch.xcodeproj` is generated and git-ignored. Edit `project.yml`, never the `.xcodeproj`.
 
 ## Layout
-- `Stitch/Engine/` — pure, nonisolated, unit-tested: `SmartOrder`, `OutputNaming`, `ImageConverter`, `OfficeConverter`, `CSVConverter`, `PDFAssembler` (`PDFTools`), `OCRService`, `PDFShrinker`, `Pipeline` (every job end to end), `Thumbnails`, `Workspace` (temp dir).
+- `Stitch/Engine/` — pure, nonisolated, unit-tested: `SmartOrder`, `OutputNaming`, `ImageConverter`, `OfficeConverter`, `CSVConverter`, `PDFAssembler` (`PDFTools`), `OCRService`, `PDFShrinker`, `Pipeline` (every job end to end), `Thumbnails`, `Workspace` (temp dir), `PagePlan` (the pages as arranged: reordered, turned, deleted, duplicated; applied by MuPDF on every rebuild and save).
 - `Stitch/Model/` — `InputFile`/`FileKind`, `Arrangement` (the Arrange grid's order).
 - `Stitch/App/` — `AppModel` (all state + actions, `@MainActor @Observable`), `Preferences`, `Services` (notifications, login item), `DemoMode` (Debug only).
 - `Stitch/Panel/` — `PanelController` (status item, drag-onto-icon, panel sizing/dismissal), `MenuBarIcon`.
@@ -48,13 +48,14 @@ swift scripts/make-icon.swift        # redraw the app icon PNGs
 - Never write to an input file's location in a way that could replace it: outputs go through `OutputNaming.uniqueURL` (adds ` (2)`), Office files are converted from a copy in the work folder.
 - Security fixes from `docs/audits/SECURITY-AUDIT.md`: Release is hardened (no `get-task-allow`), saved copies of password-protected PDFs keep their password, stamps close any `q`/`BT` the page leaves open, white cover boxes redact what's under them, PDF links ask first (http/https/mailto only), LibreOffice runs without internet access under `sandbox-exec`, and `build-mupdf.sh` rebuilds whenever the submodule commit changes.
 - Opening a PDF never writes to it; Save always makes a new file (`SaveCopy` refuses the original's path). The viewer shows a working copy in the session's temp folder. Renaming from the title only moves the file (`EditSession.moved(to:)`) and never replaces an existing file.
-- `-StitchDemo app-flow -saveFolder <dir>` (Debug) drives open-into-window, rename, close-to-start, merge and New Tab for real and writes PASS/FAIL lines to `<dir>/flow.txt`. Demo runs use their own empty Keychain entries, so no Keychain prompt stalls them.
+- `-StitchDemo app-flow -saveFolder <dir>` (Debug) drives open-into-window, rename, close-to-start, merge, New Tab and the Pages panel's page tools for real and writes PASS/FAIL lines to `<dir>/flow.txt`. Demo runs use their own empty Keychain entries, so no Keychain prompt stalls them.
 - First-launch setup: `Onboarding.prepare` decides once, before any file opens, whether this is a new user (no recents, signature or details) and saves where they are in `Preferences.onboardingStep`. It never shows or overwrites details or signatures saved before that run. Stitch → Welcome to Stitch… replays it. `-StitchDemo welcome-flow -saveFolder <dir>` drives it in a real window and writes PASS/FAIL lines to `<dir>/flow.txt`.
 - macOS's notification question is asked from setup's last step or when the first job finishes with the panel closed, never at launch.
 - Every MuPDF call lives in the C shim inside `fz_try`/`fz_catch`: MuPDF's longjmp must never cross Swift code. Add new MuPDF features as shim functions returning a status + message.
-- PDFKit and MuPDF place things in PDF user space; MuPDF's structured text is in display space (rotated, y down). `MuPDFDocument.PageInfo` converts; `PageGeometry` draws overlays upright on rotated pages.
+- PDFKit and MuPDF place things in PDF user space; MuPDF's structured text is in display space (rotated, y down). `MuPDFDocument.PageInfo` converts; `PageGeometry` draws overlays upright on rotated pages. `EditSession.pageInfo` is the original page's (without the plan's turn): convert through user space, as dragging does.
 - The menu bar panel's behaviour and look stay as they are; new Sign & Edit features go in the Stitch window and document tabs.
 - Document window panels call `DocumentWindowController` methods, never `EditSession` or `StitchPDFView` directly. Every change goes through `EditSession` so History gets an entry; entries carry their `UndoManager` group, so changes made in one event undo together.
+- Page indexes in the viewer, panels and overlays are display pages (`PagePlan` order); `EditSession` converts at its boundary, and `textEdits`/`moves` are keyed by source page. While `pagesPending` (the plan changed, its rebuilt document not shown yet) the viewer's numbers aren't the session's: nothing may place, move or edit by page index (guard with `refusedWhilePagesPending()`), and a swap cancels any drag in progress.
 - Pipeline order matters: assemble → OCR → shrink → bookmarks (redrawing drops bookmarks and annotations; `PDFShrinker` restores links).
 - OCR text must be stretched with a font matrix, not the text matrix, or PDFKit reads gaps as spaces.
 - Jobs run in `Task.detached` from `AppModel.run`; engine code checks `Task.checkCancellation()`.

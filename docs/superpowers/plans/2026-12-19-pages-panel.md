@@ -406,7 +406,7 @@ git commit -m "Extract selected pages to a new PDF in the save folder, opened in
 
     Each has `.help` text. All are disabled with no selection; Delete is also disabled when the selection is every page. The grid gets bottom inset so the bar never covers the last row.
   - **Keyboard:** Delete/⌫ deletes the selection and ⌘A selects all, both while editing. ⌘L/⌘R rotate (Page menu items in `StitchApp.swift`) if a menu search shows them free; otherwise leave them out and say so in the commit message.
-  - **Right-click** on any thumbnail, editing or not: Rotate Left, Rotate Right, Duplicate, Extract…, Delete. It acts on the selection if the page is in it, otherwise on that page.
+  - **Right-click** on any thumbnail, editing or not: Rotate Left, Rotate Right, Duplicate, Extract, Delete. It acts on the selection if the page is in it, otherwise on that page.
   - **Exiting** clears the selection.
 
 - [ ] **Step 5: Add the screenshot and demo flow.**
