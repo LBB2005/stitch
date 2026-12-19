@@ -33,11 +33,16 @@ enum OCRService {
         }
         // Read before any page is replaced, so links to it can be sent to its replacement.
         let links = (0..<doc.pageCount).flatMap { i in doc.page(at: i).map { PDFTools.pageLinks(on: $0, in: doc) } ?? [] }
+        // A replaced page is redrawn from page content only, so its annotations (a filled field, comment or
+        // signature added in a viewer) are drawn from a copy with them flattened in. Other pages keep theirs.
+        let flattened = try PDFTools.flattenedCopy(of: src, pages: targets, workDir: dst.deletingLastPathComponent())
+        defer { if let flattened { try? FileManager.default.removeItem(at: flattened) } }
+        let flatDoc = flattened.flatMap { CGPDFDocument($0 as CFURL) }
         var replaced = false
         for (n, index) in targets.enumerated() {
             try Task.checkCancellation()
             progress(n + 1, targets.count)
-            guard let page = doc.page(at: index), let cgPage = page.pageRef,
+            guard let page = doc.page(at: index), let cgPage = flatDoc?.page(at: index + 1) ?? page.pageRef,
                   let image = render(cgPage) else { continue }
             let lines = try recognize(image)
             guard !lines.isEmpty, let replacement = searchablePage(cgPage, lines: lines) else { continue }

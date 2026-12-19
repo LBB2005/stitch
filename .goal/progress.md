@@ -54,3 +54,9 @@ BugScanH2Tests.swift:84: error: -[StitchTests.BugScanH2Tests testShrinkKeepsFill
 ** TEST FAILED **
 ```
 The source shows the filled field and the FreeText comment (fixture checks pass); PDFShrinker.render and OCRService.makeSearchable output nothing in either box.
+
+## Pass: H2 fixed
+- Changed: Stitch/Engine/PDFAssembler.swift: `PDFTools.hasDrawnAnnotations` (CoreGraphics scan for any annotation but Link/Popup) and `PDFTools.flattenedCopy(of:pages:workDir:)` (MuPDF bake into a work-folder copy; nil when there's nothing to flatten or the file needs a password). Stitch/Engine/PDFShrinker.swift: render redraws from the flattened copy; links are still restored from the original. Stitch/Engine/OCRService.swift: pages being replaced are rendered and redrawn from the flattened copy (checked only on those pages); untouched pages keep their live annotations.
+- Test: BugScanH2Tests.testShrinkKeepsFilledFieldsAndComments and testOCRKeepsACommentOnAScannedPage red -> green
+- check.sh: PASS C1, PASS C2 (237 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (flaky, not this fix: "H1/M7 is marked fixed with no 'Fix …:' commit" though both commits exist; `git log | grep -q` under `set -o pipefail` sometimes fails with SIGPIPE. Running the C4 block 3 times on the same tree gave PASS, FAIL, FAIL. check.sh is locked, so it's left as it is), PASS C5, FAIL C6 (other bugs still open, expected).
+- Next: flattening makes fields on shrunk output non-editable (they're drawn into the page), as the write-up proposed. A password-protected input that MuPDF can't open without a password is drawn unflattened, as before. H4 is the next open line. The C4 flake may need Liam to change check.sh (e.g. `grep -c` or `grep … >/dev/null` instead of `grep -q`).

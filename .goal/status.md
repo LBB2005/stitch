@@ -4,7 +4,7 @@ One line per bug: `<ID> <status> <note>`. Statuses: open, verify, fixed, already
 The loop is done when no line says open or verify.
 
 H1 fixed Save records the change count, form values and History position when the request is built; closing re-checks after its save
-H2 open Shrink-to-fit and OCR drop every annotation except links
+H2 fixed Shrink and OCR flatten non-link annotations (MuPDF bake into a work copy) before redrawing; OCR only uses it for the pages it replaces
 H3 already-fixed (fixed by 464dc38) Merged PDFs keep one bookmark per file; PDFTools.save swaps two pages and back so PDFKit writes the outline
 H4 open Text-edit rebuilds and Save Copy write the same temp stamp files at once; superseded rebuilds aren't cancelled
 H5 open Superseded rebuilds or several undos refresh only the last batch's pages

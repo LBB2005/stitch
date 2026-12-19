@@ -156,6 +156,45 @@ enum PDFTools {
         ctx.restoreGState()
     }
 
+    // MARK: annotations
+
+    /// True when one of `pages` (0-based; all when nil) carries an annotation other than a link or a popup:
+    /// a form field, comment, highlight, ink signature… which `draw` doesn't draw.
+    static func hasDrawnAnnotations(_ doc: CGPDFDocument, pages: [Int]? = nil) -> Bool {
+        let indexes = pages ?? Array(0..<doc.numberOfPages)
+        for index in indexes {
+            guard let dict = doc.page(at: index + 1)?.dictionary else { continue }
+            var annots: CGPDFArrayRef?
+            guard CGPDFDictionaryGetArray(dict, "Annots", &annots), let annots else { continue }
+            for i in 0..<CGPDFArrayGetCount(annots) {
+                var annot: CGPDFDictionaryRef?
+                guard CGPDFArrayGetDictionary(annots, i, &annot), let annot else { continue }
+                var subtype: UnsafePointer<CChar>?
+                guard CGPDFDictionaryGetName(annot, "Subtype", &subtype), let subtype else { return true }
+                if !["Link", "Popup"].contains(String(cString: subtype)) { return true }
+            }
+        }
+        return false
+    }
+
+    /// Redrawing a page with `draw` keeps its content only. For steps that redraw (shrink, OCR), this
+    /// writes a copy of `src` into `workDir` with every annotation but links drawn into the page content
+    /// (MuPDF's bake: filled fields, comments, signatures stay visible). Returns nil when none of `pages`
+    /// has such an annotation, or the file needs a password MuPDF wasn't given: draw `src` as it is.
+    static func flattenedCopy(of src: URL, pages: [Int]? = nil, workDir: URL) throws -> URL? {
+        guard let cg = CGPDFDocument(src as CFURL), hasDrawnAnnotations(cg, pages: pages) else { return nil }
+        let doc: MuPDFDocument
+        do {
+            doc = try MuPDFDocument(url: src)
+        } catch MuPDFDocument.Failure.needsPassword {
+            return nil
+        }
+        try doc.bake()
+        let out = workDir.appendingPathComponent("flattened-\(UUID().uuidString).pdf")
+        try doc.save(to: out)
+        return out
+    }
+
     static func pageInfo(size: CGSize) -> CFDictionary {
         var box = CGRect(origin: .zero, size: size)
         return [kCGPDFContextMediaBox: NSData(bytes: &box, length: MemoryLayout<CGRect>.size)] as CFDictionary

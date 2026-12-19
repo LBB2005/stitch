@@ -38,9 +38,13 @@ enum PDFShrinker {
     }
 
     /// Redraws every page through a Quartz filter that downsamples images above `step.dpi` and stores them
-    /// as JPEG at `step.quality`. Links are put back afterwards; bookmarks are added by the caller.
+    /// as JPEG at `step.quality`. Other annotations (filled fields, comments, signatures) are flattened into
+    /// the pages first, since the redraw only draws page content. Links are put back afterwards; bookmarks
+    /// are added by the caller.
     static func render(_ src: URL, step: Step, to dst: URL) throws {
-        guard let doc = CGPDFDocument(src as CFURL) else { throw PDFTools.Failure.unreadable(src.lastPathComponent) }
+        let flattened = try PDFTools.flattenedCopy(of: src, workDir: dst.deletingLastPathComponent())
+        defer { if let flattened { try? FileManager.default.removeItem(at: flattened) } }
+        guard let doc = CGPDFDocument((flattened ?? src) as CFURL) else { throw PDFTools.Failure.unreadable(src.lastPathComponent) }
         var box = CGRect.zero
         guard let ctx = CGContext(dst as CFURL, mediaBox: &box, [kCGPDFContextCreator: "Stitch"] as CFDictionary),
               let filter = QuartzFilter(properties: filterProperties(step)), filter.apply(to: ctx) else {
