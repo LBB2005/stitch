@@ -486,3 +486,10 @@ BugScanM10Tests.swift:29: error: -[StitchTests.BugScanM10Tests testSomeoneElsesF
 - Test: BugScanM10Tests (2 of 4 red) -> green; SidebarTests green
 - check.sh: PASS C1, PASS C2 (264 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1/H2/H4/H6/M1/M3-M9 and Verify H5 as missing; they're all in git log), PASS C5 (15 graded PASS), FAIL C6 (M11-M14 still open, expected)
 - Next: M10 needs grading. Next open bug: M11.
+
+## RED M11
+Test: BugScanM11Tests (a real `DocumentWindowController` opened on a 12-page PDF with a "Signature: ________" line on every page). `init` → `refreshTodo` reads every page's text with MuPDF on the main thread before returning, so all 12 pages' spots are already in To-Do when the window is built:
+```
+BugScanM11Tests.swift:52: error: -[StitchTests.BugScanM11Tests testOpeningDoesNotReadEveryPageOnTheMainThread] : XCTAssertLessThanOrEqual failed: ("12") is greater than ("1") - opening read 12 pages' text on the main thread: spots on [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+** TEST FAILED **
+```
