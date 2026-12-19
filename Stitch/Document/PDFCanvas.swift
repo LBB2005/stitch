@@ -118,6 +118,7 @@ final class StitchPDFView: PDFView {
     /// Shows a document, keeping the place you were looking at when it's a newer working copy: the same spot
     /// on the same page, or on page `onPage` when its pages were rearranged.
     func show(_ doc: PDFDocument, keepPosition: Bool, onPage: Int? = nil) {
+        cancelDrag()
         endLift()
         let destination = keepPosition ? currentDestination : nil
         let index = onPage ?? destination?.page.flatMap { page in document?.index(for: page) }
@@ -490,9 +491,9 @@ final class StitchPDFView: PDFView {
     /// How far a dragged piece goes, in view and display space, kept so at least half of it stays on the page.
     private func clampedDelta(for item: PageItem, shown: CGRect, from start: NSPoint,
                               to p: NSPoint) -> (view: CGSize, display: CGSize) {
-        guard let page = document?.page(at: item.page), let info = session?.pageInfo(item.page) else { return (.zero, .zero) }
-        let a = convert(start, to: page).applying(info.toDisplay), b = convert(p, to: page).applying(info.toDisplay)
-        var dx = b.x - a.x, dy = b.y - a.y
+        guard let page = document?.page(at: item.page), let info = session?.pageInfo(item.page),
+              let moved = displayDelta(from: start, to: p, page: item.page) else { return (.zero, .zero) }
+        var dx = moved.width, dy = moved.height
         let size = info.displaySize
         dx = min(max(dx, -shown.midX), size.width - shown.midX)
         dy = min(max(dy, -shown.midY), size.height - shown.midY)
@@ -502,6 +503,14 @@ final class StitchPDFView: PDFView {
                                                                        c: info.toUserSpace.c, d: info.toUserSpace.d, tx: 0, ty: 0))
         let o = convert(NSPoint.zero, from: page), v = convert(NSPoint(x: user.x, y: user.y), from: page)
         return (CGSize(width: v.x - o.x, height: v.y - o.y), display)
+    }
+
+    /// How far apart two view points are in display space on `page`: through user space, so it's right on pages
+    /// turned in the viewer (display space is the original page's, without the turn).
+    private func displayDelta(from a: NSPoint, to b: NSPoint, page index: Int) -> CGSize? {
+        guard let page = document?.page(at: index), let info = session?.pageInfo(index) else { return nil }
+        let p = convert(a, to: page).applying(info.toDisplay), q = convert(b, to: page).applying(info.toDisplay)
+        return CGSize(width: q.x - p.x, height: q.y - p.y)
     }
 
     /// Picks a piece up: a picture of it to drag, and blank paper where it was.
@@ -551,16 +560,13 @@ final class StitchPDFView: PDFView {
 
     override func mouseUp(with event: NSEvent) {
         guard let drag else { return super.mouseUp(with: event) }
-        self.drag = nil
         if editsHeld() {
             // The pages were rearranged mid-drag: put it back rather than write an old page number.
-            switch drag {
-            case .move(let ov, _), .resize(let ov, _, _): preview(ov)
-            case .item: endLift()
-            }
+            cancelDrag()
             onHeld?()
             return
         }
+        self.drag = nil
         let (original, name): (Overlay, String)
         switch drag {
         case .move(let ov, _): (original, name) = (ov, "Move")
@@ -596,6 +602,17 @@ final class StitchPDFView: PDFView {
         } else {
             selectedItem = item
             window?.makeFirstResponder(self)
+        }
+    }
+
+    /// Drops a drag in progress, putting what it moved back: a new document's page numbers may not be the ones
+    /// it started on, so it must never be finished with them.
+    private func cancelDrag() {
+        guard let drag else { return }
+        self.drag = nil
+        switch drag {
+        case .move(let ov, _), .resize(let ov, _, _): preview(ov)
+        case .item: endLift()
         }
     }
 
@@ -649,15 +666,19 @@ final class StitchPDFView: PDFView {
             case 53: // Escape
                 selectedItem = nil
                 return
-            case 123, 124, 125, 126: // arrows nudge by 1 pt (10 with Shift), as the page is shown (y down)
-                let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
-                let d: CGSize = switch event.keyCode {
-                case 123: CGSize(width: -step, height: 0)
-                case 124: CGSize(width: step, height: 0)
-                case 125: CGSize(width: 0, height: step)
-                default: CGSize(width: 0, height: -step)
+            case 123, 124, 125, 126: // arrows nudge by 1 pt (10 with Shift), as the page is shown, turned or not
+                let step = (event.modifierFlags.contains(.shift) ? 10 : 1) * scaleFactor
+                let o = NSPoint(x: bounds.midX, y: bounds.midY)
+                let to: NSPoint = switch event.keyCode {
+                case 123: NSPoint(x: o.x - step, y: o.y)
+                case 124: NSPoint(x: o.x + step, y: o.y)
+                case 125: NSPoint(x: o.x, y: o.y - step)   // the view's y goes up
+                default: NSPoint(x: o.x, y: o.y + step)
                 }
-                return session.move(item, by: d)
+                guard let d = displayDelta(from: o, to: to, page: item.page) else { return }
+                // Whole points: the conversion leaves rounding noise.
+                let snap = { (v: CGFloat) in (v * 1000).rounded() / 1000 }
+                return session.move(item, by: CGSize(width: snap(d.width), height: snap(d.height)))
             default:
                 break
             }

@@ -81,6 +81,26 @@ final class SecurityTests: XCTestCase {
         XCTAssertFalse(text.contains("SECRET123"), "covered text is gone, not just hidden: \(text)")
     }
 
+    func testWhiteCoverBoxOnOneCopyOfADuplicatedPageLeavesTheOtherAlone() throws {
+        let src = fx.textPDF("Twin.pdf", pages: 1, label: "SECRET123")
+        var plan = PagePlan.identity(pageCount: 1)
+        plan.duplicate([plan.slots[0].id])
+        var box = TextBox(text: "")
+        box.whiteBackground = true
+        let cover = Overlay(page: 1, rect: CGRect(x: 40, y: 670, width: 500, height: 60), rotation: 0, kind: .text(box))
+        var r = try request(src, overlays: [cover])
+        r.plan = plan
+        let out = try SaveCopy.run(r)
+        let doc = try XCTUnwrap(PDFDocument(url: out.url))
+        XCTAssertEqual(doc.pageCount, 2)
+        XCTAssertFalse((doc.page(at: 1)?.string ?? "").contains("SECRET123"), "covered on the copy it's on")
+        XCTAssertTrue(doc.page(at: 0)?.string?.contains("SECRET123 page 1") ?? false, "the other copy keeps its text")
+        let mu = try MuPDFDocument(url: out.url)
+        let text = { (page: Int) in String(String.UnicodeScalarView(try mu.chars(onPage: page).map(\.scalar))) }
+        XCTAssertFalse(try text(1).contains("SECRET123"))
+        XCTAssertTrue(try text(0).contains("SECRET123"))
+    }
+
     func testPlainTextBoxLeavesTheTextUnderIt() throws {
         let src = fx.textPDF("Form.pdf", pages: 1, label: "Visible")
         let note = Overlay(page: 0, rect: CGRect(x: 40, y: 600, width: 200, height: 30), rotation: 0, kind: .text(TextBox(text: "Note")))

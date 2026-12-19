@@ -934,4 +934,193 @@ final class PageActionTests: XCTestCase {
         XCTAssertEqual(W.deletedMessage(pages: [0, 4], removed: [signature, initials, box]),
                        "Deleted 2 pages, a signature, initials and a text box. ⌘Z to undo.")
     }
+
+    // MARK: the mouse and keys while pages change
+
+    /// Lays the window out at 100% with `point` (user space) on viewer page `index` in view.
+    private func show(_ c: DocumentWindowController, page index: Int, at point: CGPoint) throws {
+        c.window?.layoutIfNeeded()
+        c.pdfView.autoScales = false
+        c.pdfView.scaleFactor = 1
+        c.pdfView.layoutDocumentView()
+        let page = try XCTUnwrap(c.pdfView.document?.page(at: index))
+        c.pdfView.go(to: PDFDestination(page: page, at: point))
+    }
+
+    /// A mouse event at `point` (user space) on viewer page `index`, as the view is now.
+    private func mouse(_ c: DocumentWindowController, _ type: NSEvent.EventType, page index: Int,
+                       at point: CGPoint) throws -> NSEvent {
+        let view = c.pdfView
+        let page = try XCTUnwrap(view.document?.page(at: index))
+        let inView = view.convert(point, from: page)
+        return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: view.convert(inView, to: nil), modifierFlags: [],
+                                                timestamp: 0, windowNumber: c.window?.windowNumber ?? 0, context: nil,
+                                                eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
+    private func key(_ c: DocumentWindowController, _ code: UInt16) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                       windowNumber: c.window?.windowNumber ?? 0, context: nil, characters: "",
+                                       charactersIgnoringModifiers: "", isARepeat: false, keyCode: code))
+    }
+
+    func testPagesSwappedInMidDragPutTheOverlayBack() async throws {
+        let c = try window(fx.textPDF("Drag.pdf", pages: 3, label: "Drag"))
+        defer { c.close() }
+        let ov = note(page: 0)
+        step(c.session) { c.session.add(ov, actionName: "Text Box") }
+        let center = CGPoint(x: ov.rect.midX, y: ov.rect.midY)
+        try show(c, page: 0, at: center)
+        let down = try mouse(c, .leftMouseDown, page: 0, at: center)
+        let drag = try mouse(c, .leftMouseDragged, page: 0, at: CGPoint(x: center.x + 40, y: center.y - 30))
+        let up = try mouse(c, .leftMouseUp, page: 0, at: CGPoint(x: center.x + 40, y: center.y - 30))
+        c.pdfView.mouseDown(with: down)
+        XCTAssertEqual(c.pdfView.selectedID, ov.id)
+        // Undo or redo of a page action, or the failure walk-back, can land while the mouse is still down.
+        await swapped(c) { step(c.session) { c.movePages([id(c.session, at: 0)], to: 3) } }
+        step(c.session) {
+            c.pdfView.mouseDragged(with: drag)
+            c.pdfView.mouseUp(with: up)
+        }
+        XCTAssertEqual(c.session.overlays.map(\.page), [2], "never written with the old page number")
+        XCTAssertEqual(c.session.overlays.first?.rect, ov.rect, "the drag was dropped")
+        XCTAssertEqual(drawnPage(c, ov.id), 2)
+        let drawn = c.pdfView.document?.page(at: 2)?.annotations.compactMap { $0 as? OverlayAnnotation }.first
+        XCTAssertEqual(drawn?.overlay, c.session.overlays.first, "no leftover preview")
+    }
+
+    func testPagesSwappedInMidDragLeaveThePieceAlone() async throws {
+        let c = try window(fx.textPDF("Lift.pdf", pages: 3, label: "Lift"))
+        defer { c.close() }
+        c.pdfView.tool = .editText
+        let item = try XCTUnwrap(c.session.items(onPage: 0).first)
+        let info = try XCTUnwrap(c.session.pageInfo(0))
+        let center = CGPoint(x: item.rect.midX, y: item.rect.midY).applying(info.toUserSpace)
+        try show(c, page: 0, at: center)
+        let down = try mouse(c, .leftMouseDown, page: 0, at: center)
+        let lift = try mouse(c, .leftMouseDragged, page: 0, at: CGPoint(x: center.x + 40, y: center.y))
+        let drag = try mouse(c, .leftMouseDragged, page: 0, at: CGPoint(x: center.x + 80, y: center.y))
+        let up = try mouse(c, .leftMouseUp, page: 0, at: CGPoint(x: center.x + 80, y: center.y))
+        c.pdfView.mouseDown(with: down)
+        c.pdfView.mouseDragged(with: lift)
+        await swapped(c) { step(c.session) { c.movePages([id(c.session, at: 0)], to: 3) } }
+        step(c.session) {
+            c.pdfView.mouseDragged(with: drag)
+            c.pdfView.mouseUp(with: up)
+        }
+        XCTAssertTrue(c.session.moves.isEmpty, "nothing moved on whatever page now sits at the old number")
+        XCTAssertEqual(c.session.history.entries.last?.kind, .pages)
+    }
+
+    func testArrowsNudgeAsTheTurnedPageIsShown() async throws {
+        let url = fx.url("Turned.pdf")
+        var box = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let ctx = try XCTUnwrap(CGContext(url as CFURL, mediaBox: &box, nil))
+        ctx.beginPDFPage(nil)
+        ctx.draw(fx.noise(width: 40, height: 20), in: CGRect(x: 72, y: 550, width: 100, height: 50))
+        ctx.endPDFPage()
+        ctx.closePDF()
+        let c = try window(url)
+        defer { c.close() }
+        await swapped(c) { step(c.session) { c.rotatePages([id(c.session, at: 0)], by: 90) } }
+        c.pdfView.tool = .editText
+        let image = try XCTUnwrap(c.session.items(onPage: 0).first { $0.kind == .image })
+        let info = try XCTUnwrap(c.session.pageInfo(0))
+        let center = CGPoint(x: image.rect.midX, y: image.rect.midY).applying(info.toUserSpace)
+        try show(c, page: 0, at: center)
+        c.pdfView.mouseDown(with: try mouse(c, .leftMouseDown, page: 0, at: center))
+        c.pdfView.mouseUp(with: try mouse(c, .leftMouseUp, page: 0, at: center))
+        XCTAssertEqual(c.pdfView.selectedItem, image)
+        // Turned a quarter clockwise: the original's top is on the right of the screen, its left at the top.
+        step(c.session) { c.pdfView.keyDown(with: try! key(c, 124)) }   // →
+        let right = try XCTUnwrap(c.session.moves.first?.offset)
+        XCTAssertEqual(right.width, 0, accuracy: 0.001)
+        XCTAssertEqual(right.height, -1, accuracy: 0.001, "→ moves it up the original, which is right on screen")
+        step(c.session) { c.pdfView.keyDown(with: try! key(c, 125)) }   // ↓
+        let both = try XCTUnwrap(c.session.moves.first?.offset)
+        XCTAssertEqual(both.width, 1, accuracy: 0.001, "↓ moves it right on the original, which is down on screen")
+        XCTAssertEqual(both.height, -1, accuracy: 0.001)
+    }
+
+    func testTextBoxFormatAndFieldsWaitForTheRearrangedPages() async throws {
+        let c = try window(fx.formPDF("Fill.pdf", pages: 2))
+        defer { c.close() }
+        let ov = note(page: 0)
+        step(c.session) { c.session.add(ov, actionName: "Text Box") }
+        c.pdfView.select(ov.id)
+        var bold: Bool?, entries = 0, toast: String?
+        await swapped(c) {
+            step(c.session) { c.rotatePages([id(c.session, at: 0)], by: 90) }
+            entries = c.session.history.entries.count
+            step(c.session) {
+                c.updateSelectedTextBox { $0.bold = true }
+                c.setFields(["First Name": "Ada"], actionName: "Fill My Info", summary: "Filled 1 field", page: 0)
+            }
+            bold = c.session.overlay(ov.id)?.textBox?.bold
+            toast = c.ui.toast?.text
+            entries = c.session.history.entries.count - entries
+        }
+        XCTAssertEqual(bold, false, "formatted through the old viewer page otherwise")
+        XCTAssertEqual(entries, 0, "no History entry by an old page number")
+        XCTAssertNotEqual(c.currentForm()["First Name"], "Ada")
+        XCTAssertEqual(toast, "One moment: the pages are still being rearranged")
+        step(c.session) { c.updateSelectedTextBox { $0.bold = true } }
+        XCTAssertEqual(c.session.overlay(ov.id)?.textBox?.bold, true)
+    }
+
+    func testRotateFromMenuOnlyUsesTheSelectionItCanSee() throws {
+        let c = try window(fx.textPDF("Menu.pdf", pages: 3, label: "Menu"))
+        defer { c.close() }
+        c.window?.layoutIfNeeded()
+        c.showPanel(.pages)
+        c.setEditingPages(true)
+        let last = id(c.session, at: 2)
+        c.clickPage(last, command: false, shift: false)
+        c.goToPage(0)
+        c.ui.currentPage = 0
+        step(c.session) { c.rotateFromMenu(by: 90) }
+        XCTAssertEqual(c.session.plan.slots.map(\.turn), [0, 0, 90], "the Pages panel is open: its selection")
+        c.showPanel(.sign)
+        XCTAssertTrue(c.ui.editingPages, "Edit mode stays on behind another panel")
+        step(c.session) { c.rotateFromMenu(by: 90) }
+        XCTAssertEqual(c.session.plan.slots.map(\.turn), [90, 0, 90], "another panel: the page in view")
+        c.showPanel(.pages)
+        c.ui.isFolded = true
+        step(c.session) { c.rotateFromMenu(by: 90) }
+        XCTAssertEqual(c.session.plan.slots.map(\.turn), [180, 0, 90], "sidebar folded: the page in view")
+    }
+
+    func testDropUsesItsTargetInThePagesShownWhenItLands() async throws {
+        let c = try window(fx.textPDF("Drop.pdf", pages: 3, label: "Drop"))
+        defer { c.close() }
+        c.setEditingPages(true)
+        let first = id(c.session, at: 0), middle = id(c.session, at: 1), last = id(c.session, at: 2)
+        let token = c.beginPageDrag(last)
+        c.updatePageDrop(over: middle, before: true)
+        var deliver: (@MainActor @Sendable (String?) -> Void)?
+        XCTAssertTrue(c.dropPages { done in deliver = done })
+        // The dragged item's token loads asynchronously; a delete's pages are swapped in before it does.
+        await swapped(c) { step(c.session) { c.deletePages([first]) } }
+        step(c.session) { deliver?(token) }
+        XCTAssertEqual(c.session.plan.slots.map(\.source), [2, 1], "before the page it was dropped on")
+    }
+
+    func testDropWhilePagesArePendingIsRefused() async throws {
+        let c = try window(fx.textPDF("Wait.pdf", pages: 3, label: "Wait"))
+        defer { c.close() }
+        c.setEditingPages(true)
+        var dropped = true, delivered = false, toast: String?
+        await swapped(c) {
+            step(c.session) { c.rotatePages([id(c.session, at: 0)], by: 90) }
+            _ = c.beginPageDrag(id(c.session, at: 2))
+            c.updatePageDrop(over: id(c.session, at: 0), before: true)
+            dropped = c.dropPages { _ in delivered = true }
+            toast = c.ui.toast?.text
+        }
+        XCTAssertFalse(dropped)
+        XCTAssertFalse(delivered, "refused when dropped, not later")
+        XCTAssertEqual(toast, "One moment: the pages are still being rearranged")
+        XCTAssertTrue(c.ui.draggingPages.isEmpty)
+        XCTAssertEqual(c.session.plan.slots.map(\.source), [0, 1, 2])
+    }
 }

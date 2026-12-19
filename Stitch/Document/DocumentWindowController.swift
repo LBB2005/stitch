@@ -461,7 +461,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     var formattedDate: String { prefs.formattedDate() }
 
     func updateSelectedTextBox(_ change: (inout TextBox) -> Void) {
-        guard let id = pdfView.selectedID, var ov = session.overlay(id), var box = ov.textBox else { return }
+        // Keeping its corner in place goes through the viewer's page, which must be the session's.
+        guard !refusedWhilePagesPending(), let id = pdfView.selectedID, var ov = session.overlay(id), var box = ov.textBox else { return }
         let before = PageGeometry.uprightSize(of: ov.rect, rotation: ov.rotation)
         change(&box)
         ov.kind = .text(box)

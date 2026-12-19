@@ -121,9 +121,11 @@ extension DocumentWindowController {
         deletePages(ids)
     }
 
-    /// Page → Rotate Left / Right: the selected pages while editing, otherwise the page shown.
+    /// Page → Rotate Left / Right: the selected pages while editing them in the Pages panel, otherwise the page
+    /// shown. Edit mode outlives switching panels or folding the sidebar; a selection you can't see isn't used.
     func rotateFromMenu(by degrees: Int) {
-        let ids = ui.editingPages && !selectedPages.isEmpty ? selectedPages
+        let visible = ui.editingPages && ui.panel == .pages && !ui.isFolded
+        let ids = visible && !selectedPages.isEmpty ? selectedPages
             : ui.shownPlan.slot(at: ui.currentPage).map { [$0.id] } ?? []
         guard !ids.isEmpty else { return }
         rotatePages(ids, by: degrees)
@@ -153,14 +155,18 @@ extension DocumentWindowController {
     /// Drops the dragged pages at the insertion line, once the dropped item turns out to be this drag's own
     /// (`carried` loads the token it carries): a drag that ended somewhere else leaves its pages behind here, and
     /// those mustn't move when some other text is dropped later. Returns whether there was somewhere to drop.
+    /// Refused at once while rearranged pages are on their way. The drop position is worked out when the token
+    /// arrives, from the page it was dropped on, in the pages shown then (a swap can land in between).
     func dropPages(carried: (@escaping @MainActor @Sendable (String?) -> Void) -> Void) -> Bool {
         defer { endPageDrag() }
         guard let token = ui.pageDragToken, !ui.draggingPages.isEmpty, let drop = ui.pageDrop,
-              let index = PageSelection.dropIndex(onto: drop.target, before: drop.before,
-                                                  in: ui.shownPlan.slots.map(\.id)) else { return false }
+              ui.shownPlan.index(of: drop.target) != nil, !refusedWhilePagesPending() else { return false }
         let ids = ui.draggingPages
         carried { [weak self] loaded in
-            if loaded == token { self?.movePages(ids, to: index) }
+            guard let self, loaded == token,
+                  let index = PageSelection.dropIndex(onto: drop.target, before: drop.before,
+                                                      in: ui.shownPlan.slots.map(\.id)) else { return }
+            movePages(ids, to: index)
         }
         return true
     }
@@ -539,8 +545,9 @@ extension DocumentWindowController {
     }
 
     /// Sets form fields by name, as one undo step that puts the old values back.
+    /// Refused while rearranged pages are on their way: `page` (for History) is a viewer page.
     func setFields(_ values: [String: String], actionName: String, summary: String, page: Int?) {
-        guard !values.isEmpty, let doc = pdfView.document else { return }
+        guard !values.isEmpty, !refusedWhilePagesPending(), let doc = pdfView.document else { return }
         let current = FormBridge.values(in: doc)
         let before = values.mapValues { _ in "" }.merging(current.filter { values[$0.key] != nil }) { _, v in v }
         applyFields(values, highlight: true)

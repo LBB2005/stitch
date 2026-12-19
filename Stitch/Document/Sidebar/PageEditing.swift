@@ -144,7 +144,7 @@ struct PageActionsMenu: View {
         Button("Rotate Left") { controller.rotatePages(ids, by: -90) }
         Button("Rotate Right") { controller.rotatePages(ids, by: 90) }
         Button("Duplicate") { controller.duplicatePages(ids) }
-        Button("Extract…") { controller.extractPages(ids) }
+        Button("Extract") { controller.extractPages(ids) }
         Divider()
         Button("Delete", role: .destructive) { controller.deletePages(ids) }
             .disabled(!PageSelection.canDelete(ids, of: controller.ui.shownPlan.slots.map(\.id)))
