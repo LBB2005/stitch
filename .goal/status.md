@@ -11,7 +11,7 @@ H5 already-fixed (fixed by bb529c6) EditSession keeps pendingPages across rebuil
 H6 fixed Each job has an id; a cancelled or replaced job's progress and completion are ignored. Pipeline checks cancellation before every move and JPEG write and deletes what a cancelled job saved
 H7 already-fixed (fixed by 8691421) SaveCopy.sameFile resolves symlinks; a session opened through a link refuses Save Copy As onto the real file
 M1 fixed MergeJob gives each run an id; progress and completion from a cancelled or replaced run are ignored, and a success that arrives after Cancel deletes what it saved (Pipeline.discard) instead of opening it
-M2 open Save and rebuild read the original from its path, not the snapshot taken at open
+M2 blocked Needs Liam: the fix (rebuild and save from the snapshot) makes rebuilds succeed when the original is deleted, and 3 locked PageActionTests delete the original to force a rebuild failure
 M3 open A later text edit's removal can erase letters an earlier edit just stamped
 M4 open Stitch's own invisible OCR text counts as editable text
 M5 open To-Do spots are wrong on rotated pages

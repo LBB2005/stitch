@@ -124,3 +124,255 @@ BugScanM2Tests.swift:84: error: -[StitchTests.BugScanM2Tests testSaveAppliesEdit
 ** TEST FAILED **
 ```
 With the original deleted after open, the rebuild and Save Copy both fail ("cannot open …/Lease.pdf"). With the original replaced by a 1-page PDF, Save Copy applies a page-2 edit to the new file and fails.
+
+## Pass: M2 blocked
+- Changed: nothing in Stitch/ (fix reverted). StitchTests/BugScan/BugScanM2Tests.swift removed again (`git rm`) so the suite is green; its source is below.
+- Test: BugScanM2Tests.testSaveAndRebuildStillWorkAfterTheOriginalIsDeleted and testSaveAppliesEditsToWhatWasOpenedNotToAReplacedOriginal red -> green with the fix below.
+- check.sh (with the fix): PASS C1, FAIL C2 (248 tests, 10 failures, all in 3 locked tests: PageActionTests.testFailedRebuildUndoesThePageAction, testFailureAfterTwoPageActionsGoesBackToTheShownPages, testFailureAfterUndoRedoesThePageAction: each times out waiting for "rebuild failed"), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake), PASS C5, FAIL C6 (expected).
+- Why blocked: those three tests (StitchTests/PagePlanTests.swift around lines 759, 821, 837) force a rebuild failure by deleting the original after opening it. That is exactly the M2 bug: once rebuilds read the snapshot taken at open, deleting the original no longer breaks them, so the tests wait forever. The approaches considered: (1) save, rebuild and the layout reader all read the snapshot (the write-up's fix): breaks the three tests; (2) only Save and the layout reader read the snapshot, rebuild keeps reading the original: the repro's rebuild checks still fail, and an overwritten original would make the viewer show different pages from what Save writes, which is worse; (3) make the rebuild fail on purpose when the original is gone: special-cases the tests and keeps the bug. A fix needs a locked file changed (GOAL.md BLOCKED rule).
+- Next: Liam could change those three tests to break the rebuild another way, e.g. delete `workDir/working-0.pdf` (the snapshot) instead of the original; with the fix, that makes the rebuild fail as they expect. Then re-add the test below and apply the diff below (also note: CombinePanel's `combineCurrentFile` still reads `session.original` when nothing was saved; the write-up didn't name it).
+
+Repro test (StitchTests/BugScan/BugScanM2Tests.swift):
+```swift
+import PDFKit
+import XCTest
+@testable import Stitch
+
+/// M2: Save Copy (`SaveCopy.render`) and the working-copy rebuild opened the original from its path on disk, not the
+/// byte copy (`working-0.pdf`) taken when the tab opened. Moving or deleting the original made Save and every rebuild
+/// fail; another app overwriting it made Save apply the edits to content that was never on screen.
+@MainActor
+final class BugScanM2Tests: XCTestCase {
+    var fx: Fixtures!
+
+    override func setUpWithError() throws { fx = try Fixtures() }
+    override func tearDown() { fx.cleanUp() }
+
+    private func session(_ label: String, pages: Int = 3) throws -> EditSession {
+        let session = try EditSession(original: fx.textPDF("\(label).pdf", pages: pages, label: label), password: nil)
+        session.undoManager.groupsByEvent = false
+        return session
+    }
+
+    private func edit(_ s: EditSession, page: Int, _ text: String) throws {
+        let block = try XCTUnwrap(s.blocks(onPage: page).first, "page \(page) has text to edit")
+        s.undoManager.beginUndoGrouping()
+        s.commitText(text, for: block, editing: nil)
+        s.undoManager.endUndoGrouping()
+    }
+
+    private func texts(_ url: URL) -> [String] {
+        guard let doc = PDFDocument(url: url) else { return [] }
+        return (0..<doc.pageCount).map { doc.page(at: $0)?.string ?? "" }
+    }
+
+    /// Waits for the rebuild a change started: the new working copy, or the error it reported.
+    private func rebuilt(_ s: EditSession, _ change: () throws -> Void) async throws -> String? {
+        let done = expectation(description: "rebuilt")
+        var failure: String?
+        s.onWorkingCopyChanged = { _, _ in done.fulfill() }
+        s.onPagesChanged = { _ in done.fulfill() }
+        s.onError = { failure = $0; done.fulfill() }
+        try change()
+        await fulfillment(of: [done], timeout: 30)
+        s.onWorkingCopyChanged = nil
+        s.onPagesChanged = nil
+        s.onError = nil
+        return failure
+    }
+
+    /// The original is moved to the Trash while its tab is open: the edits still rebuild and Save Copy still writes
+    /// them, next to where the original was.
+    func testSaveAndRebuildStillWorkAfterTheOriginalIsDeleted() async throws {
+        let s = try session("Lease")
+        defer { s.close() }
+        try FileManager.default.removeItem(at: s.original)
+
+        let rebuildError = try await rebuilt(s) { try edit(s, page: 0, "Signed by both") }
+        XCTAssertNil(rebuildError, "the rebuild failed once the original was gone")
+        XCTAssertTrue(texts(s.workingCopy).first?.contains("Signed by both") == true,
+                      "the viewer never got the edit: \(texts(s.workingCopy))")
+
+        var outcome: SaveCopy.Outcome?
+        XCTAssertNoThrow(outcome = try SaveCopy.run(s.saveRequest(fallbackFolder: fx.url("Fallback"))),
+                         "Save Copy failed once the original was gone")
+        let saved = try XCTUnwrap(outcome?.url)
+        let pages = texts(saved)
+        XCTAssertEqual(pages.count, 3)
+        XCTAssertTrue(pages.first?.contains("Signed by both") == true, "the copy lost the edit: \(pages)")
+        XCTAssertTrue(pages.last?.contains("Lease page 3") == true, "the copy lost the original's pages: \(pages)")
+    }
+
+    /// Another app replaces the original with a different PDF while the tab is open: the copy saved holds what was
+    /// on screen (the content at open, with the edits), not the new file's pages.
+    func testSaveAppliesEditsToWhatWasOpenedNotToAReplacedOriginal() async throws {
+        let s = try session("Contract")
+        defer { s.close() }
+        let rebuildError = try await rebuilt(s) { try edit(s, page: 1, "Amended clause") }
+        XCTAssertNil(rebuildError)
+
+        // Another app writes a different document at the same path.
+        let other = fx.textPDF("Other.pdf", pages: 1, label: "Invoice")
+        let replacement = try Data(contentsOf: other)
+        try replacement.write(to: s.original)
+        XCTAssertEqual(texts(s.original).count, 1)
+
+        let saved = try SaveCopy.run(s.saveRequest(fallbackFolder: fx.url("Fallback"))).url
+        let pages = texts(saved)
+        XCTAssertEqual(pages.count, 3, "the copy was built from the replaced file: \(pages)")
+        XCTAssertFalse(pages.joined().contains("Invoice"), "the copy holds the other app's content: \(pages)")
+        XCTAssertTrue(pages.dropFirst().first?.contains("Amended clause") == true, "the copy lost the edit: \(pages)")
+        XCTAssertTrue(pages.first?.contains("Contract page 1") == true, "the copy lost the original's pages: \(pages)")
+
+        // A rebuild after the swap still shows the opened content too.
+        let again = try await rebuilt(s) { try edit(s, page: 2, "Second change") }
+        XCTAssertNil(again)
+        let shown = texts(s.workingCopy)
+        XCTAssertEqual(shown.count, 3, "the rebuild used the replaced file: \(shown)")
+        XCTAssertFalse(shown.joined().contains("Invoice"), "the viewer shows the other app's content: \(shown)")
+    }
+}
+```
+
+Fix that made it pass (git diff -- Stitch):
+```diff
+diff --git a/Stitch/Document/EditSession.swift b/Stitch/Document/EditSession.swift
+index 0e23aac..9e9771f 100644
+--- a/Stitch/Document/EditSession.swift
++++ b/Stitch/Document/EditSession.swift
+@@ -4,12 +4,13 @@ import PDFKit
+ 
+ /// One open PDF and everything changed in it: the single source of truth for its document window.
+ ///
+-/// - `original` is read, never written. Its name only changes when the person renames it from the
+-///   title (`moved(to:)`); its contents never do.
++/// - `original` is never written. Its name only changes when the person renames it from the
++///   title (`moved(to:)`); its contents never do. It's read once, at open, into `snapshot`; rebuilds and saves
++///   read the snapshot, so moving, deleting or overwriting the original while the tab is open changes nothing.
+ /// - The viewer shows a working copy in the document's temp folder: the original plus `textEdits` and
+ ///   `moves`, then `plan` (pages reordered, turned, deleted, duplicated), applied by MuPDF, so what you see is
+ ///   what gets saved. Overlays are drawn on top of it by the viewer.
+-/// - Save Copy applies everything to the original afresh and writes a new file (`SaveCopy`).
++/// - Save Copy applies everything to the snapshot afresh and writes a new file (`SaveCopy`).
+ /// - Pages: callers (the viewer, the panels) speak **display** pages, the working copy's page indexes.
+ ///   `textEdits`, `moves` and the caches are keyed by **source** page, the original's, so a duplicated page
+ ///   shows its edits on every copy; the methods below convert at the boundary and hand back values whose
+@@ -21,6 +22,9 @@ final class EditSession {
+     private(set) var original: URL
+     let password: String?
+     let workDir: URL
++    /// The byte copy of the original taken at open (`working-0.pdf`), kept for the life of the tab: what every
++    /// rebuild and save reads. `original` only names the copy and picks its folder.
++    let snapshot: URL
+     /// The original's page count.
+     let sourcePageCount: Int
+     let flags: MuPDFDocument.Flags
+@@ -80,7 +84,7 @@ final class EditSession {
+     var pageCount: Int { plan.slots.count }
+     var isSigned: Bool { overlays.contains(where: \.isSigning) }
+ 
+-    /// The original was renamed (by the person, from the title). Later rebuilds and saves read it there.
++    /// The original was renamed (by the person, from the title). Later saves are named after it and go beside it.
+     func moved(to url: URL) {
+         original = url
+     }
+@@ -89,15 +93,24 @@ final class EditSession {
+     init(original: URL, password: String?) throws {
+         self.original = original
+         self.password = password
+-        let doc = try MuPDFDocument(url: original, password: password)
++        let dir = try Workspace.makeJobDir()
++        // An APFS clone: instant, and neither the viewer nor MuPDF (which reads lazily) holds the original open,
++        // so the layout read for editing is the snapshot's too.
++        let copy = dir.appendingPathComponent("working-0.pdf")
++        let doc: MuPDFDocument
++        do {
++            try FileManager.default.copyItem(at: original, to: copy)
++            doc = try MuPDFDocument(url: copy, password: password)
++        } catch {
++            Workspace.remove(dir)
++            throw error
++        }
++        workDir = dir
+         sourcePageCount = doc.pageCount
+         plan = .identity(pageCount: doc.pageCount)
+         flags = doc.flags
+         layoutDoc = doc
+-        workDir = try Workspace.makeJobDir()
+-        // An APFS clone: instant, and the viewer never holds the original open.
+-        let copy = workDir.appendingPathComponent("working-0.pdf")
+-        try FileManager.default.copyItem(at: original, to: copy)
++        snapshot = copy
+         workingCopy = copy
+         // History's cursor follows UndoManager itself, so ⌘Z, the toolbar and the menu all keep it right.
+         let center = NotificationCenter.default
+@@ -482,7 +495,7 @@ final class EditSession {
+         return sourceBlocks(edit.page).contains { $0.rect != edit.block.rect && $0.rect.intersects(laid) }
+     }
+ 
+-    /// Re-applies every text edit, move and the plan to the original in the background and hands the viewer the
++    /// Re-applies every text edit, move and the plan to the snapshot in the background and hands the viewer the
+     /// result. `pages` are the original's pages that changed; `planChanged` says the pages were rearranged.
+     /// Only the latest rebuild reaches the viewer, so what earlier ones changed is kept until one does: a
+     /// rebuild after any page action since the last working copy swaps the whole document (`onPagesChanged`);
+@@ -492,14 +505,14 @@ final class EditSession {
+         if planChanged { pendingPlan = true }
+         rebuild?.cancel()
+         generation += 1
+-        let gen = generation, edits = textEdits, moves = moves, plan = plan, original = original, password = password
++        let gen = generation, edits = textEdits, moves = moves, plan = plan, input = snapshot, password = password
+         let dir = workDir
+         isRebuilding = true
+         rebuild = Task { [weak self] in
+             let work = Task.detached(priority: .userInitiated) { () -> Result<URL, Error> in
+                 Result {
+                     let out = dir.appendingPathComponent("working-\(gen).pdf")
+-                    let doc = try MuPDFDocument(url: original, password: password)
++                    let doc = try MuPDFDocument(url: input, password: password)
+                     try StampRenderer.apply(edits, to: doc, workDir: dir)
+                     try PageItems.apply(moves, edits: edits, to: doc)
+                     try doc.apply(plan)
+@@ -525,7 +538,7 @@ final class EditSession {
+                 pendingPlan = false
+                 pendingPages = []
+                 if whole { onPagesChanged?(url) } else { onWorkingCopyChanged?(url, shown) }
+-                if old.lastPathComponent != "working-0.pdf" { try? FileManager.default.removeItem(at: old) }
++                if old != snapshot { try? FileManager.default.removeItem(at: old) }
+             case .failure(let error):
+                 onError?(error.localizedDescription)
+             }
+@@ -536,7 +549,7 @@ final class EditSession {
+ 
+     func saveRequest(fallbackFolder: URL, exactDestination: URL? = nil, flatten: Bool = false,
+                      protected: [URL] = []) -> SaveCopy.Request {
+-        SaveCopy.Request(original: original, password: password, textEdits: textEdits, moves: moves, plan: plan,
++        SaveCopy.Request(original: original, source: snapshot, password: password, textEdits: textEdits, moves: moves, plan: plan,
+                          formValues: formValues,
+                          overlays: overlays, flatten: flatten, previousCopy: exactDestination == nil ? savedCopy : nil,
+                          previousCopyID: exactDestination == nil ? savedCopyID : nil,
+diff --git a/Stitch/Engine/SaveCopy.swift b/Stitch/Engine/SaveCopy.swift
+index 3e5c50f..142e353 100644
+--- a/Stitch/Engine/SaveCopy.swift
++++ b/Stitch/Engine/SaveCopy.swift
+@@ -6,7 +6,11 @@ import Foundation
+ /// can't be written (Mail attachments, read-only disks) the copy goes to the fallback folder instead.
+ enum SaveCopy {
+     struct Request: Sendable {
++        /// Names the copy and picks its folder; never written. Its bytes are read only when `source` is nil.
+         var original: URL
++        /// What to read: the tab's snapshot of the original taken at open, so moving, deleting or overwriting the
++        /// original afterwards can't break the save or change what's in it. Nil reads `original`.
++        var source: URL? = nil
+         var password: String?
+         var textEdits: [TextEdit] = []
+         /// Pieces of pages moved or removed (applied after the text edits, so edited text moves too).
+@@ -75,7 +79,7 @@ enum SaveCopy {
+ 
+     /// Builds the finished PDF in the work folder.
+     static func render(_ r: Request) throws -> URL {
+-        let doc = try MuPDFDocument(url: r.original, password: r.password)
++        let doc = try MuPDFDocument(url: r.source ?? r.original, password: r.password)
+         try StampRenderer.apply(r.textEdits, to: doc, workDir: r.workDir)
+         try PageItems.apply(r.moves, edits: r.textEdits, to: doc)
+         if let plan = r.plan { try doc.apply(plan) }
+```
