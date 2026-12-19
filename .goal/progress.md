@@ -29,3 +29,11 @@ The links that survive do resolve to page objects (fe41b73 fixed the "points now
 - Test: BugScanM7Tests.testShrunkLinksBetweenPagesStillGoToTheirPages red -> green (the "points nowhere" part was already fixed by fe41b73; the rotated-page and crop-origin parts were still broken).
 - check.sh: PASS C1, PASS C2 (234 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), PASS C4, PASS C5, FAIL C6 (other bugs still open, expected).
 - Next: no verify lines left; H1 is the first open line.
+
+## RED H1
+```
+BugScanH1Tests.swift:60: error: -[StitchTests.BugScanH1Tests testChangeMadeWhileSavingStaysUnsaved] : XCTAssertTrue failed - the text box added during the save isn't in the copy, so it's still unsaved
+BugScanH1Tests.swift:61: error: -[StitchTests.BugScanH1Tests testChangeMadeWhileSavingStaysUnsaved] : XCTAssertTrue failed
+** TEST FAILED **
+```
+The copy holds only "Before Save" (the request taken at ⌘S), but didSave stores the change count at the end of the save, so the text box added meanwhile counts as saved.
