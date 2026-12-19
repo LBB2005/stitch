@@ -376,3 +376,10 @@ index 3e5c50f..142e353 100644
          try PageItems.apply(r.moves, edits: r.textEdits, to: doc)
          if let plan = r.plan { try doc.apply(plan) }
 ```
+
+## RED M3
+Test: BugScanM3Tests.testLaterEditsRemovalKeepsAnEarlierEditsStamp (edit A on "The quick brown fox" grows to 6 lines over "Keep this line"; edit B then changes "Keep this line"). With A alone every line survives; with A then B, the line of A's stamp inside B's removal band is gone:
+```
+/Users/liamblackshaw-brown/code/stitch/StitchTests/BugScan/BugScanM3Tests.swift:39: error: -[StitchTests.BugScanM3Tests testLaterEditsRemovalKeepsAnEarlierEditsStamp] : XCTAssertTrue failed - A then B: Four erased; page text: Alpha page 1 | One | Two | Three | Five | Six | Kept this line
+** TEST FAILED **
+```
