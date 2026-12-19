@@ -79,21 +79,22 @@ enum PDFShrinker {
         ]
     }
 
-    /// Redrawing drops annotations; copy the links back onto the upright pages they came from.
+    /// Redrawing drops annotations; copy the links back onto the upright pages they came from. Each link's
+    /// rectangle and target point go through the same transform the page was redrawn with (its crop and
+    /// turn), so links on turned or cropped pages land where they were.
     private static func restoreLinks(from src: URL, to dst: URL) throws {
         guard let original = PDFDocument(url: src), let shrunk = PDFDocument(url: dst) else { return }
         var added = false
         for i in 0..<min(original.pageCount, shrunk.pageCount) {
-            guard let from = original.page(at: i), let to = shrunk.page(at: i), from.rotation == 0 else { continue }
-            let origin = from.bounds(for: .cropBox).origin
+            guard let from = original.page(at: i), let to = shrunk.page(at: i), let fromRef = from.pageRef else { continue }
+            let transform = PDFTools.drawingTransform(for: fromRef)
             for annotation in from.annotations where annotation.type == "Link" {
-                let link = PDFAnnotation(bounds: annotation.bounds.offsetBy(dx: -origin.x, dy: -origin.y),
-                                         forType: .link, withProperties: nil)
+                let link = PDFAnnotation(bounds: annotation.bounds.applying(transform), forType: .link, withProperties: nil)
                 if let url = annotation.url {
                     link.url = url
                 } else if let dest = annotation.destination, let page = dest.page,
                           let target = shrunk.page(at: original.index(for: page)) {
-                    link.destination = PDFDestination(page: target, at: dest.point)
+                    link.destination = PDFDestination(page: target, at: upright(dest.point, on: page))
                 } else { continue }
                 let border = PDFBorder()
                 border.lineWidth = 0
@@ -103,6 +104,14 @@ enum PDFShrinker {
             }
         }
         if added { try PDFTools.save(shrunk, to: dst) }
+    }
+
+    /// A destination point on `page` as it sits on the page's upright redraw. A point with an unspecified
+    /// coordinate ("keep the current x/y") is left as it is.
+    private static func upright(_ point: CGPoint, on page: PDFPage) -> CGPoint {
+        let unspecified = CGFloat(kPDFDestinationUnspecifiedValue)
+        guard let ref = page.pageRef, point.x != unspecified, point.y != unspecified else { return point }
+        return point.applying(PDFTools.drawingTransform(for: ref))
     }
 
     // MARK: split

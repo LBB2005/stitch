@@ -23,3 +23,9 @@ BugScanM7Tests.swift:84: error: XCTAssertEqualWithAccuracy failed: ("700.0") is 
 ** TEST FAILED **
 ```
 The links that survive do resolve to page objects (fe41b73 fixed the "points nowhere" part), but the links on the rotated page are dropped and the target point ignores the crop box origin, both listed in M7's write-up.
+
+## Pass: M7 fixed
+- Changed: Stitch/Engine/PDFShrinker.swift: restoreLinks maps each link's rect and target point through PDFTools.drawingTransform (the same crop + turn the redraw uses) instead of skipping rotated pages and only offsetting the rect; unspecified destination coordinates are left as they are.
+- Test: BugScanM7Tests.testShrunkLinksBetweenPagesStillGoToTheirPages red -> green (the "points nowhere" part was already fixed by fe41b73; the rotated-page and crop-origin parts were still broken).
+- check.sh: PASS C1, PASS C2 (234 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), PASS C4, PASS C5, FAIL C6 (other bugs still open, expected).
+- Next: no verify lines left; H1 is the first open line.
