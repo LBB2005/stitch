@@ -513,3 +513,12 @@ BugScanM12Tests.swift:100: error: -[StitchTests.BugScanM12Tests testFailedMergeF
 - Test: BugScanM12Tests (2 tests) red -> green
 - check.sh: PASS C1, PASS C2 (267 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1…M11 and Verify H5 as missing; they're all in git log), PASS C5 (17 graded PASS), FAIL C6 (M12-M14 open before this commit, expected)
 - Next: M12 needs grading. The notification path isn't covered by the test (Notifier has no seam and the repro could only use existing API). The test reads the drawn screen with Vision on a white background (hosted SwiftUI exposes no accessibility tree here). Next open bug: M13.
+
+## RED M13
+Test: BugScanM13Tests (the real `OutputNameBlock` hosted in a window with its `FileNameField` focused, the way adding files focuses it; a real `AppModel`). A name the model changes while the field is mid-edit never reaches it, and typing sends the stale text back:
+```
+BugScanM13Tests.swift:86: error: -[StitchTests.BugScanM13Tests testANameChosenElsewhereReachesTheFieldAndSurvivesTyping] : XCTAssertEqual failed: ("Lecture 1–2.pdf") is not equal to ("Final.pdf") - the field still shows the old name after Save to…
+BugScanM13Tests.swift:90: error: -[StitchTests.BugScanM13Tests testANameChosenElsewhereReachesTheFieldAndSurvivesTyping] : XCTAssertTrue failed - typing one letter undid the Save to… name: Stitch will save as "Lecture 1–2.pdfx"
+BugScanM13Tests.swift:72: error: -[StitchTests.BugScanM13Tests testDroppingMoreFilesUpdatesTheFocusedField] : XCTAssertEqual failed: ("Lecture 1–2.pdf") is not equal to ("Lecture 1–3.pdf") - the field shows "Lecture 1–2.pdf" while Stitch will save as "Lecture 1–3.pdf"
+** TEST FAILED **
+```
