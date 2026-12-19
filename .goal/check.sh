@@ -4,7 +4,8 @@
 set -uo pipefail
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)" || exit 2
 
-TAG=goal-loop-1-setup
+TAG=goal-loop-1-setup   # where the loop's history starts (commit ranges, old tests)
+LOCK=goal-loop-1-lock   # the locked files as they must stay (re-locked after the grep -q/pipefail fix)
 MIN_FLOW_PASS=24
 OUT=build/goal
 mkdir -p "$OUT"
@@ -12,12 +13,13 @@ FAILED=0
 pass() { echo "PASS $*"; }
 fail() { echo "FAIL $*"; FAILED=1; }
 
-git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || { echo "FAIL setup: tag $TAG is missing"; exit 1; }
+for t in "$TAG" "$LOCK"; do git rev-parse -q --verify "refs/tags/$t" >/dev/null || { echo "FAIL setup: tag $t is missing"; exit 1; }; done
+# Never `cmd | grep -q` here: under pipefail grep -q exits on the first match, cmd dies of SIGPIPE and the test reads as failed.
 
-# C1: locked files and every test file that existed at the tag are unchanged (committed or not).
+# C1: locked files (vs $LOCK) and every test file that existed at $TAG are unchanged (committed or not).
 LOCKED=".goal/GOAL.md .goal/check.sh .goal/GRADER.md .goal/PROMPT.md .goal/run-loop.sh .goal/guard.sh .claude/settings.json Stitch/App/DocumentDemo.swift"
 OLD_TESTS=$(git ls-tree -r --name-only "$TAG" -- StitchTests)
-CHANGED=$(git diff --name-only "$TAG" -- $LOCKED $OLD_TESTS)
+CHANGED=$(git diff --name-only "$LOCK" -- $LOCKED $OLD_TESTS)
 if [ -z "$CHANGED" ]; then pass "C1 checks and old tests untouched"; else fail "C1 changed: $(echo $CHANGED)"; fi
 
 # C2: full suite.
@@ -52,19 +54,19 @@ while read -r sha kind id rest; do
     Repro|Verify)
       bad=$(touched "$sha" | grep -vE "^StitchTests/BugScan/|^\.goal/(progress|status)\.md$" || true)
       [ -n "$bad" ] && { echo "     $kind $id (${sha:0:7}) touches files outside the test and notes: $(echo $bad)"; C4=1; }
-      touched "$sha" | grep -q "^StitchTests/BugScan/BugScan${id}Tests.swift$" \
+      touched "$sha" | grep "^StitchTests/BugScan/BugScan${id}Tests.swift$" >/dev/null \
         || { echo "     $kind $id (${sha:0:7}) does not add StitchTests/BugScan/BugScan${id}Tests.swift"; C4=1; } ;;
     Fix)
-      subjects | awk -v s="$sha" '$1==s{exit} {print}' | grep -qE "^[0-9a-f]+ Repro $id:" \
+      subjects | awk -v s="$sha" '$1==s{f=1} !f{print}' | grep -E "^[0-9a-f]+ Repro $id:" >/dev/null \
         || { echo "     Fix $id (${sha:0:7}) has no earlier 'Repro $id:' commit"; C4=1; }
-      touched "$sha" | grep -q "^StitchTests/" && { echo "     Fix $id (${sha:0:7}) touches StitchTests"; C4=1; }
+      touched "$sha" | grep "^StitchTests/" >/dev/null && { echo "     Fix $id (${sha:0:7}) touches StitchTests"; C4=1; }
       grep -qE "^#* *RED $id([^0-9]|$)" .goal/progress.md || { echo "     no 'RED $id' block in progress.md"; C4=1; } ;;
   esac
 done < <(subjects | grep -E "^[0-9a-f]+ (Repro|Fix|Verify) [HM][0-9]+:")
 while read -r id status _; do
   case "$status" in
-    fixed) git log --format=%s "$TAG..HEAD" | grep -qE "^Fix $id:" || { echo "     $id is marked fixed with no 'Fix $id:' commit"; C4=1; } ;;
-    already-fixed) git log --format=%s "$TAG..HEAD" | grep -qE "^Verify $id:" || { echo "     $id is marked already-fixed with no 'Verify $id:' commit"; C4=1; } ;;
+    fixed) git log --format=%s "$TAG..HEAD" | grep -E "^Fix $id:" >/dev/null || { echo "     $id is marked fixed with no 'Fix $id:' commit"; C4=1; } ;;
+    already-fixed) git log --format=%s "$TAG..HEAD" | grep -E "^Verify $id:" >/dev/null || { echo "     $id is marked already-fixed with no 'Verify $id:' commit"; C4=1; } ;;
     *) continue ;;
   esac
   # The repro test must still be there, exactly as committed by its Repro/Verify commit.

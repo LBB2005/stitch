@@ -9,7 +9,7 @@ GOAL: Every open High and Medium bug in docs/audits/BUG-SCAN.md is either
 
 CRITERIA (all must pass; .goal/check.sh prints one line per criterion)
 | #  | Assertion | Proof | Tier |
-| C1 | The checks and old tests are untouched | git diff against tag goal-loop-1-setup is empty for the locked files and every StitchTests file that existed at the tag | script |
+| C1 | The checks and old tests are untouched | git diff against tag goal-loop-1-lock is empty for the locked files and every StitchTests file that existed at tag goal-loop-1-setup | script |
 | C2 | Full suite green | scripts/test.sh CODE_SIGN_IDENTITY=- ends "** TEST SUCCEEDED **" | script |
 | C3 | App flow still works | -StitchDemo app-flow: at least 24 PASS lines, no FAIL | script |
 | C4 | Repro first, then fix | every "Fix <ID>:" commit follows a "Repro <ID>:" commit that only added the test (StitchTests/BugScan/BugScan<ID>Tests.swift); the fix touches no StitchTests file; progress.md has a "RED <ID>" block with the failing output | script |
@@ -38,3 +38,5 @@ BLOCKED: mark the bug blocked and move on if it can't be reproduced, if the fix
 - **Fix commit:** `Fix H1: <what changed>`. Touches `Stitch/` and the two `.goal` notes, never `StitchTests/`. Sets the status line to `fixed`. If the grader fails it, the next fix is another `Fix H1:` commit.
 - **Verify commit** (status `verify`): `Verify H3: <what the test shows>`. Adds the repro test, which passes, and sets the status to `already-fixed` with the commit that fixed it. If the test fails, the bug is real: the status becomes `open` and the bug goes through Repro and Fix.
 - **Blocked:** set the status to `blocked <reason>` and write the reason in progress.md.
+
+AMENDMENT (2026-12-19, after the first run): check.sh read `git log | grep -q` under pipefail, so in a terminal C4 failed on commits that exist (grep exits early, git dies of SIGPIPE). Fixed without changing what C4 checks; the locked files were re-locked at tag `goal-loop-1-lock`. `goal-loop-1-setup` still marks where the loop's history starts.

@@ -6,6 +6,7 @@ set -uo pipefail
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)" || exit 2
 
 TAG=goal-loop-1-setup
+LOCK=goal-loop-1-lock
 BRANCH=goal/bug-scan-1
 MAX=${MAX_PASSES:-25}; BUDGET=${PASS_BUDGET:-5}; GRADE_BUDGET=${GRADE_BUDGET:-2}
 LOG=build/goal/run.log
@@ -14,12 +15,12 @@ mkdir -p build/goal .goal/grades
 
 say() { echo "$*" | tee -a "$LOG"; }
 [ "$(git branch --show-current)" = "$BRANCH" ] || { echo "Switch to $BRANCH first."; exit 2; }
-git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || { echo "Tag $TAG is missing."; exit 2; }
+for t in "$TAG" "$LOCK"; do git rev-parse -q --verify "refs/tags/$t" >/dev/null || { echo "Tag $t is missing."; exit 2; }; done
 command -v claude >/dev/null || { echo "claude is not on PATH."; exit 2; }
 
 locks_ok() {
   local old; old=$(git ls-tree -r --name-only "$TAG" -- StitchTests)
-  git diff --quiet "$TAG" -- $LOCKED $old
+  git diff --quiet "$LOCK" -- $LOCKED $old
 }
 
 # Grades every fixed or already-fixed bug whose latest Fix/Verify commit has no grade yet.
@@ -57,13 +58,13 @@ report() {
   say "Passes: $2"
   say "$(grep -E '^[HM][0-9]+ ' .goal/status.md | awk '{print $2}' | sort | uniq -c | tr '\n' ' ')"
   [ -f build/goal/check.txt ] && cat build/goal/check.txt | tee -a "$LOG"
-  say "Checks untouched since $TAG: $(locks_ok && echo yes || echo NO)"
+  say "Checks untouched since $LOCK: $(locks_ok && echo yes || echo NO)"
   say "Log: $LOG   Notes: .goal/progress.md   Grades: .goal/grades/"
 }
 
 idle=0
 for i in $(seq 1 "$MAX"); do
-  locks_ok || { report "STOPPED (a locked check or old test was changed; see git diff $TAG)" "$((i-1))"; exit 1; }
+  locks_ok || { report "STOPPED (a locked check or old test was changed; see git diff $LOCK)" "$((i-1))"; exit 1; }
   before=$(git rev-parse HEAD)
   say ""; say "=== pass $i of $MAX  $(date '+%H:%M') ==="
   claude -p --permission-mode auto --max-budget-usd "$BUDGET" < .goal/PROMPT.md 2>&1 | tail -40 >> "$LOG"
