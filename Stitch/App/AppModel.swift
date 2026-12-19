@@ -46,6 +46,9 @@ final class AppModel {
     @ObservationIgnored private var nameEdited = false
     @ObservationIgnored private var returnScreen: Screen = .home
     @ObservationIgnored private var job: Task<Void, Never>?
+    /// The running job's id. A cancelled or replaced job no longer matches, so its late progress and its
+    /// completion are ignored and can't touch the screen of the job that runs now.
+    @ObservationIgnored private var jobID: UUID?
     @ObservationIgnored private var workDir: URL?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
 
@@ -394,13 +397,15 @@ final class AppModel {
                                   work: @escaping @Sendable (@escaping ProgressHandler) async throws -> T,
                                   done: @escaping @MainActor (T) -> Void) {
         job?.cancel()
+        let id = UUID()
+        jobID = id
         banner = nil
         progress = JobProgress(message: message, fraction: nil)
         returnScreen = screen
         go(.working)
         let handler: ProgressHandler = { [weak self] update in
             Task { @MainActor in
-                guard let self, self.screen == .working else { return }
+                guard let self, self.jobID == id, self.screen == .working else { return }
                 self.progress = update
             }
         }
@@ -411,11 +416,10 @@ final class AppModel {
             } onCancel: {
                 task.cancel()
             }
-            guard let self else { return }
-            if Task.isCancelled {
-                go(returnScreen, forward: false)
-                return
-            }
+            // Cancelled or replaced: cancelJob, startOver or the newer job already set the screen.
+            guard let self, self.jobID == id, !Task.isCancelled else { return }
+            jobID = nil
+            job = nil
             switch outcome {
             case .success(let value):
                 done(value)
@@ -430,6 +434,7 @@ final class AppModel {
     func cancelJob() {
         job?.cancel()
         job = nil
+        jobID = nil
         go(returnScreen, forward: false)
     }
 
@@ -449,6 +454,7 @@ final class AppModel {
     func startOver() {
         job?.cancel()
         job = nil
+        jobID = nil
         files = []
         prepared = [:]
         skipped = [:]

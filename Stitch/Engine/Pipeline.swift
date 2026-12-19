@@ -100,6 +100,7 @@ enum Pipeline {
         let outline = try PDFTools.assemble(pages, sources: sources, to: merged)
         let final = try finalizePDF(merged, outline: outline, options: options, workDir: workDir, progress: progress)
         let dest = OutputNaming.uniqueURL(in: options.folder, base: options.baseName, ext: "pdf")
+        try Task.checkCancellation()
         try FileManager.default.moveItem(at: final.url, to: dest)
 
         let fileCount = Set(pages.map(\.fileID)).count
@@ -118,13 +119,19 @@ enum Pipeline {
         let images = files.filter { $0.kind == .image(jpeg: false) }
         let folder = try outputFolder(count: images.count, options: options)
         var outputs: [URL] = []
-        for (n, file) in images.enumerated() {
-            try Task.checkCancellation()
-            progress(JobProgress(message: "Converting \(file.name)…", fraction: Double(n) / Double(images.count)))
-            let base = images.count == 1 ? options.baseName : file.baseName
-            let dest = OutputNaming.uniqueURL(in: folder, base: base, ext: "jpg")
-            try ImageConverter.writeJPEG(from: file.url, to: dest, stripLocation: options.stripLocation)
-            outputs.append(dest)
+        do {
+            for (n, file) in images.enumerated() {
+                try Task.checkCancellation()
+                progress(JobProgress(message: "Converting \(file.name)…", fraction: Double(n) / Double(images.count)))
+                let base = images.count == 1 ? options.baseName : file.baseName
+                let dest = OutputNaming.uniqueURL(in: folder, base: base, ext: "jpg")
+                try Task.checkCancellation()
+                try ImageConverter.writeJPEG(from: file.url, to: dest, stripLocation: options.stripLocation)
+                outputs.append(dest)
+            }
+        } catch is CancellationError {
+            discard(outputs, folder: folder, options: options)
+            throw CancellationError()
         }
         var result = JobResult(title: images.count == 1 ? "Converted 1 image" : "Converted \(images.count) images",
                                outputs: outputs, bytes: outputs.reduce(0) { $0 + PDFTools.size($1) })
@@ -145,6 +152,7 @@ enum Pipeline {
             try ImageConverter.writePDF(images: images.map(\.url), to: temp)
             let final = try finalizePDF(temp, outline: [], options: options, workDir: workDir, progress: progress)
             let dest = OutputNaming.uniqueURL(in: options.folder, base: options.baseName, ext: "pdf")
+            try Task.checkCancellation()
             try FileManager.default.moveItem(at: final.url, to: dest)
             var result = JobResult(title: images.count == 1 ? "Converted 1 image" : "Combined \(images.count) images",
                                    outputs: [dest], pageCount: final.pages, bytes: PDFTools.size(dest))
@@ -157,16 +165,22 @@ enum Pipeline {
         let folder = try outputFolder(count: images.count, options: options)
         var outputs: [URL] = []
         var searchable = true
-        for (n, file) in images.enumerated() {
-            try Task.checkCancellation()
-            progress(JobProgress(message: "Converting \(file.name)…", fraction: Double(n) / Double(images.count)))
-            let temp = workDir.appendingPathComponent("image-\(UUID().uuidString).pdf")
-            try ImageConverter.writePDF(images: [file.url], to: temp)
-            let final = try finalizePDF(temp, outline: [], options: options, workDir: workDir) { _ in }
-            searchable = searchable && final.searchable
-            let dest = OutputNaming.uniqueURL(in: folder, base: file.baseName, ext: "pdf")
-            try FileManager.default.moveItem(at: final.url, to: dest)
-            outputs.append(dest)
+        do {
+            for (n, file) in images.enumerated() {
+                try Task.checkCancellation()
+                progress(JobProgress(message: "Converting \(file.name)…", fraction: Double(n) / Double(images.count)))
+                let temp = workDir.appendingPathComponent("image-\(UUID().uuidString).pdf")
+                try ImageConverter.writePDF(images: [file.url], to: temp)
+                let final = try finalizePDF(temp, outline: [], options: options, workDir: workDir) { _ in }
+                searchable = searchable && final.searchable
+                let dest = OutputNaming.uniqueURL(in: folder, base: file.baseName, ext: "pdf")
+                try Task.checkCancellation()
+                try FileManager.default.moveItem(at: final.url, to: dest)
+                outputs.append(dest)
+            }
+        } catch is CancellationError {
+            discard(outputs, folder: folder, options: options)
+            throw CancellationError()
         }
         var result = JobResult(title: "Converted \(images.count) images", outputs: outputs, pageCount: images.count,
                                bytes: outputs.reduce(0) { $0 + PDFTools.size($1) })
@@ -254,11 +268,32 @@ enum Pipeline {
     // MARK: helpers
 
     /// Several outputs go into a new folder named after the output name; one goes straight into the folder.
+    /// The folder is this job's alone: if another job made one with the same name in between, the next free
+    /// name is taken, so a cancelled job deleting its folder never deletes another job's.
     private static func outputFolder(count: Int, options: JobOptions) throws -> URL {
         guard count > 1 else { return options.folder }
-        let folder = OutputNaming.uniqueURL(in: options.folder, base: options.baseName, ext: nil)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
+        var taken = Set<URL>()
+        while true {
+            let folder = OutputNaming.uniqueURL(in: options.folder, base: options.baseName, ext: nil) {
+                taken.contains($0) || FileManager.default.fileExists(atPath: $0.path)
+            }
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+                return folder
+            } catch let error as CocoaError where error.code == .fileWriteFileExists && taken.count < 100 {
+                taken.insert(folder)
+            }
+        }
+    }
+
+    /// A cancelled job takes back what it saved: the outputs it wrote, and the folder it made for them
+    /// (only if nothing else ended up in it). Never touches anything it didn't write.
+    private static func discard(_ outputs: [URL], folder: URL, options: JobOptions) {
+        let fm = FileManager.default
+        for url in outputs { try? fm.removeItem(at: url) }
+        guard folder.standardizedFileURL != options.folder.standardizedFileURL,
+              (try? fm.contentsOfDirectory(atPath: folder.path))?.isEmpty == true else { return }
+        try? fm.removeItem(at: folder)
     }
 
     static func reason(_ error: Error) -> String {

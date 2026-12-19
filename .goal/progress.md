@@ -90,3 +90,9 @@ BugScanH6Tests.swift:111: error: -[StitchTests.BugScanH6Tests testLateCancelDoes
 ** TEST FAILED **
 ```
 Cancel during OCR's last page still moves Merged.pdf into the save folder; a cancelled JPEG run keeps its new folder and the JPEGs written; Convert, Cancel, Convert: the first job's unwind sends the panel to Home while the second is still working.
+
+## Pass: H6 fixed
+- Changed: Stitch/App/AppModel.swift: `run` gives each job an id (`jobID`); progress updates and the completion are ignored once it no longer matches (cancelJob, startOver and a newer run all replace it), and a cancelled job just returns since cancelJob already navigated. Stitch/Engine/Pipeline.swift: `Task.checkCancellation()` right before every `moveItem` and `writeJPEG`; Convert to JPEG and per-image Convert to PDF delete the outputs they wrote and their new folder when cancelled (`discard`, folder only if empty); `outputFolder` creates its folder without intermediates and takes the next free name if it already exists, so two jobs never share a folder (the cancelled job's cleanup was deleting the next job's folder).
+- Test: BugScanH6Tests.testCancelledMergeSavesNothing, testCancelledJPEGConversionLeavesNothingBehind, testLateCancelDoesNotDerailTheNextJob red -> green
+- check.sh: PASS C1, PASS C2 (244 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: it says Fix H2/H4/M7 and Verify H5 are missing, but `git log --oneline | grep` finds all four), PASS C5, FAIL C6 (other bugs still open, expected).
+- Next: a cancel that lands between the last check and `moveItem` can still save the file (tiny window; the panel ignores that job's result). Split from Done has no cleanup on cancel (PDFShrinker.split checks cancellation per part but keeps parts already written); the write-up didn't name it. M1 is the next open line.
