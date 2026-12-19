@@ -49,7 +49,7 @@ struct PagesPanel: View {
 
     private static let sidePadding: CGFloat = 14
     private static let gap: CGFloat = 12
-    private static let minThumb: CGFloat = 72
+    private static let minThumb: CGFloat = 68
 
     /// How many thumbnails fit across a panel `width` points wide (at least `minThumb` each).
     static func columns(forWidth width: CGFloat) -> Int {
