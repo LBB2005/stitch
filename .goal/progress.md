@@ -113,3 +113,14 @@ Cancel clicked after the merge saved its file but before the job got back to the
 - Test: BugScanM1Tests.testSuccessArrivingAfterCancelIsDropped and testLateCancelDoesNotDerailTheNextRun red -> green
 - check.sh: PASS C1, PASS C2 (246 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: it says Fix H2/H6/M7 and Verify H5/H7 are missing; `git log --oneline | grep` finds all five), PASS C5, FAIL C6 (other bugs still open, expected).
 - Next: if the MergeJob itself is released mid-run (weak self is nil) its result is kept and not opened, as before. M2 is the next open line.
+
+## RED M2
+```
+BugScanM2Tests.swift:56: error: -[StitchTests.BugScanM2Tests testSaveAndRebuildStillWorkAfterTheOriginalIsDeleted] : XCTAssertNil failed: "cannot open …/Lease.pdf: No such file or directory" - the rebuild failed once the original was gone
+BugScanM2Tests.swift:57: error: -[StitchTests.BugScanM2Tests testSaveAndRebuildStillWorkAfterTheOriginalIsDeleted] : XCTAssertTrue failed - the viewer never got the edit: ["Lease page 1", "Lease page 2", "Lease page 3"]
+BugScanM2Tests.swift:61: error: -[StitchTests.BugScanM2Tests testSaveAndRebuildStillWorkAfterTheOriginalIsDeleted] : XCTAssertNoThrow failed: threw error "mupdf("cannot open …/Lease.pdf: No such file or directory")" - Save Copy failed once the original was gone
+BugScanM2Tests.swift:63: error: -[StitchTests.BugScanM2Tests testSaveAndRebuildStillWorkAfterTheOriginalIsDeleted] : XCTUnwrap failed: expected non-nil value of type "URL"
+BugScanM2Tests.swift:84: error: -[StitchTests.BugScanM2Tests testSaveAppliesEditsToWhatWasOpenedNotToAReplacedOriginal] : failed: caught error: "mupdf("cannot find page 2 in page tree")"
+** TEST FAILED **
+```
+With the original deleted after open, the rebuild and Save Copy both fail ("cannot open …/Lease.pdf"). With the original replaced by a 1-page PDF, Save Copy applies a page-2 edit to the new file and fails.
