@@ -73,13 +73,14 @@ extension DocumentWindowController {
         session.duplicatePages(ids)
     }
 
-    /// Finishes any typing first, so it's its own change and never part of the page action's undo step: an
-    /// inline editor commits (an empty new text box goes), and a form field being typed in keeps its value.
+    /// Finishes any typing first, as its own undo step, never part of the page action's: an inline editor
+    /// commits (an empty new text box goes), and a form field being typed in keeps its value.
     private func endEditingForPages() {
         pdfView.commitEditing()
         if let field = window?.firstResponder as? NSView, field !== pdfView, field.isDescendant(of: pdfView) {
             window?.makeFirstResponder(pdfView)
         }
+        session.beginNewUndoStep()
     }
 
     /// "Deleted page 3 and its signature. ⌘Z to undo." for the overlays that went with deleted pages (display
@@ -306,6 +307,7 @@ extension DocumentWindowController {
     /// With no page, it goes where you last clicked (or mid-page). Dropped on a spot it fits the spot.
     func place(_ item: PlaceItem, page: Int? = nil, at point: CGPoint? = nil, into explicitSpot: CGRect? = nil) {
         pdfView.commitEditing()
+        guard !refusedWhilePagesPending() else { return }
         let spot = explicitSpot ?? {
             guard let page, let point else { return nil }
             return self.spot(for: item, page: page, at: point)
@@ -359,6 +361,8 @@ extension DocumentWindowController {
 
     /// An overlay sized and positioned for a spot, a point, or where you last clicked.
     func overlay(_ kind: Overlay.Kind, natural: CGSize, page: Int?, point: CGPoint?, spot: CGRect?) -> Overlay? {
+        // Touch ID may have taken a while: the pages could be on their way by now.
+        guard !refusedWhilePagesPending() else { return nil }
         guard let page, let pdfPage = pdfView.document?.page(at: page) else {
             guard let p = pdfView.placement(upright: natural) else { return nil }
             return Overlay(page: p.page, rect: p.rect, rotation: p.rotation, kind: kind)
@@ -626,6 +630,7 @@ extension DocumentWindowController {
         let f = ui.find
         guard let i = f.current, f.results.indices.contains(i) else { return }
         pdfView.commitEditing()
+        guard !refusedWhilePagesPending() else { return }
         let result = f.results[i]
         guard let t = target(of: result) else {
             return showToast(session.blocks(onPage: result.page).isEmpty
@@ -646,6 +651,7 @@ extension DocumentWindowController {
         let f = ui.find
         guard !f.results.isEmpty else { return }
         pdfView.commitEditing()
+        guard !refusedWhilePagesPending() else { return }
         var seen = Set<String>()
         var changes: [(text: String, block: TextBlock, existing: TextEdit?)] = []
         var count = 0, skipped = 0

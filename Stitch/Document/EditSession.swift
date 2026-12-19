@@ -152,6 +152,15 @@ final class EditSession {
         undoManager.groupingLevel == 0 ? undoGroup + 1 : undoGroup
     }
 
+    /// Ends the undo step the current event has open (`groupsByEvent`) and opens the next, so what follows undoes
+    /// on its own: a page action after the typing it finished. `UndoManager` closes the new one at the end of
+    /// this pass of the run loop, as it would have closed the first.
+    func beginNewUndoStep() {
+        guard undoManager.groupsByEvent, undoManager.groupingLevel == 1 else { return }
+        undoManager.endUndoGrouping()
+        undoManager.beginUndoGrouping()
+    }
+
     /// Runs `body` as one undo step and one History entry ("Initial all", "Replace All").
     func batch(_ action: String, summary: String, kind: HistoryEntry.Kind, page: Int? = nil, _ body: () -> Void) {
         undoManager.beginUndoGrouping()

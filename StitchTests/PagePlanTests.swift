@@ -726,10 +726,12 @@ final class PageActionTests: XCTestCase {
         let ov = note(page: 0)
         step(c.session) { c.session.add(ov, actionName: "Text Box") }
         XCTAssertEqual(drawnPage(c, ov.id), 0)
+        var drawnBefore: Int?
         await swapped(c) {
             step(c.session) { c.movePages([id(c.session, at: 0)], to: 3) }
-            XCTAssertEqual(drawnPage(c, ov.id), 0, "drawn where it is until the rearranged pages arrive")
+            drawnBefore = drawnPage(c, ov.id)
         }
+        XCTAssertEqual(drawnBefore, 0, "drawn where it is until the rearranged pages arrive")
         XCTAssertEqual(drawnPage(c, ov.id), 2)
         XCTAssertTrue(c.pdfView.document?.page(at: 2)?.string?.contains("Wait page 1") == true)
         XCTAssertEqual(c.ui.shownPlan, c.session.plan)
@@ -770,6 +772,90 @@ final class PageActionTests: XCTestCase {
         XCTAssertEqual(c.session.overlays.map(\.page), [1])
         XCTAssertEqual(drawnPage(c, ov.id), 1)
         XCTAssertTrue(toast?.hasPrefix("Couldn't rearrange the pages") == true, toast ?? "no toast")
+    }
+
+    /// Waits for the next failed rebuild, after the window has handled it; returns the toast it showed.
+    private func failed(_ c: DocumentWindowController, _ change: () -> Void) async -> String? {
+        let done = expectation(description: "rebuild failed")
+        let report = c.session.onError
+        var toast: String?
+        c.session.onError = { message in
+            c.session.onError = report
+            report?(message)
+            toast = c.ui.toast?.text
+            done.fulfill()
+        }
+        change()
+        await fulfillment(of: [done], timeout: 20)
+        return toast
+    }
+
+    func testEditsWaitForTheRearrangedPages() async throws {
+        let c = try window(fx.textPDF("Hold.pdf", pages: 3, label: "Hold"))
+        defer { c.close() }
+        let spot = CGPoint(x: 200, y: 400)
+        var held = false, placed: [Overlay] = [], toast: String?
+        await swapped(c) {
+            step(c.session) { c.movePages([id(c.session, at: 0)], to: 3) }
+            held = c.pdfView.editsHeld()
+            step(c.session) {
+                c.placeTextBox(page: 0, at: spot, text: "Hi")
+                c.insertText("Hi", actionName: "Text")
+                c.place(.date, page: 0, at: spot)
+            }
+            placed = c.session.overlays
+            toast = c.ui.toast?.text
+        }
+        XCTAssertTrue(held)
+        XCTAssertTrue(placed.isEmpty, "nothing lands on a page by the old page numbers")
+        XCTAssertEqual(toast, "One moment: the pages are still being rearranged")
+        XCTAssertFalse(c.pdfView.editsHeld())
+        c.placeTextBox(page: 0, at: spot, text: "Hi", select: false)
+        XCTAssertEqual(c.session.overlays.map(\.page), [0])
+    }
+
+    func testFailureAfterTwoPageActionsGoesBackToTheShownPages() async throws {
+        let url = fx.textPDF("Two.pdf", pages: 3, label: "Two")
+        let c = try window(url)
+        defer { c.close() }
+        try FileManager.default.removeItem(at: url)
+        let toast = await failed(c) {
+            step(c.session) { c.movePages([id(c.session, at: 0)], to: 3) }
+            step(c.session) { c.rotatePages([id(c.session, at: 0)], by: 90) }
+            c.session.undoManager.undo()
+        }
+        XCTAssertEqual(c.session.plan, c.ui.shownPlan, "the move is undone too")
+        XCTAssertFalse(c.pdfView.editsHeld())
+        XCTAssertTrue(toast?.hasPrefix("Couldn't rearrange the pages, so it was undone") == true, toast ?? "no toast")
+    }
+
+    func testFailureAfterUndoRedoesThePageAction() async throws {
+        let url = fx.textPDF("Back.pdf", pages: 3, label: "Back")
+        let c = try window(url)
+        defer { c.close() }
+        await swapped(c) { step(c.session) { c.deletePages([id(c.session, at: 0)]) } }
+        try FileManager.default.removeItem(at: url)
+        let toast = await failed(c) { c.session.undoManager.undo() }
+        XCTAssertEqual(c.session.pageCount, 2, "back to the pages shown")
+        XCTAssertEqual(c.session.plan, c.ui.shownPlan)
+        XCTAssertTrue(toast?.hasPrefix("Couldn't undo that, so it was redone") == true, toast ?? "no toast")
+    }
+
+    func testTypingBeforeAPageActionIsItsOwnUndoStep() async throws {
+        let c = try window(fx.textPDF("Type.pdf", pages: 3, label: "Type"))
+        defer { c.close() }
+        // As in the app: UndoManager groups each event's changes into one step.
+        c.session.undoManager.groupsByEvent = true
+        c.placeTextBox(page: 1, at: CGPoint(x: 200, y: 400), text: "Hi")
+        XCTAssertTrue(c.pdfView.isEditingText)
+        await swapped(c) { c.deletePages([id(c.session, at: 0)]) }
+        XCTAssertEqual(c.session.overlays.map(\.page), [0], "committed before the delete, then moved up with its page")
+        let entries = c.session.history.entries
+        XCTAssertEqual(entries.map(\.kind), [.text, .pages])
+        XCTAssertNotEqual(entries[0].group, entries[1].group)
+        await swapped(c) { c.session.undoManager.undo() }
+        XCTAssertEqual(c.session.pageCount, 3)
+        XCTAssertEqual(c.session.overlays.map(\.page), [1], "Undo takes back the delete, not the typing")
     }
 
     func testDeleteToastNamesWhatWentWithThePage() throws {

@@ -59,6 +59,11 @@ final class StitchPDFView: PDFView {
     /// For the drop preview: the upright size an item would get, and the spot it would fit into there.
     var placeSize: ((PlaceItem) -> CGSize?)?
     var placeTarget: ((PlaceItem, Int, CGPoint) -> CGRect?)?
+    /// True while the session's pages are rearranged but this view still shows the old ones: its page numbers
+    /// aren't the session's, so nothing is placed, moved or edited on a page until the new ones arrive.
+    var editsHeld: () -> Bool = { false }
+    /// Something was refused because of `editsHeld`.
+    var onHeld: (() -> Void)?
 
     /// Where the person last clicked on a page, for placing signatures "where you last clicked".
     private(set) var lastClick: (page: Int, point: CGPoint, time: Date)?
@@ -119,6 +124,7 @@ final class StitchPDFView: PDFView {
         let scale = scaleFactor
         let auto = autoScales
         annotationsByID = [:]
+        selectedItem = nil
         document = doc
         if keepPosition {
             if !auto { scaleFactor = scale }
@@ -149,6 +155,12 @@ final class StitchPDFView: PDFView {
             go(to: PDFDestination(page: page, at: destination.point))
         }
         syncOverlays()
+    }
+
+    /// The pages were rearranged: "where you last clicked" follows its page (or is forgotten with it).
+    func remapLastClick(_ page: (Int) -> Int?) {
+        guard let last = lastClick else { return }
+        lastClick = page(last.page).map { (page: $0, point: last.point, time: last.time) }
     }
 
     // MARK: overlays
@@ -358,6 +370,7 @@ final class StitchPDFView: PDFView {
         guard let item = PlaceItem.from(sender.draggingPasteboard) else { return super.performDragOperation(sender) }
         dropChrome.isHidden = true
         PlaceItem.dragging = nil
+        if editsHeld() { onHeld?(); return false }
         guard let (page, point) = dropPoint(sender) else { return false }
         lastClick = (page, point, Date())
         onPlaceItem?(item, page, point)
@@ -386,6 +399,12 @@ final class StitchPDFView: PDFView {
         }
         let index = doc.index(for: page)
         let pt = convert(p, to: page)
+        if editsHeld() {
+            // Scrolling, selecting text and form fields still work; anything that starts a change waits.
+            let starts: Bool = if case .select = tool { page.annotation(at: pt) is OverlayAnnotation } else { true }
+            if starts { onHeld?(); return }
+            return super.mouseDown(with: event)
+        }
         lastClick = (index, pt, Date())
         if case .place(let item) = tool {
             select(nil)
@@ -533,6 +552,15 @@ final class StitchPDFView: PDFView {
     override func mouseUp(with event: NSEvent) {
         guard let drag else { return super.mouseUp(with: event) }
         self.drag = nil
+        if editsHeld() {
+            // The pages were rearranged mid-drag: put it back rather than write an old page number.
+            switch drag {
+            case .move(let ov, _), .resize(let ov, _, _): preview(ov)
+            case .item: endLift()
+            }
+            onHeld?()
+            return
+        }
         let (original, name): (Overlay, String)
         switch drag {
         case .move(let ov, _): (original, name) = (ov, "Move")
@@ -580,7 +608,7 @@ final class StitchPDFView: PDFView {
 
     override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
-        guard tool == .editText, editor == nil, let session, let doc = document else { return }
+        guard tool == .editText, editor == nil, !editsHeld(), let session, let doc = document else { return }
         let p = convert(event.locationInWindow, from: nil)
         guard let page = page(for: p, nearest: false) else { return hoverChrome.isHidden = true }
         let index = doc.index(for: page)
@@ -609,6 +637,10 @@ final class StitchPDFView: PDFView {
     // MARK: keyboard
 
     override func keyDown(with event: NSEvent) {
+        if editsHeld(), selectedItem != nil || selectedID != nil {
+            onHeld?()
+            return
+        }
         if let item = selectedItem, let session, selectedID == nil {
             switch event.keyCode {
             case 51, 117: // Delete, Forward Delete

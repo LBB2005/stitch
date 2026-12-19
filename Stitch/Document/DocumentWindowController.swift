@@ -92,7 +92,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     /// Every form value the viewer has shown (field name → value), kept across whole-document swaps: a value
     /// typed on a page that's deleted is still here when Undo brings the page back.
     var typedForm: [String: String] = [:]
-    /// A failed page action was just undone; its rebuild failing too needs no second message.
+    /// History's cursor when the viewer last got its pages: going back (or forward) there gives the plan it shows.
+    private var shownPosition = 0
+    /// History was just walked back to the pages shown; that walk's own rebuild failing needs no second message.
     private var rolledBack = false
     private var toolbarDelegate: DocumentToolbar?
     private var toastTask: Task<Void, Never>?
@@ -140,6 +142,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             baselineForm = FormBridge.values(in: doc)
         }
         pdfView.syncOverlays()
+        shownPosition = session.history.cursor
         wireCallbacks()
 
         let toolbar = DocumentToolbar(controller: self)
@@ -209,6 +212,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             refreshFind()
         }
         session.onPagesChanged = { [weak self] url in self?.swapInPages(url) }
+        pdfView.editsHeld = { [weak self] in self?.pagesPending ?? false }
+        pdfView.onHeld = { [weak self] in _ = self?.refusedWhilePagesPending() }
         session.onError = { [weak self] in self?.rebuildFailed($0) }
         session.onOverflow = { [weak self] in self?.showToast("The new text is longer and now overlaps other content") }
         pdfView.onSelectionChanged = { [weak self] _ in self?.refreshSelection() }
@@ -266,10 +271,18 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     /// A page action changed the plan and its rebuilt document hasn't arrived yet.
     var pagesPending: Bool { session.plan != ui.shownPlan }
 
+    /// Until the rearranged pages arrive, the viewer's page numbers aren't the session's, so nothing new is put on
+    /// a page or edited there: says so and returns true.
+    func refusedWhilePagesPending() -> Bool {
+        guard pagesPending else { return false }
+        showToast("One moment: the pages are still being rearranged")
+        return true
+    }
+
     /// Swaps in a working copy whose pages were rearranged: typed form values carried over, the overlays
     /// drawn on their new pages, and the viewer kept on the page it showed (or the one after it, if that's gone).
     private func swapInPages(_ url: URL) {
-        guard let doc = PDFDocument(url: url) else { return }
+        guard let doc = PDFDocument(url: url) else { return rebuildFailed("the rearranged pages couldn't be opened") }
         if doc.isLocked, let pw = session.password { doc.unlock(withPassword: pw) }
         typedForm.merge(currentForm()) { $1 }
         let changes = FormBridge.changes(typedForm, from: baselineForm)
@@ -281,7 +294,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         let next = session.plan
         let target = Self.page(following: old.slot(at: pdfView.currentPageIndex)?.id, from: old, to: next)
         ui.shownPlan = next
+        shownPosition = session.history.cursor
         pdfView.show(doc, keepPosition: true, onPage: target)
+        pdfView.remapLastClick { Self.page(following: old.slot(at: $0)?.id, exactly: true, from: old, to: next) }
         thumbnailOverlays = session.overlays
         thumbnails.invalidateAll()
         window?.subtitle = next.slots.count == 1 ? "1 page" : "\(next.slots.count) pages"
@@ -294,26 +309,55 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         refreshFieldMatches()
     }
 
-    /// Where a slot shown in `old` is in `next`; if it's gone, the nearest page after it that's left (else before).
-    static func page(following id: UUID?, from old: PagePlan, to next: PagePlan) -> Int? {
+    /// Where a slot shown in `old` is in `next`; if it's gone, the nearest page after it that's left (else
+    /// before), or nil when `exactly`.
+    static func page(following id: UUID?, exactly: Bool = false, from old: PagePlan, to next: PagePlan) -> Int? {
         guard let id, let at = old.index(of: id) else { return nil }
-        let order = [at] + (1..<max(old.slots.count, 1)).flatMap { [at + $0, at - $0] }
+        let order = [at] + (exactly ? [] : (1..<max(old.slots.count, 1)).flatMap { [at + $0, at - $0] })
         return order.lazy.compactMap { old.slot(at: $0).flatMap { next.index(of: $0.id) } }.first
     }
 
-    /// A rebuild failed. After a page action that leaves the overlays placed for pages the viewer doesn't
-    /// show, so the action is undone (when it's the newest change), putting the plan back to what's shown.
+    /// A rebuild failed. With page changes pending, the overlays sit on pages the viewer doesn't show, so History
+    /// is walked back (or forward) to where the viewer last got its pages, which puts the plan it shows back.
     private func rebuildFailed(_ message: String) {
+        let quiet = rolledBack
+        rolledBack = false
         guard pagesPending else {
-            if !rolledBack { showToast("Couldn't apply the edit: \(message)") }
-            rolledBack = false
+            if !quiet { showToast("Couldn't apply the edit: \(message)") }
             return
         }
-        showToast("Couldn't rearrange the pages: \(message)")
-        // Not after an undo or redo: the plan is then one the person went back or forward to, not a new change.
-        guard session.history.applied.last?.kind == .pages, !session.history.canRedo, session.undoManager.canUndo else { return }
-        rolledBack = true
-        session.undoManager.undo()
+        let history = session.history
+        let back = history.cursor > shownPosition
+        let what = history.cursor < shownPosition ? "undo that"
+            : history.applied.last?.kind == .pages ? "rearrange the pages" : "apply the edit"
+        let moved = returnToShownPages(back: back)
+        rolledBack = moved
+        if !pagesPending {
+            showToast("Couldn't \(what), so it was \(back ? "undone" : "redone"): \(message)")
+        } else if !quiet || moved {
+            // History no longer reaches the pages shown (a change was made after undoing past them).
+            showToast("Couldn't \(what): \(message)")
+        }
+    }
+
+    /// Undoes (or redoes) toward `shownPosition` while the plan differs from the one shown. Moves one way only,
+    /// at most once per History entry, so it always ends. Returns whether it moved at all.
+    private func returnToShownPages(back: Bool) -> Bool {
+        let undo = session.undoManager
+        var moved = false
+        for _ in 0...session.history.entries.count where pagesPending {
+            let before = session.history.cursor
+            if back {
+                guard before > shownPosition, undo.canUndo else { break }
+                undo.undo()
+            } else {
+                guard before < shownPosition, undo.canRedo else { break }
+                undo.redo()
+            }
+            guard session.history.cursor != before else { break }
+            moved = true
+        }
+        return moved
     }
 
     // MARK: messages
@@ -363,7 +407,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func placeTextBox(page: Int, at point: CGPoint, text: String = "", select edit: Bool = true) {
-        guard let pdfPage = pdfView.document?.page(at: page) else { return }
+        guard !refusedWhilePagesPending(), let pdfPage = pdfView.document?.page(at: page) else { return }
         var box = TextBox(text: text)
         box.fontSize = 12
         let rotation = pdfPage.rotation
@@ -383,6 +427,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
 
     /// Drops a text box with this text where you last clicked (or mid-page) and selects it.
     func insertText(_ text: String, actionName: String) {
+        guard !refusedWhilePagesPending() else { return }
         let box = TextBox(text: text)
         guard let spot = pdfView.placement(upright: box.naturalSize) else { return }
         let overlay = Overlay(page: spot.page, rect: spot.rect, rotation: spot.rotation, kind: .text(box))
