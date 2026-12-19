@@ -148,9 +148,7 @@ private struct PageThumb: View {
             .padding(.bottom, 6)
     }
 
-    /// A fixed orange rather than `Color.orange`: the badge sits on a white page in both themes, and the
-    /// window snapshot (`winshot.sh`) draws the system orange fill white, which hid the badge.
-    private static let todoOrange = Color(red: 1, green: 0.58, blue: 0)
+    private static let todoOrange = Color(nsColor: .systemOrange)
 
     @ViewBuilder private func todoBadge(_ todo: String?) -> some View {
         if let todo {
