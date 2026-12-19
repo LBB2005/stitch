@@ -404,3 +404,14 @@ Test: BugScanM4Tests.testStitchsInvisibleOCRTextIsNotEditable (a scan made searc
 - Test: BugScanM4Tests.testStitchsInvisibleOCRTextIsNotEditable red -> green (testTypedTextStaysEditable green throughout)
 - check.sh: PASS C1, PASS C2 (249 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1/H2/H4/H6/M3/M7 and Verify H5 as missing; they're all in git log), PASS C5 (10 graded PASS), FAIL C6 (other bugs still open, expected)
 - Next: M4 needs grading. Replace on a searchable scan now gets the "This page is a scan" toast (no visible block to target), which is what M4 asks for. Next open bug: M5.
+
+## RED M5
+Test: BugScanM5Tests.testRotatedSignatureSpotMatchesTheUprightOne ("Signature: ________" at (72, 300) as shown, on a plain page and on a /Rotate 90 page, through DocumentWindowController.refreshTodo; spots compared as shown). Unrotated the spot sits on the underscores, 28 pt tall; rotated it's the whole line, ~6 pt tall:
+```
+BugScanM5Tests.swift:68: error: XCTAssertEqualWithAccuracy failed: ("5.89473684210526") is not equal to ("28.0") +/- ("0.5") - spot on the rotated page as shown: (72.0, 296.7799987792969, 130.0040283203125, 5.89473684210526)
+BugScanM5Tests.swift:69: error: XCTAssertGreaterThan failed: ("72.0") is not greater than ("120.0") - the spot covers the label
+BugScanM5Tests.swift:70: error: XCTAssertEqualWithAccuracy failed: ("72.0") is not equal to ("147.26549008018094") +/- ("2.0") - rotated vs upright (147.27, 296.78, 54.74, 28.0)
+BugScanM5Tests.swift:72: error: XCTAssertEqualWithAccuracy failed: ("130.0040283203125") is not equal to ("54.73853824013156") +/- ("2.0")
+** TEST FAILED **
+```
+(testUnrotatedSignatureSpotSitsOnTheUnderscores passes.)
