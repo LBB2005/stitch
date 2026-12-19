@@ -56,6 +56,14 @@ struct PagesPanel: View {
         max(1, Int((width - 2 * sidePadding + gap) / (minThumb + gap)))
     }
 
+    /// The to-do badge's text for a page's open to-dos, or nil when there are none.
+    static func todoTag(_ open: [TodoItem]) -> String? {
+        if open.contains(where: { $0.kind == .signature }) { return "Sign here" }
+        if open.contains(where: { $0.kind == .initials }) { return "Initials to do" }
+        if !open.isEmpty { return "\(open.count) to fill in" }
+        return nil
+    }
+
     var body: some View {
         let count = controller.pdfView.document?.pageCount ?? controller.session.pageCount
         PanelScaffold(title: "Pages") {
@@ -99,7 +107,7 @@ private struct PageThumb: View {
         let changes = session.overlays.filter { $0.page == index }.count + session.textEdits.filter { $0.page == index }.count
             + session.moves.filter { $0.page == index }.count
         let open = ui.todo.filter { $0.page == index && !$0.done }
-        let todo = tag(open)
+        let todo = PagesPanel.todoTag(open)
         Button {
             controller.goToPage(index)
         } label: {
@@ -119,48 +127,53 @@ private struct PageThumb: View {
                     .strokeBorder(current ? Color.accentColor : .clear, lineWidth: 2.5)
                     .padding(-4)
             )
-            .overlay(alignment: .bottom) {
-                Text("\(index + 1)")
-                    .font(.system(size: 10, weight: current ? .semibold : .regular, design: .monospaced))
-                    .foregroundStyle(current ? Color.accentColor : Color.black.opacity(0.7))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    // The page is always white, so the capsule is too: the same in light and dark.
-                    .background(Color.white.opacity(0.92), in: Capsule())
-                    .overlay(Capsule().strokeBorder(.black.opacity(0.12), lineWidth: 0.5))
-                    .padding(.bottom, 6)
-            }
-            .overlay(alignment: .topTrailing) {
-                if let todo {
-                    Image(systemName: "pencil.and.scribble")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 20, height: 20)
-                        .background(Color.orange, in: Circle())
-                        .help(todo)
-                        .padding(5)
-                }
-            }
-            .overlay(alignment: .topLeading) {
-                if changes > 0 {
-                    Circle()
-                        .fill(Color.accentColor)
-                        .frame(width: 6, height: 6)
-                        .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1))
-                        .help(changes == 1 ? "1 change" : "\(changes) changes")
-                        .padding(7)
-                }
-            }
+            .overlay(alignment: .bottom) { numberCapsule(current) }
+            .overlay(alignment: .topTrailing) { todoBadge(todo) }
+            .overlay(alignment: .topLeading) { changeDot(changes) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Page \(index + 1)\(changes > 0 ? ", \(changes) changes" : "")\(todo.map { ", \($0)" } ?? "")")
     }
 
-    private func tag(_ open: [TodoItem]) -> String? {
-        if open.contains(where: { $0.kind == .signature }) { return "Sign here" }
-        if open.contains(where: { $0.kind == .initials }) { return "Initials to do" }
-        if !open.isEmpty { return "\(open.count) to fill in" }
-        return nil
+    private func numberCapsule(_ current: Bool) -> some View {
+        Text("\(index + 1)")
+            .font(.system(size: 10, weight: current ? .semibold : .regular, design: .monospaced))
+            .foregroundStyle(current ? Color.accentColor : Color.black.opacity(0.7))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            // The page is always white, so the capsule is too: the same in light and dark.
+            .background(Color.white.opacity(0.92), in: Capsule())
+            .overlay(Capsule().strokeBorder(.black.opacity(0.12), lineWidth: 0.5))
+            .padding(.bottom, 6)
+    }
+
+    /// A fixed orange rather than `Color.orange`: the badge sits on a white page in both themes, and the
+    /// window snapshot (`winshot.sh`) draws the system orange fill white, which hid the badge.
+    private static let todoOrange = Color(red: 1, green: 0.58, blue: 0)
+
+    @ViewBuilder private func todoBadge(_ todo: String?) -> some View {
+        if let todo {
+            ZStack {
+                Circle().fill(Self.todoOrange)
+                Image(systemName: "pencil.and.scribble")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: 20, height: 20)
+            .help(todo)
+            .padding(5)
+        }
+    }
+
+    @ViewBuilder private func changeDot(_ changes: Int) -> some View {
+        if changes > 0 {
+            Circle()
+                .fill(Color.accentColor)
+                .frame(width: 6, height: 6)
+                .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1))
+                .help(changes == 1 ? "1 change" : "\(changes) changes")
+                .padding(7)
+        }
     }
 }

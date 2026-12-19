@@ -267,4 +267,14 @@ final class SidebarTests: XCTestCase {
         XCTAssertEqual(PagesPanel.columns(forWidth: 404), 4)   // 460 pt
         XCTAssertEqual(PagesPanel.columns(forWidth: 464), 5)   // 520 pt
     }
+
+    func testPagesTodoTag() {
+        func item(_ kind: TodoItem.Kind) -> TodoItem {
+            TodoItem(kind: kind, page: 1, rect: .zero, label: "x", done: false, fieldName: nil)
+        }
+        XCTAssertNil(PagesPanel.todoTag([]))
+        XCTAssertEqual(PagesPanel.todoTag([item(.initials)]), "Initials to do")
+        XCTAssertEqual(PagesPanel.todoTag([item(.initials), item(.signature)]), "Sign here")
+        XCTAssertEqual(PagesPanel.todoTag([item(.date), item(.field)]), "2 to fill in")
+    }
 }
