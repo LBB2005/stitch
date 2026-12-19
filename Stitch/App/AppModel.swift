@@ -257,6 +257,8 @@ final class AppModel {
             guard let self else { return }
             prepared.merge(value.prepared) { $1 }
             skipped.merge(value.skipped) { $1 }
+            // A file left out last time and prepared on this retry (LibreOffice installed since) isn't left out now.
+            for id in value.prepared.keys { skipped[id] = nil }
             if orderedFiles.allSatisfy({ prepared[$0.id] == nil }) {
                 fail(message: "None of these files could be used: " + skipped.values.sorted().joined(separator: ", "))
             } else {

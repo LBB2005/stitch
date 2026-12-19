@@ -23,5 +23,5 @@ M10 fixed AutoFill.verdict says matched, excluded or no match; Fill My Info only
 M11 fixed Opening reads the pages' text in the background with its own MuPDFDocument and refreshes To-Do when it arrives; only the page on screen is read on the main thread
 M12 fixed Arrange and Done draw the error banner a failed Merge or Split comes back with; a failure with the panel closed posts a notification
 M13 fixed The focused filename field takes a name the model changed on its own (more files, Save to…) into its field editor; what it just sent up is left alone
-M14 open "Left out" warnings stay after the file was converted on a retry
+M14 fixed After a retry prepares a file, its old "Left out" entry is cleared, so Arrange, Done and Home stop listing it
 M15 blocked Needs Liam: should Back from Arrange keep page removals and the custom order? (scan says "may be intended")

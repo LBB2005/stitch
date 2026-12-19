@@ -537,3 +537,9 @@ BugScanM14Tests.swift:63: error: -[StitchTests.BugScanM14Tests testAFileConverte
 BugScanM14Tests.swift:68: error: -[StitchTests.BugScanM14Tests testAFileConvertedOnARetryIsNoLongerLeftOut] : XCTAssertEqual failed: ("["Lecture 2.pdf (couldn't be read)"]") is not equal to ("[]") - Done says Left out: ["Lecture 2.pdf (couldn't be read)"] though the file was merged
 ** TEST FAILED **
 ```
+
+## Pass: M14 fixed
+- Changed: Stitch/App/AppModel.swift (`startMerge`'s done): after merging the prepare result, every file it prepared is removed from `skipped`, so a file left out last time (no LibreOffice, unreadable) and converted on the retry no longer shows as "Left out" on Arrange, Done (the merge's `skipped` names) or its Home row. A file that fails again still gets its new reason.
+- Test: BugScanM14Tests.testAFileConvertedOnARetryIsNoLongerLeftOut red -> green
+- check.sh: PASS C1, PASS C2 (270 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1…M13 and Verify H5 as missing; they're all in git log), PASS C5 (19 graded PASS), FAIL C6 (M14 open before this commit; M2 and M15 blocked on Liam)
+- Next: M14 needs grading. After that, no bug is open or verify; only M2 and M15 remain, blocked on product decisions.
