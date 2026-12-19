@@ -29,14 +29,16 @@ final class PageThumbnails {
         return w > 0 ? h / w : 11 / 8.5
     }
 
-    /// The page drawn for a thumbnail `width` points wide (rendered at twice that, for Retina).
+    /// The page drawn for a thumbnail about `width` points wide. Rendered at twice the width rounded up to the
+    /// next 40 pt (Retina), so dragging the sidebar only redraws when it crosses a 40 pt step.
     func image(_ index: Int, width: CGFloat) -> NSImage? {
         _ = version(index)
-        if let hit = cache[index], hit.width == width { return hit.image }
+        let bucket = (width / 40).rounded(.up) * 40
+        if let hit = cache[index], hit.width == bucket { return hit.image }
         guard let page = pdfView?.document?.page(at: index) else { return nil }
-        let w = width * 2
+        let w = bucket * 2
         let image = page.thumbnail(of: NSSize(width: w, height: w * aspect(index)), for: .cropBox)
-        cache[index] = (width, image)
+        cache[index] = (bucket, image)
         return image
     }
 }
@@ -47,7 +49,7 @@ struct PagesPanel: View {
 
     private static let sidePadding: CGFloat = 14
     private static let gap: CGFloat = 12
-    private static let minThumb: CGFloat = 100
+    private static let minThumb: CGFloat = 72
 
     /// How many thumbnails fit across a panel `width` points wide (at least `minThumb` each).
     static func columns(forWidth width: CGFloat) -> Int {

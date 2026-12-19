@@ -261,9 +261,10 @@ final class SidebarTests: XCTestCase {
     }
 
     func testPagesGridColumns() {
-        XCTAssertEqual(PagesPanel.columns(forWidth: 278), 2)
-        XCTAssertEqual(PagesPanel.columns(forWidth: 240), 2)
-        XCTAssertEqual(PagesPanel.columns(forWidth: 400), 3)
-        XCTAssertEqual(PagesPanel.columns(forWidth: 520), 4)
+        // Panel widths: the sidebar minus its 56 pt icon rail.
+        XCTAssertEqual(PagesPanel.columns(forWidth: 184), 2)   // 240 pt sidebar
+        XCTAssertEqual(PagesPanel.columns(forWidth: 222), 2)   // 278 pt default
+        XCTAssertEqual(PagesPanel.columns(forWidth: 404), 4)   // 460 pt
+        XCTAssertEqual(PagesPanel.columns(forWidth: 464), 5)   // 520 pt
     }
 }
