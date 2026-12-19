@@ -17,6 +17,9 @@ struct FindState {
     var caseSensitive = false
     var results: [FindResult] = []
     var current: Int?
+    /// After Replace: the result to go to once the rebuilt pages are searched again (the first match after the
+    /// inserted text, so a replacement that contains the search term isn't replaced again).
+    var next: Int?
     /// Bumped to focus the search field (⌘F).
     var focus = 0
     var searched = false

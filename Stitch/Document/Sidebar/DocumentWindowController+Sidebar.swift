@@ -645,6 +645,8 @@ extension DocumentWindowController {
 
     private func runFind(keep: Bool) {
         let query = ui.find.query
+        let next = ui.find.next
+        ui.find.next = nil
         guard let doc = pdfView.document, !query.isEmpty else {
             ui.find.results = []
             ui.find.current = nil
@@ -666,6 +668,8 @@ extension DocumentWindowController {
         pdfView.highlightedSelections = results.map(\.selection)
         if results.isEmpty {
             ui.find.current = nil
+        } else if keep, let next {
+            selectResult(next < results.count ? next : 0)
         } else if keep, let previous {
             ui.find.current = min(previous, results.count - 1)
             if let i = ui.find.current { pdfView.setCurrentSelection(results[i].selection, animate: false) }
@@ -747,10 +751,19 @@ extension DocumentWindowController {
         let siblings = f.results.filter { $0.page == result.page && target(of: $0)?.block.rect == t.block.rect }
         let k = siblings.firstIndex { $0.id == result.id } ?? 0
         let text = t.edit?.text ?? t.block.text
-        guard let new = FindReplace.replace(f.query, with: f.replacement, in: text, occurrence: k, caseSensitive: f.caseSensitive)
-                ?? FindReplace.replace(f.query, with: f.replacement, in: text, occurrence: 0, caseSensitive: f.caseSensitive) else {
+        let found = FindReplace.matches(of: f.query, in: text, caseSensitive: f.caseSensitive)
+        let occurrence = found.indices.contains(k) ? k : 0
+        guard let new = FindReplace.replace(f.query, with: f.replacement, in: text, occurrence: occurrence,
+                                            caseSensitive: f.caseSensitive) else {
             return showToast("Couldn't find that text in the PDF to replace it")
         }
+        // Go on to the first match after the inserted text: the block's matches before it, counted from the
+        // block's first result.
+        let end = found[occurrence].lowerBound + f.replacement.count
+        let before = FindReplace.matches(of: f.query, in: new, caseSensitive: f.caseSensitive).filter { $0.lowerBound < end }.count
+        let first = siblings.first.flatMap { s in f.results.firstIndex { $0.id == s.id } } ?? i
+        if new == text { return selectResult((first + before) % f.results.count) }
+        ui.find.next = first + before
         session.commitText(new, for: t.block, editing: t.edit)
     }
 

@@ -15,7 +15,7 @@ M2 blocked Needs Liam: the fix (rebuild and save from the snapshot) makes rebuil
 M3 fixed StampRenderer runs every edit's text removal before placing any stamp, so a later removal can't filter an earlier stamp
 M4 fixed Invisible characters (alpha 0, like the OCR layer) are left out of editable blocks and movable text runs; To-Do still reads them
 M5 fixed TodoFinder finds spots in the page's upright frame (PDFKit rotation, plan turns included) and maps them back to user space
-M6 open Replace keeps re-replacing when the replacement contains the search term
+M6 fixed Replace sets the next result to the first match after the inserted text; the rebuild's Find refresh selects it
 M7 fixed Shrink maps link rects and targets through the page's redraw transform: links on rotated pages kept, crop origin applied to targets
 M8 open LibreOffice: Cancel doesn't stop an Excel run; two conversions at once break each other
 M9 open Find & Replace eats letters around ligatures

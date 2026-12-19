@@ -430,3 +430,9 @@ BugScanM6Tests.swift:74: error: XCTAssertEqual failed: ("Pay the feess today or 
 BugScanM6Tests.swift:76: error: XCTAssertFalse failed - re-replaced the inserted text: Pay the feess today or a late fee applies
 ** TEST FAILED **
 ```
+
+## Pass: M6 fixed
+- Changed: Stitch/Document/Sidebar/DocumentWindowController+Sidebar.swift: `replaceCurrent` works out which result comes first after the inserted text (the block's first result + the new text's matches that start before the end of the replacement) and stores it in `FindState.next`; `runFind(keep: true)` selects it (wrapping to the first result) when the rebuilt pages are searched again, then clears it. A no-op replacement just moves on. Stitch/Document/Sidebar/FindPanel.swift: `FindState.next`.
+- Test: BugScanM6Tests.testReplaceMovesPastTheTextItInserted red -> green (SidebarTests green)
+- check.sh: PASS C1, PASS C2 (252 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1/H2/H4/H6/M1/M3/M4/M5/M7 and Verify H5 as missing; they're all in git log), PASS C5 (12 graded PASS), FAIL C6 (other bugs still open, expected)
+- Next: M6 needs grading. Typing a new query clears `next` (runFind reads and clears it every time). Next open bug: M8.
