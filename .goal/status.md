@@ -24,4 +24,4 @@ M11 fixed Opening reads the pages' text in the background with its own MuPDFDocu
 M12 fixed Arrange and Done draw the error banner a failed Merge or Split comes back with; a failure with the panel closed posts a notification
 M13 fixed The focused filename field takes a name the model changed on its own (more files, Save to…) into its field editor; what it just sent up is left alone
 M14 fixed After a retry prepares a file, its old "Left out" entry is cleared, so Arrange, Done and Home stop listing it
-M15 open Liam decided (2026-12-19): Back from Arrange keeps page removals and the custom order. Same prepared files: keep the arrangement as it is. Files added or removed: keep the removals and order for the files still there, new files go at the end
+M15 fixed Merge again after Back keeps the grid: same files, as it was left; files added or removed, the others keep their removals and order and new files go at the end

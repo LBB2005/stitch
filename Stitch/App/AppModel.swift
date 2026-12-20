@@ -29,6 +29,8 @@ final class AppModel {
     private(set) var orderMode: OrderMode = .smart
     private(set) var series: SeriesInfo?
     private(set) var arrangement = Arrangement(items: [])
+    /// The files (and their page counts) `arrangement` was built for, so Back and Merge again can carry it over.
+    @ObservationIgnored private var arrangedFiles: [UUID: Int] = [:]
     private(set) var prepared: [UUID: PreparedFile] = [:]
     private(set) var skipped: [UUID: String] = [:]
     private(set) var outputName = ""
@@ -165,7 +167,7 @@ final class AppModel {
         guard mode != orderMode else { return }
         orderMode = mode
         if !nameEdited { suggestName() }
-        if screen == .arrange { rebuildArrangement(keepingRemovals: true) }
+        if screen == .arrange { rebuildArrangementKeepingRemovals() }
     }
 
     // MARK: navigation
@@ -267,22 +269,31 @@ final class AppModel {
         }
     }
 
+    /// Back and Merge again keeps what was done on Arrange: removed pages stay removed and the custom order stays,
+    /// for the files still there; files added since go at the end.
     private func showArrange() {
-        rebuildArrangement(keepingRemovals: false)
+        let usable = usableFiles
+        arrangement = arrangement.keeping(files: usable, builtFrom: arrangedFiles)
+        arrangedFiles = Dictionary(usable.map { ($0.id, $0.pageCount) }, uniquingKeysWith: { $1 })
         go(.arrange)
         focusToken += 1
     }
 
-    private func rebuildArrangement(keepingRemovals: Bool) {
-        let usable = orderedFiles.compactMap { file in prepared[file.id].map { (id: file.id, pageCount: $0.pageCount) } }
+    /// The prepared files in order, with their page counts: what the grid is built from.
+    private var usableFiles: [(id: UUID, pageCount: Int)] {
+        orderedFiles.compactMap { file in prepared[file.id].map { (id: file.id, pageCount: $0.pageCount) } }
+    }
+
+    /// A new order mode on Arrange: the default order for it, without the pages removed so far.
+    private func rebuildArrangementKeepingRemovals() {
+        let usable = usableFiles
         var removed = Set<PageRef>()
-        if keepingRemovals {
-            let kept = Set(arrangement.pages)
-            for file in usable { for i in 0..<file.pageCount where !kept.contains(PageRef(fileID: file.id, index: i)) {
-                removed.insert(PageRef(fileID: file.id, index: i))
-            } }
-        }
+        let kept = Set(arrangement.pages)
+        for file in usable { for i in 0..<file.pageCount where !kept.contains(PageRef(fileID: file.id, index: i)) {
+            removed.insert(PageRef(fileID: file.id, index: i))
+        } }
         arrangement = Arrangement(files: usable, removed: removed)
+        arrangedFiles = Dictionary(usable.map { ($0.id, $0.pageCount) }, uniquingKeysWith: { $1 })
     }
 
     func merge() {
@@ -463,6 +474,7 @@ final class AppModel {
         prepared = [:]
         skipped = [:]
         arrangement = Arrangement(items: [])
+        arrangedFiles = [:]
         result = nil
         banner = nil
         series = nil

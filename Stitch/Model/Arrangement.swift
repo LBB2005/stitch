@@ -44,8 +44,10 @@ struct Arrangement: Equatable, Sendable {
 
     /// Builds the default arrangement for files in order. Pages in `removed` are left out.
     init(files: [(id: UUID, pageCount: Int)], removed: Set<PageRef> = []) {
-        let total = files.reduce(0) { $0 + $1.pageCount }
-        let expand = total <= Self.expandAllLimit
+        self.init(files: files, removed: removed, expand: files.reduce(0) { $0 + $1.pageCount } <= Self.expandAllLimit)
+    }
+
+    private init(files: [(id: UUID, pageCount: Int)], removed: Set<PageRef>, expand: Bool) {
         var items: [Item] = []
         for file in files {
             let pages = (0..<file.pageCount).map { PageRef(fileID: file.id, index: $0) }.filter { !removed.contains($0) }
@@ -57,6 +59,17 @@ struct Arrangement: Equatable, Sendable {
             }
         }
         self.items = items
+    }
+
+    /// This arrangement carried over to `files` (Back from Arrange, then Merge again). `builtFrom` is the files and
+    /// page counts this one was made for. Files still there keep their removed pages and their place in the custom
+    /// order; files gone (or whose page count changed) leave; files it wasn't made for are added at the end.
+    func keeping(files: [(id: UUID, pageCount: Int)], builtFrom: [UUID: Int]) -> Arrangement {
+        let staying = Set(files.filter { builtFrom[$0.id] == $0.pageCount }.map(\.id))
+        let kept = items.filter { staying.contains($0.fileID) }
+        let added = files.filter { !staying.contains($0.id) }
+        let total = kept.reduce(0) { $0 + $1.pages.count } + added.reduce(0) { $0 + $1.pageCount }
+        return Arrangement(items: kept + Arrangement(files: added, removed: [], expand: total <= Self.expandAllLimit).items)
     }
 
     var pages: [PageRef] { items.flatMap(\.pages) }

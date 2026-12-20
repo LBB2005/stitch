@@ -552,3 +552,9 @@ BugScanM15Tests.swift:103: error: -[StitchTests.BugScanM15Tests testAFileRemoved
 BugScanM15Tests.swift:76: error: -[StitchTests.BugScanM15Tests testBackAndMergeAgainKeepsTheArrangement] : XCTAssertEqual failed: ("["Lecture 1 p1", "Lecture 2 p1", "Lecture 2 p2", "Lecture 3 p1"]") is not equal to ("["Lecture 3 p1", "Lecture 1 p1", "Lecture 2 p1"]") - Back and Merge again threw away the removed page and the custom order
 ** TEST FAILED **
 ```
+
+## Pass: M15 fixed
+- Changed: Stitch/Model/Arrangement.swift: `keeping(files:builtFrom:)` carries an arrangement over to the current prepared files: items of files still there with the same page count keep their place (so removed pages stay removed and the custom order stays), files gone or with a changed page count leave, files it wasn't built for are appended in default layout (expanded when the whole grid is ≤ 16 pages). Stitch/App/AppModel.swift: `showArrange()` uses it instead of rebuilding from scratch, and `arrangedFiles` remembers which files (and page counts) the grid was built for (reset by Start Over); the order-mode rebuild on Arrange still keeps removals and takes the new mode's order.
+- Test: BugScanM15Tests (3 tests) red -> green (BugScanM14Tests green)
+- check.sh: PASS C1, PASS C2 (273 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), PASS C4, PASS C5 (20 graded PASS), FAIL C6 (M15 open before this commit; M2 blocked on Liam)
+- Next: M15 needs grading. Changing the order mode on Home with the same files keeps the Arrange grid as it was (Liam: same files keep the arrangement as it is). After grading, only M2 remains, blocked on a product decision.
