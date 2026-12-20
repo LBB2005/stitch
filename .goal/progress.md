@@ -558,3 +558,9 @@ BugScanM15Tests.swift:76: error: -[StitchTests.BugScanM15Tests testBackAndMergeA
 - Test: BugScanM15Tests (3 tests) red -> green (BugScanM14Tests green)
 - check.sh: PASS C1, PASS C2 (273 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), PASS C4, PASS C5 (20 graded PASS), FAIL C6 (M15 open before this commit; M2 blocked on Liam)
 - Next: M15 needs grading. Changing the order mode on Home with the same files keeps the Arrange grid as it was (Liam: same files keep the arrangement as it is). After grading, only M2 remains, blocked on a product decision.
+
+## Pass: M15 regrade fix
+- Changed: Stitch/App/AppModel.swift: the grader found the Home order switch ("Use order added" / "Sort by…") no longer reached the grid after Back (`setOrderMode` only rebuilds on Arrange, and `showArrange()` kept the old layout). `arrangedOrder` remembers the mode the grid was laid out in; if Merge again finds a different mode, the grid is rebuilt in the new mode's order without the removed pages, as switching on Arrange does; same mode keeps the grid as before. The removals rebuild now only counts pages missing from files the grid was built for (same page count), so a file added on Home comes in whole instead of with every page "removed". Start Over resets `arrangedOrder`.
+- Test: BugScanM15Tests (3) and BugScanM14Tests still green. A throwaway test (not committed; a Fix commit can't touch StitchTests) passed: Lecture 2 + Lecture 1 (2 pages) → remove Lecture 1 p2 → Back → order added → Merge gives [Lecture 2 p1, Lecture 1 p1]; Back and Merge with no switch keeps it; switching back to smart gives [Lecture 1 p1, Lecture 2 p1].
+- check.sh: PASS C1, PASS C2 (273 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), PASS C4, FAIL C5 (M15 graded FAIL 5 before this commit), PASS C6 (M2 blocked)
+- Next: M15 needs regrading. Switching the order and back again before Merge keeps the custom order (the mode matches what the grid was laid out in). Only M2 remains, blocked on Liam.
