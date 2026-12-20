@@ -543,3 +543,12 @@ BugScanM14Tests.swift:68: error: -[StitchTests.BugScanM14Tests testAFileConverte
 - Test: BugScanM14Tests.testAFileConvertedOnARetryIsNoLongerLeftOut red -> green
 - check.sh: PASS C1, PASS C2 (270 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), FAIL C4 (the known grep -q/pipefail flake: lists Fix H1…M13 and Verify H5 as missing; they're all in git log), PASS C5 (19 graded PASS), FAIL C6 (M14 open before this commit; M2 and M15 blocked on Liam)
 - Next: M14 needs grading. After that, no bug is open or verify; only M2 and M15 remain, blocked on product decisions.
+
+## RED M15
+Test: BugScanM15Tests (a real `AppModel`: Lecture 1–3 → Merge → Arrange; Lecture 2's second page removed and Lecture 3 dragged to the front through `removeTile` and the tile drag/drop; Back; then Merge again with the same files, with Lecture 4 added, or with Lecture 1 removed). `showArrange()` always rebuilds with `keepingRemovals: false`, so the removed page comes back and the order resets:
+```
+BugScanM15Tests.swift:90: error: -[StitchTests.BugScanM15Tests testAFileAddedOnHomeGoesAtTheEnd] : XCTAssertEqual failed: ("["Lecture 1 p1", "Lecture 2 p1", "Lecture 2 p2", "Lecture 3 p1", "Lecture 4 p1"]") is not equal to ("["Lecture 3 p1", "Lecture 1 p1", "Lecture 2 p1", "Lecture 4 p1"]") - adding a file threw away the removed page and the custom order
+BugScanM15Tests.swift:103: error: -[StitchTests.BugScanM15Tests testAFileRemovedOnHomeKeepsTheRest] : XCTAssertEqual failed: ("["Lecture 2 p1", "Lecture 2 p2", "Lecture 3 p1"]") is not equal to ("["Lecture 3 p1", "Lecture 2 p1"]") - removing a file threw away the other files' removed page and order
+BugScanM15Tests.swift:76: error: -[StitchTests.BugScanM15Tests testBackAndMergeAgainKeepsTheArrangement] : XCTAssertEqual failed: ("["Lecture 1 p1", "Lecture 2 p1", "Lecture 2 p2", "Lecture 3 p1"]") is not equal to ("["Lecture 3 p1", "Lecture 1 p1", "Lecture 2 p1"]") - Back and Merge again threw away the removed page and the custom order
+** TEST FAILED **
+```
