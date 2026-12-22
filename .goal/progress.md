@@ -564,3 +564,14 @@ BugScanM15Tests.swift:76: error: -[StitchTests.BugScanM15Tests testBackAndMergeA
 - Test: BugScanM15Tests (3) and BugScanM14Tests still green. A throwaway test (not committed; a Fix commit can't touch StitchTests) passed: Lecture 2 + Lecture 1 (2 pages) → remove Lecture 1 p2 → Back → order added → Merge gives [Lecture 2 p1, Lecture 1 p1]; Back and Merge with no switch keeps it; switching back to smart gives [Lecture 1 p1, Lecture 2 p1].
 - check.sh: PASS C1, PASS C2 (273 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), PASS C4, FAIL C5 (M15 graded FAIL 5 before this commit), PASS C6 (M2 blocked)
 - Next: M15 needs regrading. Switching the order and back again before Merge keeps the custom order (the mode matches what the grid was laid out in). Only M2 remains, blocked on Liam.
+
+## RED M2
+Re-added BugScanM2Tests (from the "Pass: M2 blocked" entry) after the locked PageActionTests were changed to delete the snapshot too. Same failures as before:
+```
+BugScanM2Tests.swift:56: error: -[StitchTests.BugScanM2Tests testSaveAndRebuildStillWorkAfterTheOriginalIsDeleted] : XCTAssertNil failed: "cannot open …/Lease.pdf: No such file or directory" - the rebuild failed once the original was gone
+BugScanM2Tests.swift:57: error: -[StitchTests.BugScanM2Tests testSaveAndRebuildStillWorkAfterTheOriginalIsDeleted] : XCTAssertTrue failed - the viewer never got the edit: ["Lease page 1", "Lease page 2", "Lease page 3"]
+BugScanM2Tests.swift:61: error: -[StitchTests.BugScanM2Tests testSaveAndRebuildStillWorkAfterTheOriginalIsDeleted] : XCTAssertNoThrow failed: threw error "mupdf("cannot open …/Lease.pdf: No such file or directory")" - Save Copy failed once the original was gone
+BugScanM2Tests.swift:63: error: -[StitchTests.BugScanM2Tests testSaveAndRebuildStillWorkAfterTheOriginalIsDeleted] : XCTUnwrap failed: expected non-nil value of type "URL"
+BugScanM2Tests.swift:84: error: -[StitchTests.BugScanM2Tests testSaveAppliesEditsToWhatWasOpenedNotToAReplacedOriginal] : failed: caught error: "mupdf("invalid page number: 2")"
+** TEST FAILED **
+```
