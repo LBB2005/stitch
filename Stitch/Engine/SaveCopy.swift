@@ -6,7 +6,11 @@ import Foundation
 /// can't be written (Mail attachments, read-only disks) the copy goes to the fallback folder instead.
 enum SaveCopy {
     struct Request: Sendable {
+        /// Names the copy and picks its folder; never written. Its bytes are read only when `source` is nil.
         var original: URL
+        /// What to read: the tab's snapshot of the original taken at open, so moving, deleting or overwriting the
+        /// original afterwards can't break the save or change what's in it. Nil reads `original`.
+        var source: URL? = nil
         var password: String?
         var textEdits: [TextEdit] = []
         /// Pieces of pages moved or removed (applied after the text edits, so edited text moves too).
@@ -75,7 +79,7 @@ enum SaveCopy {
 
     /// Builds the finished PDF in the work folder.
     static func render(_ r: Request) throws -> URL {
-        let doc = try MuPDFDocument(url: r.original, password: r.password)
+        let doc = try MuPDFDocument(url: r.source ?? r.original, password: r.password)
         try StampRenderer.apply(r.textEdits, to: doc, workDir: r.workDir)
         try PageItems.apply(r.moves, edits: r.textEdits, to: doc)
         if let plan = r.plan { try doc.apply(plan) }

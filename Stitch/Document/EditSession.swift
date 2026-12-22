@@ -4,12 +4,13 @@ import PDFKit
 
 /// One open PDF and everything changed in it: the single source of truth for its document window.
 ///
-/// - `original` is read, never written. Its name only changes when the person renames it from the
-///   title (`moved(to:)`); its contents never do.
+/// - `original` is never written. Its name only changes when the person renames it from the
+///   title (`moved(to:)`); its contents never do. It's read once, at open, into `snapshot`; rebuilds, saves and
+///   text reads use the snapshot, so moving, deleting or overwriting the original while the tab is open changes nothing.
 /// - The viewer shows a working copy in the document's temp folder: the original plus `textEdits` and
 ///   `moves`, then `plan` (pages reordered, turned, deleted, duplicated), applied by MuPDF, so what you see is
 ///   what gets saved. Overlays are drawn on top of it by the viewer.
-/// - Save Copy applies everything to the original afresh and writes a new file (`SaveCopy`).
+/// - Save Copy applies everything to the snapshot afresh and writes a new file (`SaveCopy`).
 /// - Pages: callers (the viewer, the panels) speak **display** pages, the working copy's page indexes.
 ///   `textEdits`, `moves` and the caches are keyed by **source** page, the original's, so a duplicated page
 ///   shows its edits on every copy; the methods below convert at the boundary and hand back values whose
@@ -21,6 +22,9 @@ final class EditSession {
     private(set) var original: URL
     let password: String?
     let workDir: URL
+    /// The byte copy of the original taken at open (`working-0.pdf`), kept for the life of the tab: what every
+    /// rebuild, save and text read uses. `original` only names saved copies and picks their folder.
+    let snapshot: URL
     /// The original's page count.
     let sourcePageCount: Int
     let flags: MuPDFDocument.Flags
@@ -85,7 +89,7 @@ final class EditSession {
     var pageCount: Int { plan.slots.count }
     var isSigned: Bool { overlays.contains(where: \.isSigning) }
 
-    /// The original was renamed (by the person, from the title). Later rebuilds and saves read it there.
+    /// The original was renamed (by the person, from the title). Later saves are named after it and go beside it.
     func moved(to url: URL) {
         original = url
     }
@@ -94,15 +98,24 @@ final class EditSession {
     init(original: URL, password: String?) throws {
         self.original = original
         self.password = password
-        let doc = try MuPDFDocument(url: original, password: password)
+        let dir = try Workspace.makeJobDir()
+        // An APFS clone: instant, and neither the viewer nor MuPDF (which reads lazily) holds the original open,
+        // so the layout read for editing is the snapshot's too.
+        let copy = dir.appendingPathComponent("working-0.pdf")
+        let doc: MuPDFDocument
+        do {
+            try FileManager.default.copyItem(at: original, to: copy)
+            doc = try MuPDFDocument(url: copy, password: password)
+        } catch {
+            Workspace.remove(dir)
+            throw error
+        }
+        workDir = dir
         sourcePageCount = doc.pageCount
         plan = .identity(pageCount: doc.pageCount)
         flags = doc.flags
         layoutDoc = doc
-        workDir = try Workspace.makeJobDir()
-        // An APFS clone: instant, and the viewer never holds the original open.
-        let copy = workDir.appendingPathComponent("working-0.pdf")
-        try FileManager.default.copyItem(at: original, to: copy)
+        snapshot = copy
         workingCopy = copy
         // History's cursor follows UndoManager itself, so ⌘Z, the toolbar and the menu all keep it right.
         let center = NotificationCenter.default
@@ -325,12 +338,12 @@ final class EditSession {
         return readableBlocks(onPage: page)
     }
 
-    /// Reads the original's text (up to `maxPages` source pages) in the background with its own MuPDF document
+    /// Reads the original's text from the snapshot (up to `maxPages` source pages) in the background with its own MuPDF document
     /// (contexts are per thread), fills the text caches on the main actor, then calls `done`. Opening a long PDF
     /// no longer reads every page on the main thread.
     func readTextInBackground(maxPages: Int, done: @escaping @MainActor () -> Void) {
         textRead?.cancel()
-        let url = original, password = password
+        let url = snapshot, password = password
         let count = sourcePageCount <= maxPages ? sourcePageCount : 0
         textRead = Task { [weak self] in
             let reader = Task.detached(priority: .userInitiated) { () -> [Int: (editable: [TextBlock], readable: [TextBlock])] in
@@ -541,7 +554,7 @@ final class EditSession {
         return sourceBlocks(edit.page).contains { $0.rect != edit.block.rect && $0.rect.intersects(laid) }
     }
 
-    /// Re-applies every text edit, move and the plan to the original in the background and hands the viewer the
+    /// Re-applies every text edit, move and the plan to the snapshot in the background and hands the viewer the
     /// result. `pages` are the original's pages that changed; `planChanged` says the pages were rearranged.
     /// Only the latest rebuild reaches the viewer, so what earlier ones changed is kept until one does: a
     /// rebuild after any page action since the last working copy swaps the whole document (`onPagesChanged`);
@@ -551,14 +564,14 @@ final class EditSession {
         if planChanged { pendingPlan = true }
         rebuild?.cancel()
         generation += 1
-        let gen = generation, edits = textEdits, moves = moves, plan = plan, original = original, password = password
+        let gen = generation, edits = textEdits, moves = moves, plan = plan, input = snapshot, password = password
         let dir = workDir
         isRebuilding = true
         rebuild = Task { [weak self] in
             let work = Task.detached(priority: .userInitiated) { () -> Result<URL, Error> in
                 Result {
                     let out = dir.appendingPathComponent("working-\(gen).pdf")
-                    let doc = try MuPDFDocument(url: original, password: password)
+                    let doc = try MuPDFDocument(url: input, password: password)
                     try StampRenderer.apply(edits, to: doc, workDir: dir)
                     try PageItems.apply(moves, edits: edits, to: doc)
                     try doc.apply(plan)
@@ -584,7 +597,7 @@ final class EditSession {
                 pendingPlan = false
                 pendingPages = []
                 if whole { onPagesChanged?(url) } else { onWorkingCopyChanged?(url, shown) }
-                if old.lastPathComponent != "working-0.pdf" { try? FileManager.default.removeItem(at: old) }
+                if old != snapshot { try? FileManager.default.removeItem(at: old) }
             case .failure(let error):
                 onError?(error.localizedDescription)
             }
@@ -595,7 +608,7 @@ final class EditSession {
 
     func saveRequest(fallbackFolder: URL, exactDestination: URL? = nil, flatten: Bool = false,
                      protected: [URL] = []) -> SaveCopy.Request {
-        SaveCopy.Request(original: original, password: password, textEdits: textEdits, moves: moves, plan: plan,
+        SaveCopy.Request(original: original, source: snapshot, password: password, textEdits: textEdits, moves: moves, plan: plan,
                          formValues: formValues,
                          overlays: overlays, flatten: flatten, previousCopy: exactDestination == nil ? savedCopy : nil,
                          previousCopyID: exactDestination == nil ? savedCopyID : nil,

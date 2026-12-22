@@ -575,3 +575,9 @@ BugScanM2Tests.swift:63: error: -[StitchTests.BugScanM2Tests testSaveAndRebuildS
 BugScanM2Tests.swift:84: error: -[StitchTests.BugScanM2Tests testSaveAppliesEditsToWhatWasOpenedNotToAReplacedOriginal] : failed: caught error: "mupdf("invalid page number: 2")"
 ** TEST FAILED **
 ```
+
+## Pass: M2 fixed
+- Changed: Stitch/Document/EditSession.swift: `snapshot` (`working-0.pdf`, the byte copy made at open) is what the rebuild, `saveRequest` (so Save Copy, the quit review's saves and Extract), the layout document (init now opens the copy, not the original, and removes the work folder if that fails) and `readTextInBackground` read; the old working copy is deleted unless it's the snapshot. `original` only names copies and picks their folder. Stitch/Engine/SaveCopy.swift: `Request.source` (nil reads `original`, so other callers are unchanged); `render` reads it.
+- Test: BugScanM2Tests (2 tests) red -> green; PageActionTests (32, including the three amended ones that now delete the snapshot) green
+- check.sh: PASS C1, PASS C2 (275 tests, 0 failures), PASS C3 (24 PASS, 0 FAIL), PASS C4, PASS C5 (21 graded PASS), FAIL C6 (M2 open before this commit)
+- Next: M2 needs grading. Left as is on purpose: CombinePanel's `combineCurrentFile` still adds `session.original` when nothing was saved. It's a merge input chosen by name (the merged file is named after it), not a rebuild or save; if the original is gone the merge reports it as unreadable. After grading, no bug is open.
