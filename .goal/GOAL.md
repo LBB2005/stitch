@@ -40,3 +40,5 @@ BLOCKED: mark the bug blocked and move on if it can't be reproduced, if the fix
 - **Blocked:** set the status to `blocked <reason>` and write the reason in progress.md.
 
 AMENDMENT (2026-12-19, after the first run): check.sh read `git log | grep -q` under pipefail, so in a terminal C4 failed on commits that exist (grep exits early, git dies of SIGPIPE). Fixed without changing what C4 checks; the locked files were re-locked at tag `goal-loop-1-lock`. `goal-loop-1-setup` still marks where the loop's history starts.
+
+AMENDMENT (2026-12-22, Liam approved, for M2): three locked tests in StitchTests/PagePlanTests.swift (PageActionTests.testFailedRebuildUndoesThePageAction, testFailureAfterTwoPageActionsGoesBackToTheShownPages, testFailureAfterUndoRedoesThePageAction) forced a rebuild failure by deleting the original, which is the M2 bug. They now delete the original and the snapshot (`working-0.pdf`), so a rebuild fails both before and after the M2 fix; what they assert is unchanged. Re-locked by moving tag `goal-loop-1-lock` to that commit; its earlier position is tag `goal-loop-1-lock-v1`.

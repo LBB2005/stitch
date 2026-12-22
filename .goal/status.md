@@ -11,7 +11,7 @@ H5 already-fixed (fixed by bb529c6) EditSession keeps pendingPages across rebuil
 H6 fixed Each job has an id; a cancelled or replaced job's progress and completion are ignored. Pipeline checks cancellation before every move and JPEG write and deletes what a cancelled job saved
 H7 already-fixed (fixed by 8691421) SaveCopy.sameFile resolves symlinks; a session opened through a link refuses Save Copy As onto the real file
 M1 fixed MergeJob gives each run an id; progress and completion from a cancelled or replaced run are ignored, and a success that arrives after Cancel deletes what it saved (Pipeline.discard) instead of opening it
-M2 blocked Needs Liam: the fix (rebuild and save from the snapshot) makes rebuilds succeed when the original is deleted, and 3 locked PageActionTests delete the original to force a rebuild failure
+M2 open Liam approved changing the 3 locked PageActionTests: they now delete the original and working-0.pdf, so they still fail rebuilds once rebuilds and saves read the snapshot. Re-add BugScanM2Tests from the progress.md "Pass: M2 blocked" entry as a new Repro M2 commit, then fix (rebuild, save and layout read the snapshot; check Combine's combineCurrentFile too)
 M3 fixed StampRenderer runs every edit's text removal before placing any stamp, so a later removal can't filter an earlier stamp
 M4 fixed Invisible characters (alpha 0, like the OCR layer) are left out of editable blocks and movable text runs; To-Do still reads them
 M5 fixed TodoFinder finds spots in the page's upright frame (PDFKit rotation, plan turns included) and maps them back to user space

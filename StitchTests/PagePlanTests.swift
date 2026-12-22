@@ -755,8 +755,7 @@ final class PageActionTests: XCTestCase {
         defer { c.close() }
         let ov = note(page: 1)
         step(c.session) { c.session.add(ov, actionName: "Text Box") }
-        // The original is gone, so every rebuild fails.
-        try FileManager.default.removeItem(at: url)
+        try breakRebuilds(c, url)
         let failed = expectation(description: "rebuild failed")
         let report = c.session.onError
         var toast: String?
@@ -772,6 +771,13 @@ final class PageActionTests: XCTestCase {
         XCTAssertEqual(c.session.overlays.map(\.page), [1])
         XCTAssertEqual(drawnPage(c, ov.id), 1)
         XCTAssertTrue(toast?.hasPrefix("Couldn't rearrange the pages") == true, toast ?? "no toast")
+    }
+
+    /// Makes every later rebuild fail: the original and the byte copy of it taken at open (`working-0.pdf`, what
+    /// rebuilds read once M2 is fixed) are both gone. Deleting the original alone no longer breaks a rebuild.
+    private func breakRebuilds(_ c: DocumentWindowController, _ url: URL) throws {
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.removeItem(at: c.session.workDir.appendingPathComponent("working-0.pdf"))
     }
 
     /// Waits for the next failed rebuild, after the window has handled it; returns the toast it showed.
@@ -818,7 +824,7 @@ final class PageActionTests: XCTestCase {
         let url = fx.textPDF("Two.pdf", pages: 3, label: "Two")
         let c = try window(url)
         defer { c.close() }
-        try FileManager.default.removeItem(at: url)
+        try breakRebuilds(c, url)
         let toast = await failed(c) {
             step(c.session) { c.movePages([id(c.session, at: 0)], to: 3) }
             step(c.session) { c.rotatePages([id(c.session, at: 0)], by: 90) }
@@ -834,7 +840,7 @@ final class PageActionTests: XCTestCase {
         let c = try window(url)
         defer { c.close() }
         await swapped(c) { step(c.session) { c.deletePages([id(c.session, at: 0)]) } }
-        try FileManager.default.removeItem(at: url)
+        try breakRebuilds(c, url)
         let toast = await failed(c) { c.session.undoManager.undo() }
         XCTAssertEqual(c.session.pageCount, 2, "back to the pages shown")
         XCTAssertEqual(c.session.plan, c.ui.shownPlan)
