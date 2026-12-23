@@ -378,3 +378,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   value not kept; green, plus Keychain, storage, onboarding and sign/edit tests (35).
 - 3:48 Swept the app for D1's kind of crash (Int(...) on a number read from a PDF): page rotation comes from a
   32-bit value, OCR bitmap sizes are capped at 4000 px, text box sizes are clamped to 4–144 pt. No other trap.
+- 3:51 App-flow demo after the reviewer D fixes: 24 PASS / 0 FAIL. Phase 2 (back end) ends here.
