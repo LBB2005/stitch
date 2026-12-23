@@ -240,3 +240,10 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   coverage is read with MuPDF only for such sparse pages. Recognised lines that overlap the page's own text are
   dropped, so the stamp isn't doubled. Red: 4 failures; green, plus OCR-links, PDFEngine, Pipeline and H2
   tests (27). A text page with a photo on half of it is still left alone (guard test).
+- 2:55 A4: merging dropped each PDF's own bookmarks: one bookmark per file replaced them, and a single file
+  (alone, or just shrunk or OCR'd) kept none. Each file's bookmarks now go to where their pages went in the
+  merge, nested under that file's entry (or on their own for one file); a bookmark whose page was left out is
+  dropped and its children move up. Red: no bookmarks in all 3 cases; green, plus PDFEngine, Pipeline and M7
+  tests (25).
+  Ruling: a kept bookmark points at the top of its page, not its exact spot. Why: Shrink and OCR redraw pages,
+  which moves points; chapters start at a page top. Cost if wrong: a mid-page bookmark lands a little higher.

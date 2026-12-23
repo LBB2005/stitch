@@ -10,10 +10,12 @@ struct PreparedFile: Sendable, Equatable {
     let title: String
 }
 
-/// A bookmark in the merged PDF: one per source file, pointing at its first page.
+/// A bookmark in the merged PDF: one per source file, pointing at its first page, with that file's own
+/// bookmarks under it (or, for a single file, its own bookmarks alone).
 struct OutlineEntry: Sendable, Equatable {
     let title: String
     let pageIndex: Int
+    var children: [OutlineEntry] = []
 }
 
 enum PDFTools {
@@ -42,13 +44,16 @@ enum PDFTools {
     }
 
     /// Copies the pages, in this order, into one new PDF. Returns a bookmark per source file at its first
-    /// page (added at the very end, after OCR and shrinking, which would otherwise drop them).
+    /// page, holding that file's own bookmarks; with one file, just its own bookmarks. They're added at the
+    /// very end, after OCR and shrinking, which would otherwise drop them.
     static func assemble(_ pages: [PageRef], sources: [UUID: PreparedFile], to dst: URL) throws -> [OutlineEntry] {
         var docs: [UUID: PDFDocument] = [:]
         let out = PDFDocument()
         var outline: [OutlineEntry] = []
         var seen = Set<UUID>()
         var newPages: [PageRef: PDFPage] = [:]
+        var placed: [PageRef: Int] = [:]
+        var order: [UUID] = []
         var links: [(fileID: UUID, links: [PageLink])] = []
         for ref in pages {
             try Task.checkCancellation()
@@ -63,8 +68,10 @@ enum PDFTools {
             guard let page = doc.page(at: ref.index)?.copy() as? PDFPage else { continue }
             if seen.insert(ref.fileID).inserted {
                 outline.append(OutlineEntry(title: source.title, pageIndex: out.pageCount))
+                order.append(ref.fileID)
             }
             links.append((ref.fileID, pageLinks(on: page, in: doc)))
+            if placed[ref] == nil { placed[ref] = out.pageCount }
             out.insert(page, at: out.pageCount)
             newPages[ref] = page
         }
@@ -72,7 +79,25 @@ enum PDFTools {
             retarget(links) { newPages[PageRef(fileID: fileID, index: $0)] }
         }
         guard out.write(to: dst) else { throw Failure.writeFailed }
-        return outline.count >= 2 ? outline : []
+        // Each file's own bookmarks, sent to where their pages went; ones whose page was left out are dropped
+        // (their children move up).
+        for (n, fileID) in order.enumerated() {
+            guard let doc = docs[fileID] else { continue }
+            outline[n].children = ownBookmarks(doc.outlineRoot, in: doc) { placed[PageRef(fileID: fileID, index: $0)] }
+        }
+        if outline.count == 1 { return outline[0].children }
+        return outline
+    }
+
+    private static func ownBookmarks(_ item: PDFOutline?, in doc: PDFDocument, at newIndex: (Int) -> Int?) -> [OutlineEntry] {
+        guard let item else { return [] }
+        return (0..<item.numberOfChildren).flatMap { i -> [OutlineEntry] in
+            guard let child = item.child(at: i) else { return [] }
+            let children = ownBookmarks(child, in: doc, at: newIndex)
+            let dest = child.destination ?? (child.action as? PDFActionGoTo)?.destination
+            guard let page = dest?.page, let index = newIndex(doc.index(for: page)) else { return children }
+            return [OutlineEntry(title: child.label ?? "", pageIndex: index, children: children)]
+        }
     }
 
     /// A link to another page of the same document, and that page's index.
@@ -120,14 +145,18 @@ enum PDFTools {
     static func addOutline(_ entries: [OutlineEntry], to src: URL, writingTo dst: URL) throws {
         let doc = try open(src)
         let root = PDFOutline()
-        for (i, entry) in entries.enumerated() {
-            guard let page = doc.page(at: entry.pageIndex) else { continue }
-            let item = PDFOutline()
-            item.label = entry.title
-            let box = page.bounds(for: .cropBox)
-            item.destination = PDFDestination(page: page, at: CGPoint(x: box.minX, y: box.maxY))
-            root.insertChild(item, at: i)
+        func add(_ entries: [OutlineEntry], to parent: PDFOutline) {
+            for entry in entries {
+                guard let page = doc.page(at: entry.pageIndex) else { continue }
+                let item = PDFOutline()
+                item.label = entry.title
+                let box = page.bounds(for: .cropBox)
+                item.destination = PDFDestination(page: page, at: CGPoint(x: box.minX, y: box.maxY))
+                parent.insertChild(item, at: parent.numberOfChildren)
+                add(entry.children, to: item)
+            }
         }
+        add(entries, to: root)
         doc.outlineRoot = root
         try save(doc, to: dst)
     }
