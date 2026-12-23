@@ -481,3 +481,5 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   fetch failed, ENOTFOUND, ECONNREFUSED, timed out) says "Claude Code couldn't reach Anthropic. Check your
   internet connection, then try again."; "Prompt is too long" says the PDF has too much text for one ask.
   AIFailureWordingTests red (8 failures), then green, plus the earlier failure, runner and analysis tests (27).
+- 4:30 Guard (not a fix: green on first run): AIPasswordTests. A password-protected PDF is read with its password,
+  a locked scan is read with OCR, and without the password nothing is read or sent.
