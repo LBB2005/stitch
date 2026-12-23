@@ -781,3 +781,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   needs it). The Compare with… button tells VoiceOver it opens a menu (it's a plain button now). Comparison and
   state tests (23) green; ai-flow PASS 52 / SKIP 1 / FAIL 0.
 - 6:27 Guard test for AIPages.done's signatures and initials (display pages, only pages being sent): AIFilledInSignatureTests, passed first run, mutation-checked (filter on sent pages removed → FAILs). Restored and rebuilt.
+- 6:28 Guard test for AIState.sameFile with real files: a file through a symlinked folder, a file renamed away (matched by its folder), and a different file. AISameFileTests passed first run; mutation-checked (symlink resolution removed → 2 FAILs). Restored and rebuilt.
