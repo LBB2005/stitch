@@ -707,3 +707,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   output handler removed: the mutant survived, so something else also stops late output (likely the runner
   being freed once the run returns, which closes the pipe; not verified). It guards the behaviour, not that line.
   Left: a read already in flight at the instant the 2 s grace ends, which no test can arrange.
+- 6:01 Demo: the document-ai screen keeps a Summary before showing Key dates, so the Earlier menu appears in
+  screenshots. Live window (dark, in the background): the clock button sits beside Copy at the same weight, and
+  VoiceOver reads "Earlier answers". The open menu wasn't seen: a pop-up can't be opened in the background without
+  taking the keyboard from whoever is using the Mac. Its items are checked by ai-flow and AIEarlierLabelTests.

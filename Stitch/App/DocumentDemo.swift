@@ -215,6 +215,14 @@ enum DocumentDemo {
             case "document-ai":
                 doc.showPanel(.ai)
                 let pages = doc.pdfView.document?.pageCount ?? 1
+                // A Summary asked first and kept, so the Earlier menu has something in it.
+                if let shown = doc.pdfView.document {
+                    _ = doc.ui.ai.start(.summarize, pageCount: pages, document: shown, model: doc.prefs.aiModel)
+                    doc.ui.ai.answer = "A one-year lease of Unit 4B at $1,200 a month (p. 1)."
+                    doc.ui.ai.phase = .done
+                    doc.ui.ai.keep(document: shown)
+                    _ = doc.ui.ai.start(.keyDates, pageCount: pages, document: shown, model: doc.prefs.aiModel)
+                }
                 doc.ui.ai.request = .keyDates
                 doc.ui.ai.pageCount = pages
                 doc.ui.ai.answer = """
