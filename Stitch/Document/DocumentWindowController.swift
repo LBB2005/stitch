@@ -535,7 +535,23 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
+    /// Asks first (Touch ID alone isn't asked again within a few minutes of the last time).
     func deleteSignature(at index: Int, initials: Bool) {
+        guard let window else { return }
+        let question = SignatureStore.deleteQuestion(initials: initials)
+        let alert = NSAlert()
+        alert.messageText = question.title
+        alert.informativeText = question.message
+        alert.addButton(withTitle: "Delete").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            MainActor.assumeIsolated {
+                if response == .alertFirstButtonReturn { self?.removeSignature(at: index, initials: initials) }
+            }
+        }
+    }
+
+    private func removeSignature(at index: Int, initials: Bool) {
         Task {
             guard await reveal(initials ? "delete your initials" : "delete your signature") else { return }
             do {

@@ -211,6 +211,12 @@ final class SignatureStore {
         try setList(list, initials: isInitials)
     }
 
+    /// What to ask before deleting one: the Keychain has no undo, so a drawn signature can't be brought back.
+    nonisolated static func deleteQuestion(initials: Bool) -> (title: String, message: String) {
+        (initials ? "Delete these initials?" : "Delete this signature?",
+         "It can't be brought back. PDFs you already signed with it keep it.")
+    }
+
     func removeSignature(at index: Int, initials isInitials: Bool) throws {
         var list = list(initials: isInitials)
         guard list.indices.contains(index) else { return }

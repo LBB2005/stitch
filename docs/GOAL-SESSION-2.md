@@ -84,3 +84,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 1:40 Found in the app: Settings → Your Info's Save button sat over the scrolling form with nothing behind
   it, so the form's text ran under it. It has its own bar now (divider + bar material), like Pages' action
   bar. Checked with `scripts/winshot.sh appsettings-yourinfo` light and dark (layout only; no unit test).
+- 1:44 Found in the app: Delete in Settings → Signatures removed a signature at once (Touch ID alone doesn't ask
+  again within 5 minutes), and so did the Sign panel's right-click Delete. Both now ask "Delete this
+  signature? It can't be brought back…". Seen in the app: Cancel keeps it, Delete removes it. Red: the Sign
+  panel's Delete showed no question.

@@ -123,6 +123,7 @@ private struct SignatureSettings: View {
     @Environment(SignatureStore.self) private var store
     /// The pad: which list, and which one to change (nil: add a new one).
     @State private var editing: Edit?
+    @State private var deleting: Edit?
     @State private var error: String?
     /// Saved signatures are only shown, changed or deleted after Touch ID.
     @State private var unlocked = SettingsOpener.startsUnlocked
@@ -147,6 +148,15 @@ private struct SignatureSettings: View {
                 .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
+        .confirmationDialog(SignatureStore.deleteQuestion(initials: deleting?.initials ?? false).title,
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            presenting: deleting) { edit in
+            Button("Delete", role: .destructive) {
+                if let index = edit.index { attempt { try store.removeSignature(at: index, initials: edit.initials) } }
+            }
+        } message: { edit in
+            Text(SignatureStore.deleteQuestion(initials: edit.initials).message)
+        }
         .sheet(item: $editing) { edit in
             SignaturePad(initials: edit.initials, suggestedName: unlocked ? store.profile.fullName : nil) { result in
                 if let result {
@@ -198,7 +208,7 @@ private struct SignatureSettings: View {
                         }
                         Spacer()
                         Button("Change…") { editing = Edit(initials: initials, index: i) }
-                        Button("Delete", role: .destructive) { attempt { try store.removeSignature(at: i, initials: initials) } }
+                        Button("Delete", role: .destructive) { deleting = Edit(initials: initials, index: i) }
                     }
                 }
                 Button(initials ? "Add More Initials…" : "Add Another \(noun)…") { editing = Edit(initials: initials, index: nil) }
