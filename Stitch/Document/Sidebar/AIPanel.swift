@@ -199,13 +199,13 @@ private struct ParagraphView: View {
         } else if let marker = paragraph.marker {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(marker).foregroundStyle(.secondary)
-                Text(AIAnswerText.linked(paragraph.text, pageCount: pageCount))
+                Text(AIAnswerText.displayed(paragraph.text, pageCount: pageCount))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.leading, CGFloat(paragraph.level) * 12)
         } else {
-            Text(AIAnswerText.linked(paragraph.text, pageCount: pageCount))
+            Text(AIAnswerText.displayed(paragraph.text, pageCount: pageCount))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -255,6 +255,37 @@ enum AIAnswerText {
             let lower = out.characters.index(out.startIndex, offsetBy: start)
             let upper = out.characters.index(lower, offsetBy: length)
             out[lower..<upper].link = url
+        }
+        return out
+    }
+
+    /// What the panel draws: `linked`, with each citation kept on one line (its spaces don't break and its
+    /// dashes are joined to the numbers), so "(pp." never ends a line with "1–5)" on the next. Copy copies the
+    /// answer as sent.
+    static func displayed(_ answer: String, pageCount: Int) -> AttributedString {
+        let linked = linked(answer, pageCount: pageCount)
+        var out = AttributedString()
+        for run in linked.runs {
+            guard let url = run.link else {
+                out.append(AttributedString(linked[run.range]))
+                continue
+            }
+            var piece = AttributedString(unbreakable(String(linked[run.range].characters)))
+            piece.link = url
+            out.append(piece)
+        }
+        return out
+    }
+
+    /// "(pp. 1–5)" with no-break spaces and word joiners around its dashes.
+    static func unbreakable(_ citation: String) -> String {
+        var out = ""
+        for character in citation {
+            switch character {
+            case " ": out.append("\u{00A0}")
+            case "–", "-", "—": out.append("\u{2060}\(character)\u{2060}")
+            default: out.append(character)
+            }
         }
         return out
     }

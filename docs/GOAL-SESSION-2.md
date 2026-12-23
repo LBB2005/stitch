@@ -505,3 +505,10 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 4:41 ai-flow checks Return in the question field for real: the field is found in the window, each key of
   "Is there a deposit?" is sent as a key event through AppKit's field editor (the question fills), then Return,
   which runs a follow-up through SwiftUI's onSubmit. 20 PASS / 0 FAIL. (Closes "Return in the field unverified".)
+- 4:43 A page citation no longer breaks across lines ("(pp." ending one line, "1–5)" starting the next): the panel
+  draws AIAnswerText.displayed, which is linked with each citation's spaces made no-break and its dashes joined
+  (word joiners). Copy still copies the answer as sent. AICitationWrapTests was red against linked (6 failures);
+  rewriting linked's characters then broke two earlier green tests that pin "the words are unchanged", so linked
+  stays as it was and drawing goes through the new displayed. The new test (never green) was pointed at
+  displayed with its assertions unchanged. 12 answer-text tests green; winshot document-ai shows "(p. 1)" moving
+  to the next line whole. (Closes "the citation can wrap in the middle".)
