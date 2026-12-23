@@ -1,5 +1,6 @@
 #!/bin/zsh
-# Regenerates the project and builds the Debug app. Extra arguments go to xcodebuild (CODE_SIGN_IDENTITY=-).
+# Regenerates the project and builds the Debug app. Extra arguments go to xcodebuild, such as
+# CODE_SIGN_IDENTITY="Apple Development: Your Name (TEAMID)" to sign with your own certificate.
 set -o pipefail
 cd "${0:A:h}/.."
 scripts/build-mupdf.sh || exit 1

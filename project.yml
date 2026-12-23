@@ -10,10 +10,11 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
-    # Personal use only: signed with the local "Flow Dev" identity so notification and login-item
-    # grants survive rebuilds. Change to "-" for plain ad-hoc signing.
+    # Ad-hoc signed, so it builds on any Mac. Each ad-hoc build is a new app to macOS, which asks again for
+    # Keychain, notification and login-item permission; to keep them, sign with a certificate of your own:
+    # pass CODE_SIGN_IDENTITY="<certificate name>" to the scripts (see README).
     CODE_SIGN_STYLE: Manual
-    CODE_SIGN_IDENTITY: "Flow Dev"
+    CODE_SIGN_IDENTITY: "-"
     DEVELOPMENT_TEAM: ""
 
 targets:
