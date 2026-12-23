@@ -10,7 +10,8 @@ enum CommandMatch {
         let text = title.lowercased()
         var total = 0
         for word in words {
-            guard let range = text.range(of: word) else { return nil }
+            // Accents don't have to be typed: "resume" finds "Résumé.pdf".
+            guard let range = text.range(of: word, options: [.caseInsensitive, .diacriticInsensitive]) else { return nil }
             if range.lowerBound == text.startIndex {
                 total += 100
             } else if let before = text[..<range.lowerBound].last, !before.isLetter, !before.isNumber {

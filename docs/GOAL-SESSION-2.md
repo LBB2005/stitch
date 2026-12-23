@@ -167,3 +167,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   and Convert to JPEG, and the file list said "1 page". Every page of a TIFF is used now (one JPEG per page,
   "Scan page 2.jpg"); GIFs and HEIC bursts still make one page. Ruling: frames count only for TIFF, since an
   animated GIF as 100 pages would be worse. Red: 1 page, 1 JPEG, count 1; green, plus 19 image/pipeline tests.
+- 2:18 New: ⌘K dropped recent files and actions with accents unless the accent was typed ("resume" didn't
+  find "Résumé.pdf"; Spotlight rows already matched). `CommandMatch` ignores accents and case now, ranked as
+  before. Red: 4 of 5 new tests; green, plus the old ⌘K tests (12).
