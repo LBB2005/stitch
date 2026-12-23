@@ -79,7 +79,7 @@ enum OfficeConverter {
                     extra: ["STITCH_SRC": copy.path, "STITCH_OUT": out.path])
             process.standardOutput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
-            let fitted = try await run(ProcessBox(process), name: src.lastPathComponent)
+            let fitted = try await attemptFit { try await run(ProcessBox(process), name: src.lastPathComponent) }
             try Task.checkCancellation()
             if fitted, FileManager.default.fileExists(atPath: out.path) { return out }
         }
@@ -214,6 +214,18 @@ enum OfficeConverter {
         let dir = profileURL.appendingPathComponent("user/Scripts/python", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try Data(fitScript.utf8).write(to: dir.appendingPathComponent(fitScriptName), options: .atomic)
+    }
+
+    /// The fit step is a nicety: if it fails in any way (it timed out, LibreOffice wouldn't start the macro),
+    /// the workbook's own print layout is used instead. Only Cancel stops the conversion.
+    static func attemptFit(_ step: () async throws -> Bool) async throws -> Bool {
+        do {
+            return try await step()
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return false
+        }
     }
 
     /// Runs the process to the end; cancelling the task or hitting the timeout terminates it. A cancelled

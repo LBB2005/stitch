@@ -117,3 +117,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 1:55 L16: full-width (講義１…１０) and Arabic-Indic digits read as Int.max, so they weren't a series; runs over 18
   digits compared by their last 18. Numbers are now any-length values read with `wholeNumberValue`, compared by
   length then digits. Red: 3 of 4 failed; green, and SmartOrder/Arrangement tests (16) pass.
+- 1:56 L15: a timed-out (or unstartable) Excel fit step threw straight out of `convert`, skipping the plain
+  conversion. `OfficeConverter.attemptFit` now turns any failure but Cancel into "fall back". Red is by
+  reading only (the old code had no seam to test; the new test wouldn't compile against it); 4 tests green.
