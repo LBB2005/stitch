@@ -581,8 +581,7 @@ final class EditSession {
                 Result {
                     let out = dir.appendingPathComponent("working-\(gen).pdf")
                     let doc = try MuPDFDocument(url: input, password: password)
-                    try StampRenderer.apply(edits, to: doc, workDir: dir)
-                    try PageItems.apply(moves, edits: edits, to: doc)
+                    try StampRenderer.apply(edits, moves: moves, to: doc, workDir: dir)
                     try doc.apply(plan)
                     try Task.checkCancellation()
                     try doc.save(to: out)

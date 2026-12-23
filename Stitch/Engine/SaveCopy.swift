@@ -80,8 +80,7 @@ enum SaveCopy {
     /// Builds the finished PDF in the work folder.
     static func render(_ r: Request) throws -> URL {
         let doc = try MuPDFDocument(url: r.source ?? r.original, password: r.password)
-        try StampRenderer.apply(r.textEdits, to: doc, workDir: r.workDir)
-        try PageItems.apply(r.moves, edits: r.textEdits, to: doc)
+        try StampRenderer.apply(r.textEdits, moves: r.moves, to: doc, workDir: r.workDir)
         if let plan = r.plan { try doc.apply(plan) }
         if !r.formValues.isEmpty {
             let names = (try? doc.fields().map(\.name)) ?? []

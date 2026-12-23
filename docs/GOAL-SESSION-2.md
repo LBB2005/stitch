@@ -202,3 +202,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 2:37 B5: History named moved text with ligature letters dropped ("Moved “…the f rst day”"): MuPDF gives the
   second letter of "fi" no width, and the piece's text read it as a space. Zero-width letters now join the
   word. Red: "the f rst day of the f fth month"; green, plus 40 move/sidebar tests. Labels only; the PDF was fine.
+- 2:40 B2: moving a piece took along part of a neighbouring text edit that had grown into it: every edit was
+  stamped first, then each move lifted its region from that page. Now one step (`StampRenderer.apply(_:moves:)`,
+  used by rebuilds and Save) takes out the old text, applies the moves to a page with no new text yet, then
+  places each edit's new text, shifted with the move that took its block (left out if that piece was deleted).
+  Red: Zulu moved down with 4 of Alpha's lines and 4 words were lost; green, plus move/edit/save tests (44).
+- 2:40 Reviewer A (merge/shrink/OCR pipeline) reported 6 findings; reading them next.
