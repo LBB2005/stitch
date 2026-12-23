@@ -382,3 +382,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 3:51 Welcome-flow demo: 10 PASS / 0 FAIL. Checked reviewer D's side note on MuPDF's capped field values (511
   bytes) and on-states (63): Stitch reads only names from that list (now with the full-name fallback), and a
   cut UTF-8 tail decodes to a replacement character, not a crash. Nothing to fix.
+- 3:52 Checked D3 on the other path that draws after a page's content, moving a piece in Edit PDF: on a stray-Q
+  page the moved piece lands where it was dragged and its neighbour stays. It passes on the shim from before
+  the D3 fix too (redaction rewrites the page's content), so moves were never affected; kept as a guard
+  (StrayRestoreMoveTests), not counted as a fix.
