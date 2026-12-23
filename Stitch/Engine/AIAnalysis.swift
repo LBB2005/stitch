@@ -104,7 +104,8 @@ enum AIAnalysis {
         - Never invent dates, amounts, names or clauses.
         """
 
-    static func prepare(_ request: Request, title: String, pages: [Page], budget: Int = maxCharacters) -> Prepared {
+    static func prepare(_ request: Request, title: String, pages: [Page], budget: Int = maxCharacters,
+                        scopedFrom total: Int? = nil) -> Prepared {
         var sent: [Int] = [], empty: [Int] = [], cut: [Int] = [], scanned: [Int] = []
         var body = ""
         var used = 0
@@ -127,6 +128,11 @@ enum AIAnalysis {
             body += "<page number=\"\(page.number)\">\n\(piece)\n</page>\n"
         }
         var notes: [String] = []
+        if let total, pages.count < total, !pages.isEmpty {
+            let which = pages.count == 1 ? "page \(pages[0].number) of this \(total)-page document is"
+                : "pages \(pageList(pages.map(\.number))) of this \(total)-page document are"
+            notes.append("Only \(which) included: the reader asked about \(pages.count == 1 ? "this page" : "these pages").")
+        }
         if let first = cut.first {
             notes.append("The document is too long to send whole: from page \(first) on, text is left out.")
         }

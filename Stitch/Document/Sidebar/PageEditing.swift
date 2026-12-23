@@ -96,6 +96,10 @@ struct PageActionBar: View {
                     controller.duplicatePages(ids)
                 }
                 .disabled(none)
+                icon("sparkles", "Ask AI", help: "Ask AI about the selected pages only") {
+                    controller.askAIAbout(pages: ids)
+                }
+                .disabled(none)
                 Spacer(minLength: 2)
                 Button { controller.extractPages(ids) } label: {
                     HStack(spacing: 3) {
@@ -145,6 +149,7 @@ struct PageActionsMenu: View {
         Button("Rotate Right") { controller.rotatePages(ids, by: 90) }
         Button("Duplicate") { controller.duplicatePages(ids) }
         Button("Extract") { controller.extractPages(ids) }
+        Button("Ask AI About \(ids.count == 1 ? "This Page" : "These Pages")") { controller.askAIAbout(pages: ids) }
         Divider()
         Button("Delete", role: .destructive) { controller.deletePages(ids) }
             .disabled(!PageSelection.canDelete(ids, of: controller.ui.shownPlan.slots.map(\.id)))

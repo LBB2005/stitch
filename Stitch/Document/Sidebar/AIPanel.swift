@@ -56,8 +56,27 @@ struct AIPanel: View {
                     }
                     .help("Suggest a file name that says what this PDF is, with a button to rename it")
                 }
+                if let scope = ai.scope {
+                    HStack(spacing: 4) {
+                        Image(systemName: "doc.on.doc")
+                            .foregroundStyle(.secondary)
+                        Text("Only \(AIAnswerText.pagesLabel(scope).lowercased())")
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Button { controller.askAIAboutWholePDF() } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.secondary)
+                            .help("Ask about the whole PDF")
+                            .accessibilityLabel("Ask about the whole PDF")
+                    }
+                    .font(.system(size: 11.5))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.quaternary.opacity(0.6)))
+                }
                 HStack(spacing: 4) {
-                    TextField(ai.phase == .done && !ai.answer.isEmpty ? "Ask a follow-up" : "Ask about this PDF",
+                    TextField(ai.phase == .done && !ai.answer.isEmpty ? "Ask a follow-up"
+                                : ai.scope.map { "Ask about \(AIAnswerText.pagesLabel($0).lowercased())" } ?? "Ask about this PDF",
                               text: $ui.ai.question)
                         .textFieldStyle(.roundedBorder)
                         .focused($questionFocused)
@@ -257,6 +276,11 @@ enum AIAnswerText {
             out[lower..<upper].link = url
         }
         return out
+    }
+
+    /// "Page 3" or "Pages 2–4, 7".
+    static func pagesLabel(_ pages: [Int]) -> String {
+        (pages.count == 1 ? "Page " : "Pages ") + AIAnalysis.pageList(pages)
     }
 
     /// What the panel draws: `linked`, with each citation kept on one line (its spaces don't break and its

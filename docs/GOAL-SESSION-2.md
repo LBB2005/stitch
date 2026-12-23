@@ -522,3 +522,12 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   stand-in execs sleep, so a pgrep for its folder never matched; it now writes its pid, and the flow checks that
   pid is running before Stop and gone after. And after the text edit the stand-in mislabeled the slow ask
   ("slow+edited") and answered at once; its branches now use the kind before that suffix.
+- 4:51 Ask AI about some pages: select pages in the Pages panel (Edit mode bar's ✦ button, or right-click → Ask AI
+  About These Pages) and the Ask AI panel shows "Only pages 2, 3" with an × for the whole PDF. Only those pages
+  are read (and only they are scanned with OCR) and sent, the prompt says "Only pages 2, 3 of this 5-page
+  document are included", kept answers are kept per set of pages, and rearranging the pages drops the choice
+  (the numbers would be other pages). For long PDFs past the send limit, and questions about one part.
+  AIPageScopeTests red (6 failures with the new parameters stubbed), then green; 70 AI and sidebar tests green.
+  ai-flow asks about page 2 of the lease: only <page number="2"> reaches the stand-in, the note is there, What was
+  sent says page 2, and × brings the whole-PDF answer back at once: 27 PASS / 0 FAIL. New winshot screen
+  document-ai-pages (light) shows the chip and placeholder; document-pages-edit (dark) shows the bar fits.

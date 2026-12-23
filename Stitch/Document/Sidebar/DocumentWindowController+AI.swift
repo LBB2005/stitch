@@ -27,6 +27,10 @@ struct AIState {
     var runID = UUID()
     /// The answer shown was kept from an earlier ask, not just asked.
     var fromEarlier = false
+    /// The pages to ask about (1-based, as the viewer numbers them), chosen in the Pages panel; nil for all.
+    var scope: [Int]?
+    /// The document `scope` was chosen in.
+    private weak var scopeDocument: AnyObject?
     /// While scanned pages are being read with OCR: "Reading scanned page 2 of 5…".
     var scanStatus: String?
     /// The pages were rearranged or edited after the answer shown was asked for: its page numbers may be off.
@@ -37,10 +41,17 @@ struct AIState {
     /// Pages "(p. N)" can link to: none once the answer is stale.
     var linkedPageCount: Int { stale ? 0 : pageCount }
     /// Finished answers, so asking the same thing again shows them at once instead of running Claude again.
-    private var kept: [AIAnalysis.Request: Kept] = [:]
+    private var kept: [KeptKey: Kept] = [:]
+
+    private struct KeptKey: Hashable {
+        let request: AIAnalysis.Request
+        let scope: [Int]?
+    }
 
     /// The model the answer shown was asked of ("" for Claude Code's default).
     private var model = ""
+    /// The pages the answer shown was asked about (nil: all), as `scope` was when it was asked.
+    private var answerScope: [Int]?
 
     private struct Kept {
         let answer: String
@@ -61,6 +72,7 @@ struct AIState {
         runID = UUID()
         aboutDocument = document
         self.model = model
+        answerScope = scope
         stale = false
         self.request = request
         answer = ""
@@ -82,13 +94,16 @@ struct AIState {
     mutating func keep(document: AnyObject) {
         guard phase == .done, !stale, let request, !answer.isEmpty else { return }
         kept = kept.filter { $0.value.document === document }
-        kept[request] = Kept(answer: answer, model: model, sent: sent, pageCount: pageCount, document: document)
+        kept[KeptKey(request: request, scope: answerScope)] = Kept(answer: answer, model: model, sent: sent,
+                                                                  pageCount: pageCount, document: document)
     }
 
     /// Shows the answer kept for `request` if it was about this same document. A run still finishing stops
     /// touching the panel.
-    mutating func reuse(_ request: AIAnalysis.Request, document: AnyObject, model: String = "") -> Bool {
-        guard let saved = kept[request], saved.model == model, let about = saved.document, about === document
+    mutating func reuse(_ request: AIAnalysis.Request, document: AnyObject, model: String = "",
+                        scope: [Int]? = nil) -> Bool {
+        guard let saved = kept[KeptKey(request: request, scope: scope)], saved.model == model,
+              let about = saved.document, about === document
         else { return false }
         runID = UUID()
         self.request = request
@@ -99,6 +114,7 @@ struct AIState {
         fromEarlier = true
         aboutDocument = about
         self.model = saved.model
+        answerScope = scope
         stale = false
         return true
     }
@@ -110,8 +126,20 @@ struct AIState {
         if request != nil, phase != .idle { stale = true }
     }
 
+    /// Ask about only `pages` of `document` (nil, or every page: all of it).
+    mutating func choosePages(_ pages: [Int]?, of document: AnyObject, pageCount: Int) {
+        let chosen = pages.map { Array(Set($0)).sorted() }
+        scope = chosen == nil || chosen?.isEmpty == true || chosen?.count == pageCount ? nil : chosen
+        scopeDocument = scope == nil ? nil : document
+    }
+
     /// The viewer now shows `document`: an answer about other pages is stale.
     mutating func viewerShows(_ document: AnyObject) {
+        // The pages were rearranged: the chosen page numbers would now be other pages.
+        if scope != nil, let chosenIn = scopeDocument ?? aboutDocument, chosenIn !== document {
+            scope = nil
+            scopeDocument = nil
+        }
         guard request != nil, phase != .idle else { return }
         if aboutDocument !== document { stale = true }
     }
@@ -132,7 +160,7 @@ extension DocumentWindowController {
         guard !ui.ai.isRunning || ui.ai.request != request else { return }
         guard !refusedWhilePagesPending() else { return }
         guard let document = pdfView.document else { return }
-        if !fresh, ui.ai.reuse(request, document: document, model: prefs.aiModel) {
+        if !fresh, ui.ai.reuse(request, document: document, model: prefs.aiModel, scope: ui.ai.scope) {
             aiTask?.cancel()
             return
         }
@@ -147,7 +175,10 @@ extension DocumentWindowController {
         }
         // The viewer's own file, read again off the main thread; a document with no file is read here.
         let url = aiSourceURL
-        let inMemory = url == nil ? (0..<document.pageCount).map {
+        let scope = ui.ai.scope
+        let only = scope.map(Set.init)
+        let total = document.pageCount
+        let inMemory = url == nil ? (0..<document.pageCount).filter { only?.contains($0 + 1) ?? true }.map {
             AIAnalysis.Page(number: $0 + 1, text: document.page(at: $0)?.string ?? "")
         } : nil
         ui.ai.cliMissing = false
@@ -173,11 +204,11 @@ extension DocumentWindowController {
                 if let inMemory {
                     pages = inMemory
                 } else if let url {
-                    pages = await AIPages.read(url: url, password: password, progress: showScanProgress)
+                    pages = await AIPages.read(url: url, password: password, only: only, progress: showScanProgress)
                 } else {
                     pages = []
                 }
-                return AIAnalysis.prepare(request, title: title, pages: pages)
+                return AIAnalysis.prepare(request, title: title, pages: pages, scopedFrom: scope == nil ? nil : total)
             }
             let prepared = await withTaskCancellationHandler { await reading.value } onCancel: { reading.cancel() }
             guard let self, !Task.isCancelled, ui.ai.runID == run else { return }
@@ -244,6 +275,20 @@ extension DocumentWindowController {
     func goToCitedPage(_ number: Int) {
         guard number >= 1, number <= (pdfView.document?.pageCount ?? 0) else { return }
         goToPage(number - 1)
+    }
+
+    /// Pages panel → Ask AI: ask about only the pages `ids` (the selection), in the Ask AI panel.
+    func askAIAbout(pages ids: Set<UUID>) {
+        guard !refusedWhilePagesPending(), let document = pdfView.document else { return }
+        let numbers = ui.shownPlan.slots.enumerated().filter { ids.contains($0.element.id) }.map { $0.offset + 1 }
+        ui.ai.choosePages(numbers, of: document, pageCount: document.pageCount)
+        showPanel(.ai)
+    }
+
+    /// The panel's "×" on "Only pages 2–3": ask about the whole PDF again.
+    func askAIAboutWholePDF() {
+        guard let document = pdfView.document else { return }
+        ui.ai.choosePages(nil, of: document, pageCount: document.pageCount)
     }
 
     /// "Rename to …" under a suggested name: the same rename as clicking the title (only the file moves).

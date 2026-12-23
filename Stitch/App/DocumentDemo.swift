@@ -11,7 +11,7 @@ import PDFKit
 @MainActor
 enum DocumentDemo {
     static let screens: Set<String> = ["app", "app-merge", "app-search", "app-flow", "ai-flow", "document-rename", "document", "document-pages-wide", "document-pages-edit", "document-todo", "document-sign", "document-myinfo", "document-history", "document-combine",
-                                       "document-find", "document-ai", "document-folded", "form", "appsettings",
+                                       "document-find", "document-ai", "document-ai-pages", "document-folded", "form", "appsettings",
                                        "appsettings-signatures", "appsettings-yourinfo",
                                        "welcome", "welcome-flow", "welcome-defaultApp", "welcome-info", "welcome-signature", "welcome-menuBar"]
 
@@ -228,6 +228,9 @@ enum DocumentDemo {
                 doc.ui.ai.sent = AIAnalysis.Prepared(prompt: "", sentPages: Array(1...pages), emptyPages: [], cutPages: [],
                                                      characters: 18_204)
                 doc.ui.ai.phase = .done
+            case "document-ai-pages":
+                let slots = doc.ui.shownPlan.slots
+                doc.askAIAbout(pages: Set(slots.dropFirst().prefix(2).map(\.id)))
             case "document-pages-edit":
                 doc.showPanel(.pages)
                 doc.setEditingPages(true)

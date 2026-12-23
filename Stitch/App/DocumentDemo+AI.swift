@@ -26,6 +26,7 @@ extension DocumentDemo {
         base=$kind
         case "$prompt" in *EDITEDMARK*) kind="$kind+edited" ;; esac
         echo "$kind" >> "$log"
+        printf '%s' "$prompt" > "$(dirname "$0")/last-prompt.txt"
         if [ "$base" = fail ]; then
           echo '{"type":"assistant","error":"authentication_failed","is_api_error_message":true,"message":{"model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"Not logged in · Please run /login"}]}}'
           echo '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}'
@@ -111,6 +112,29 @@ extension DocumentDemo {
                       called().description)
             } else {
                 check("the question field is found", false, "no field")
+            }
+
+            // Pages panel → Ask AI on page 2: only page 2 is read and sent; × asks about the whole PDF again.
+            let slots = doc.ui.shownPlan.slots
+            if slots.count >= 2 {
+                doc.askAIAbout(pages: [slots[1].id])
+                check("Ask AI on a selected page chooses only it", doc.ui.ai.scope == [2] && doc.ui.panel == .ai,
+                      "\(String(describing: doc.ui.ai.scope))")
+                doc.askAI(.summarize)
+                await settle()
+                let prompt = (try? String(contentsOf: dir.appendingPathComponent("last-prompt.txt"), encoding: .utf8)) ?? ""
+                check("only page 2 is sent, and the prompt says so", prompt.contains("<page number=\"2\"")
+                      && !prompt.contains("<page number=\"1\"") && prompt.contains("Only page 2 of this"),
+                      String(prompt.prefix(200)))
+                check("what was sent: page 2", doc.ui.ai.sent?.sentPages == [2] && !doc.ui.ai.fromEarlier,
+                      "\(String(describing: doc.ui.ai.sent?.sentPages))")
+                doc.askAIAboutWholePDF()
+                doc.askAI(.summarize)
+                check("× asks about the whole PDF again, its kept answer back at once", doc.ui.ai.scope == nil
+                      && doc.ui.ai.fromEarlier && doc.ui.ai.sent?.sentPages.count == slots.count,
+                      "\(String(describing: doc.ui.ai.sent?.sentPages))")
+            } else {
+                check("the lease has two pages", false, "\(slots.count)")
             }
 
             forgetSlowRun(cli)
