@@ -394,11 +394,14 @@ static fz_buffer *string_buffer(fz_context *ctx, const char *s) {
 }
 
 // How the page's own content leaves the graphics state: `q` without a matching `Q`, or a text object left
-// open. A page that leaves either behind would otherwise clip, move or hide a stamp drawn after it.
+// open. A page that leaves either behind would otherwise clip, move or hide a stamp drawn after it. Also how
+// many `Q`s it does with nothing of its own saved: on its own page a viewer ignores those, but inside Stitch's
+// q … Q wrapper each one would undo the wrapper's `q`, and the page's `cm` would move the stamp.
 typedef struct {
     pdf_processor super;
     int depth;
     int in_text;
+    int underflow;
     int final_depth;
     int final_in_text;
 } depth_counter;
@@ -406,7 +409,8 @@ typedef struct {
 static void dc_q(fz_context *ctx, pdf_processor *p) { ((depth_counter *)p)->depth++; }
 static void dc_Q(fz_context *ctx, pdf_processor *p) {
     depth_counter *d = (depth_counter *)p;
-    if (d->depth > 0) d->depth--;   // a Q with nothing saved is ignored by viewers
+    if (d->depth > 0) d->depth--;
+    else d->underflow++;
 }
 static void dc_BT(fz_context *ctx, pdf_processor *p) { ((depth_counter *)p)->in_text = 1; }
 static void dc_ET(fz_context *ctx, pdf_processor *p) { ((depth_counter *)p)->in_text = 0; }
@@ -417,10 +421,12 @@ static void dc_EOD(fz_context *ctx, pdf_processor *p) {
 }
 
 // Throws on MuPDF errors; the caller is inside fz_try.
-static void unclosed_state(fz_context *ctx, pdf_document *doc, pdf_obj *page, int *depth, int *in_text) {
+static void unclosed_state(fz_context *ctx, pdf_document *doc, pdf_obj *page, int *depth, int *in_text,
+                           int *underflow) {
     depth_counter *volatile dc = NULL;
     *depth = 0;
     *in_text = 0;
+    *underflow = 0;
     fz_try(ctx) {
         dc = pdf_new_processor(ctx, sizeof(depth_counter));
         dc->super.op_q = dc_q;
@@ -433,6 +439,7 @@ static void unclosed_state(fz_context *ctx, pdf_document *doc, pdf_obj *page, in
         pdf_close_processor(ctx, &dc->super);
         *depth = dc->final_depth;
         *in_text = dc->final_in_text;
+        *underflow = dc->underflow;
     }
     fz_always(ctx) if (dc) pdf_drop_processor(ctx, (pdf_processor *)dc);
     fz_catch(ctx) fz_rethrow(ctx);
@@ -459,7 +466,8 @@ static void add_page_xobject(fz_context *ctx, pdf_document *dst, pdf_obj *target
 
 // Draws `ops` after the page's own content. That content is wrapped in q … Q so whatever state it leaves
 // behind can't move what's drawn after it; first what it left open (a text object, unmatched q's) is
-// closed, or one Q wouldn't be enough. Throws on MuPDF errors; the caller is inside fz_try.
+// closed, or one Q wouldn't be enough, and each Q it does with nothing saved gets a q of its own in front,
+// so it can't undo the wrapper's. Throws on MuPDF errors; the caller is inside fz_try.
 static void append_after_content(fz_context *ctx, pdf_document *dst, pdf_obj *target, fz_buffer *ops) {
     fz_buffer *volatile head = NULL;
     fz_buffer *volatile tail = NULL;
@@ -467,10 +475,12 @@ static void append_after_content(fz_context *ctx, pdf_document *dst, pdf_obj *ta
     pdf_obj *volatile tail_ref = NULL;
     pdf_obj *volatile list = NULL;
     fz_try(ctx) {
-        int depth = 0, in_text = 0;
-        fz_try(ctx) unclosed_state(ctx, dst, target, &depth, &in_text);
-        fz_catch(ctx) { depth = 0; in_text = 0; }   // unreadable content: nothing to close
-        head = string_buffer(ctx, "q\n");
+        int depth = 0, in_text = 0, underflow = 0;
+        fz_try(ctx) unclosed_state(ctx, dst, target, &depth, &in_text, &underflow);
+        fz_catch(ctx) { depth = 0; in_text = 0; underflow = 0; }   // unreadable content: nothing to close
+        if (underflow > 10000) underflow = 10000;   // a page of nothing but Q's: still a sane head
+        head = fz_new_buffer(ctx, 2 * (size_t)(underflow + 1) + 1);
+        for (int i = 0; i <= underflow; i++) fz_append_string(ctx, head, "q\n");
         tail = fz_new_buffer(ctx, 128);
         fz_append_string(ctx, tail, "\n");
         if (in_text) fz_append_string(ctx, tail, "ET\n");
