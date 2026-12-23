@@ -230,3 +230,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   ShrinkBigger, RunFolder and AppModel tests (15).
   Ruling: several shrunk files are reported as one total at the lowest DPI used. Why: the Done screen has one
   shrink line. Cost if wrong: a file kept at 220 DPI is described as 150.
+- 2:51 A5: OCR deleted every link on the pages it recognised: the replacement page was new and had no
+  annotations, and only links *to* replaced pages were fixed. Links on a page now go onto its replacement,
+  moved the way the page was redrawn; web links keep their address, links to pages are sent to the final page
+  list. Red: the recognised page had no links; green, plus PDFEngine, Pipeline and H2 tests (24).

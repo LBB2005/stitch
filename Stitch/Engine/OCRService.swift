@@ -39,6 +39,7 @@ enum OCRService {
         defer { if let flattened { try? FileManager.default.removeItem(at: flattened) } }
         let flatDoc = flattened.flatMap { CGPDFDocument($0 as CFURL) }
         var replaced = false
+        var carried: [PDFTools.PageLink] = []
         for (n, index) in targets.enumerated() {
             try Task.checkCancellation()
             progress(n + 1, targets.count)
@@ -46,6 +47,7 @@ enum OCRService {
                   let image = render(cgPage) else { continue }
             let lines = try recognize(image)
             guard !lines.isEmpty, let replacement = searchablePage(cgPage, lines: lines) else { continue }
+            carried += carryLinks(from: page, to: replacement, drawnWith: PDFTools.drawingTransform(for: cgPage), links: links)
             doc.removePage(at: index)
             doc.insert(replacement, at: index)
             replaced = true
@@ -54,9 +56,31 @@ enum OCRService {
             try FileManager.default.copyItem(at: src, to: dst)
             return targets.count
         }
-        PDFTools.retarget(links) { doc.page(at: $0) }
+        PDFTools.retarget(links + carried) { doc.page(at: $0) }
         guard doc.write(to: dst) else { throw PDFTools.Failure.writeFailed }
         return targets.count
+    }
+
+    /// Copies the links on a page about to be replaced onto its replacement, moved the way the page was redrawn
+    /// (upright, its crop at the origin). Web links keep their address; links to pages are returned with their
+    /// target's index, to be sent to the final page list once every replacement is in.
+    private static func carryLinks(from page: PDFPage, to replacement: PDFPage, drawnWith transform: CGAffineTransform,
+                                   links: [PDFTools.PageLink]) -> [PDFTools.PageLink] {
+        var toPages: [PDFTools.PageLink] = []
+        for annotation in page.annotations where annotation.type == "Link" {
+            let copy = PDFAnnotation(bounds: annotation.bounds.applying(transform), forType: .link, withProperties: nil)
+            if let url = annotation.url {
+                copy.url = url
+            } else if let target = links.first(where: { $0.0 === annotation })?.1, let dest = annotation.destination {
+                copy.destination = dest
+                toPages.append((copy, target))
+            } else { continue }
+            let border = PDFBorder()
+            border.lineWidth = 0
+            copy.border = border
+            replacement.addAnnotation(copy)
+        }
+        return toPages
     }
 
     // MARK: steps
