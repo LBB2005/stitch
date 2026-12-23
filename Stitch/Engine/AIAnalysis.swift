@@ -340,6 +340,10 @@ enum AIAnalysis {
             || said.contains("authentication") || said.contains("oauth token") {
             return notSignedIn
         }
+        if said.contains("issue with the selected model") || said.contains("invalid model")
+            || (said.contains("not_found_error") && said.contains("model")) {
+            return "Claude Code can't use the model chosen for Ask AI: it may not be on your Claude plan. Choose another in Stitch's Settings → Ask AI model (or Claude Code's default), then ask again."
+        }
         if said.contains("unknown option") || said.contains("unexpected argument") || said.contains("unknown argument") {
             return "This copy of Claude Code is too old for Ask AI. Open Terminal, run claude update, then ask again."
         }

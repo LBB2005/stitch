@@ -598,3 +598,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   see it here: walking the accessibility tree from inside the app reaches the toolbar's buttons but none of the
   sidebar's SwiftUI ones (that check was dropped, not committed), and reading it from outside needs a capture of
   the window, which fails while the screen is locked.
+- 5:18 app-flow: 24 PASS / 0 FAIL.
+- 5:18 Ask AI: a model chosen in Settings that the account can't use ("There's an issue with the selected model …
+  Run /model …", or the API's not_found_error for a model) now says to choose another in Stitch's Settings → Ask AI
+  model (or Claude Code's default), not to run /model. AIModelFailureTests red (4 failures), then green with the
+  other wording, sign-in and analysis tests (25).
