@@ -186,9 +186,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             let field = note.object as? NSView
             MainActor.assumeIsolated {
                 guard let self, let field, field.window === self.window, field.isDescendant(of: self.pdfView) else { return }
-                self.refreshDirty()
-                self.refreshTodo()
-                self.refreshFieldMatches()
+                self.formFieldEdited(field)
             }
         }
         pageObserver = NotificationCenter.default.addObserver(forName: .PDFViewPageChanged, object: pdfView, queue: .main) { [weak self] _ in
@@ -259,6 +257,19 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             return .signing(ov)
         }
         if ui.selection != selection { ui.selection = selection }
+    }
+
+    /// Typing in one of the PDF's own form fields ended: "Edited", To-Do and the field matches follow, and the
+    /// page's thumbnail is drawn again, since it shows what was typed.
+    func formFieldEdited(_ field: NSView) {
+        refreshDirty()
+        refreshTodo()
+        refreshFieldMatches()
+        let center = pdfView.convert(NSPoint(x: field.bounds.midX, y: field.bounds.midY), from: field)
+        if let page = pdfView.page(for: center, nearest: true), let index = pdfView.document?.index(for: page),
+           let slot = ui.shownPlan.slot(at: index)?.id {
+            thumbnails.invalidate(slots: [slot])
+        }
     }
 
     func refreshDirty() {
