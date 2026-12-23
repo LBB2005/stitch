@@ -40,7 +40,8 @@ enum FontMatcher {
         let fallbackFamily: String
         if mono || ["courier", "mono", "consol", "menlo"].contains(where: lower.contains) {
             fallbackFamily = "Courier"
-        } else if serif || ["times", "serif", "roman", "georgia", "garamond", "cambria", "minion", "palatino", "book"]
+        // Not "book": it's a weight name (Gotham Book, Futura Book), mostly of sans-serif fonts.
+        } else if serif || ["times", "serif", "roman", "georgia", "garamond", "cambria", "minion", "palatino", "antiqua"]
             .contains(where: lower.contains), !lower.contains("sans") {
             fallbackFamily = "Times New Roman"
         } else {

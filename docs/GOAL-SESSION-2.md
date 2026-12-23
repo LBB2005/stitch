@@ -170,3 +170,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 2:18 New: ⌘K dropped recent files and actions with accents unless the accent was typed ("resume" didn't
   find "Résumé.pdf"; Spotlight rows already matched). `CommandMatch` ignores accents and case now, ranked as
   before. Red: 4 of 5 new tests; green, plus the old ⌘K tests (12).
+- 2:21 Full suite (mid-phase check, 2:24): 366 tests, 0 failures.
+- 2:21 New: the font fallback treated any uninstalled font with "book" in its name as serif, so editing text
+  set in Gotham-Book or Futura Book typed Times New Roman. "Book" is a weight name; dropped from the serif
+  keywords ("antiqua" added for Book Antiqua). Red: Gotham-Book gave Times; green, plus the old font test and
+  27 save/MuPDF tests.
