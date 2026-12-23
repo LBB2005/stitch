@@ -202,7 +202,10 @@ struct AIState {
     }
 
     /// The same file, however the path is written (symlinks such as /tmp → /private/tmp, "." and "..").
-    static func sameFile(_ a: URL, _ b: URL) -> Bool { canonical(a) == canonical(b) }
+    /// Paths written the same way match without asking the disk (it's asked on every page change in a tab).
+    static func sameFile(_ a: URL, _ b: URL) -> Bool {
+        a.standardizedFileURL == b.standardizedFileURL || canonical(a) == canonical(b)
+    }
 
     /// `url` with symlinks resolved: the whole path when the file is there, else its folder (a file renamed or
     /// deleted since still matches by where it was).

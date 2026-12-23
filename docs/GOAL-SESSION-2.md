@@ -776,3 +776,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   deprecated toolTip reads. Build-checked only: the ring isn't seen in a test.
 - 6:25 Final checks (on 926bad1): full suite 616 tests, 0 failures (77 s); app-flow 24 PASS / 0 FAIL; ai-flow 52 PASS / 1 SKIP (focus: the window isn't key while another app is in front) / 0 FAIL.
 - 6:26 Tried to watch the flash ring in the To-Do demo: the screen has been locked since about 12:16 wall clock (display off, CGSSessionScreenIsLocked), so no window can be captured. The ring change stays build-checked.
+- 6:26 Third review's finding 6 (minor), partly: AIState.sameFile returns at once when the two paths are written
+  the same way, so the usual case doesn't ask the disk; differently written paths still do (resolving symlinks
+  needs it). The Compare with… button tells VoiceOver it opens a menu (it's a plain button now). Comparison and
+  state tests (23) green; ai-flow PASS 52 / SKIP 1 / FAIL 0.

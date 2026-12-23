@@ -103,6 +103,7 @@ struct AIPanel: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .help("What's different between this PDF and another: two versions of a lease, say")
+                .accessibilityHint("Opens a menu of PDFs to compare with")
                 if let scope = ai.scope {
                     HStack(spacing: 4) {
                         Image(systemName: "doc.on.doc")
