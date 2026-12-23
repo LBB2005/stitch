@@ -27,6 +27,8 @@ struct AIState {
     var runID = UUID()
     /// The answer shown was kept from an earlier ask, not just asked.
     var fromEarlier = false
+    /// While scanned pages are being read with OCR: "Reading scanned page 2 of 5…".
+    var scanStatus: String?
     /// Finished answers, so asking the same thing again shows them at once instead of running Claude again.
     private var kept: [AIAnalysis.Request: Kept] = [:]
 
@@ -48,6 +50,7 @@ struct AIState {
         self.request = request
         answer = ""
         sent = nil
+        scanStatus = nil
         phase = .running
         self.pageCount = pageCount
         fromEarlier = false
@@ -112,16 +115,32 @@ extension DocumentWindowController {
         let folder = Self.aiFolder
         let environment = AIRunner.environment(base: ProcessInfo.processInfo.environment, cli: cli,
                                                home: FileManager.default.homeDirectoryForCurrentUser)
+        let showScanProgress: @Sendable (Int, Int) -> Void = { [weak self] done, total in
+            Task { @MainActor [weak self] in
+                guard let self, ui.ai.runID == run, ui.ai.sent == nil else { return }
+                ui.ai.scanStatus = total == 1 ? "Reading the scanned page…" : "Reading scanned page \(done + 1) of \(total)…"
+            }
+        }
         aiTask = Task { [weak self] in
-            // The pages as the viewer shows them (rearranged, edited), read off the main thread.
-            let prepared = await Task.detached(priority: .userInitiated) {
-                AIAnalysis.prepare(request, title: title,
-                                   pages: inMemory ?? url.map { Self.aiPages(url: $0, password: password) } ?? [])
-            }.value
+            // The pages as the viewer shows them (rearranged, edited), read off the main thread; scanned pages
+            // are read with OCR, in memory. Stop cancels the reading too.
+            let reading = Task.detached(priority: .userInitiated) {
+                let pages: [AIAnalysis.Page]
+                if let inMemory {
+                    pages = inMemory
+                } else if let url {
+                    pages = await AIPages.read(url: url, password: password, progress: showScanProgress)
+                } else {
+                    pages = []
+                }
+                return AIAnalysis.prepare(request, title: title, pages: pages)
+            }
+            let prepared = await withTaskCancellationHandler { await reading.value } onCancel: { reading.cancel() }
             guard let self, !Task.isCancelled, ui.ai.runID == run else { return }
             ui.ai.sent = prepared
+            ui.ai.scanStatus = nil
             guard !prepared.sentPages.isEmpty else {
-                ui.ai.phase = .failed("This PDF has no text to read. If it's a scan, turn on “Make scans searchable” and combine it again, then ask.")
+                ui.ai.phase = .failed("Stitch couldn't find any text in this PDF, even reading its pages as scans.")
                 return
             }
             let (stream, events) = AsyncStream.makeStream(of: AIAnalysis.Event.self)
@@ -176,12 +195,6 @@ extension DocumentWindowController {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(ui.ai.answer, forType: .string)
         showToast("Copied")
-    }
-
-    nonisolated static func aiPages(url: URL, password: String?) -> [AIAnalysis.Page] {
-        guard let doc = PDFDocument(url: url) else { return [] }
-        if doc.isLocked, let password { doc.unlock(withPassword: password) }
-        return (0..<doc.pageCount).map { i in AIAnalysis.Page(number: i + 1, text: doc.page(at: i)?.string ?? "") }
     }
 
     nonisolated private static func runAI(cli: URL, prompt: String, folder: URL, environment: [String: String],

@@ -50,6 +50,8 @@ enum AIAnalysis {
     struct Page: Equatable, Sendable {
         let number: Int
         let text: String
+        /// The page is a scan: its text was read with OCR on this Mac.
+        var fromScan = false
     }
 
     /// The prompt for one request, and what went into it (shown under "What's sent").
@@ -63,6 +65,8 @@ enum AIAnalysis {
         let cutPages: [Int]
         /// Characters of document text sent.
         let characters: Int
+        /// Sent pages that were scans, their text read with OCR on this Mac.
+        var scannedPages: [Int] = []
     }
 
     /// About 90,000 tokens of document text: room for a long contract, well inside the model's window.
@@ -81,7 +85,7 @@ enum AIAnalysis {
         """
 
     static func prepare(_ request: Request, title: String, pages: [Page], budget: Int = maxCharacters) -> Prepared {
-        var sent: [Int] = [], empty: [Int] = [], cut: [Int] = []
+        var sent: [Int] = [], empty: [Int] = [], cut: [Int] = [], scanned: [Int] = []
         var body = ""
         var used = 0
         for page in pages {
@@ -99,6 +103,7 @@ enum AIAnalysis {
                 used += piece.count
             }
             sent.append(page.number)
+            if page.fromScan { scanned.append(page.number) }
             body += "<page number=\"\(page.number)\">\n\(piece)\n</page>\n"
         }
         var notes: [String] = []
@@ -108,13 +113,17 @@ enum AIAnalysis {
         if !empty.isEmpty {
             notes.append("These pages have no text (likely scans) and aren't included: \(pageList(empty)).")
         }
+        if !scanned.isEmpty {
+            notes.append("These pages are scans whose text was read with OCR, so it may have small mistakes: \(pageList(scanned)).")
+        }
         let prompt = """
             <document title="\(neutralized(title).replacingOccurrences(of: "\"", with: "'"))">
             \(body)</document>
             \(notes.isEmpty ? "" : notes.joined(separator: "\n") + "\n")
             \(request.instruction)
             """
-        return Prepared(prompt: prompt, sentPages: sent, emptyPages: empty, cutPages: cut, characters: used)
+        return Prepared(prompt: prompt, sentPages: sent, emptyPages: empty, cutPages: cut, characters: used,
+                        scannedPages: scanned)
     }
 
     /// Text from the document (or typed by the person) can't close or open the prompt's own tags.

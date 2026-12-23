@@ -426,3 +426,10 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   Summarize, then Key dates came back instantly with "Answered earlier. Ask again".
 - 4:08 Seen once, not reproduced: a file opened 3 s after launching the Debug app didn't open (the start window
   showed; Recent opened it). The same launch-then-open worked the 3 other times this session.
+- 4:13 Ask AI reads scans: pages with no text layer are read with OCR (Vision, on this Mac, in memory; the file
+  isn't changed), up to 40 per ask, with "Reading scanned page 2 of 5…" while it works; Stop cancels the
+  reading too. The prompt tells Claude which pages came from OCR, and "What was sent" says "Pages 1–3 were
+  scans, so Stitch read them on this Mac first." Before, a scan only got "This PDF has no text to read".
+  AIScanReadingTests red (no AIPages), then green (4), plus the AI suites (38). In the real app: a 3-page
+  image-only lease showed "Reading scanned page 1 of 3…", then a correct summary (rent $1,200 (p. 1), 1 March
+  2027 to 28 February 2028 (p. 2), $2,400 deposit (p. 2), no pets (p. 3)); the file's SHA-1 was the same after.

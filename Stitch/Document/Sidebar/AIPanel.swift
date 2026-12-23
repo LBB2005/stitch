@@ -117,7 +117,7 @@ private struct AnswerView: View {
             case .running:
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text(ai.sent == nil ? "Reading the pages…" : ai.answer.isEmpty ? "Asking Claude…" : "Writing…")
+                    Text(ai.sent == nil ? ai.scanStatus ?? "Reading the pages…" : ai.answer.isEmpty ? "Asking Claude…" : "Writing…")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
@@ -238,6 +238,10 @@ enum AIAnswerText {
 
     static func describe(_ sent: AIAnalysis.Prepared) -> String {
         var parts = ["The text of \(sent.sentPages.count == 1 ? "page" : "pages") \(AIAnalysis.pageList(sent.sentPages)) (\(sent.characters.formatted()) characters), with your request, went to Claude Code on this Mac, which sends it to Anthropic. Nothing else was sent, and Claude Code ran without tools or files."]
+        if !sent.scannedPages.isEmpty {
+            let one = sent.scannedPages.count == 1
+            parts.append("\(one ? "Page" : "Pages") \(AIAnalysis.pageList(sent.scannedPages)) \(one ? "was a scan" : "were scans"), so Stitch read \(one ? "it" : "them") on this Mac first.")
+        }
         if !sent.emptyPages.isEmpty {
             let one = sent.emptyPages.count == 1
             parts.append("\(one ? "Page" : "Pages") \(AIAnalysis.pageList(sent.emptyPages)) \(one ? "has" : "have") no text (a scan) and \(one ? "was" : "were") left out.")
