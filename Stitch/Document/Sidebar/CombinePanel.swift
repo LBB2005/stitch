@@ -70,6 +70,12 @@ struct CombinePanel: View {
             : "Adds the original, without your changes. Save Copy first to include them."
     }
 
+    /// A row's second line. The row for this tab's own file says so while the tab has unsaved changes: the
+    /// note beside "Add" is gone once the file is in the list.
+    static func rowMeta(_ base: String, unsaved: Bool) -> String {
+        unsaved ? base + " · without unsaved changes" : base
+    }
+
     let controller: DocumentWindowController
     @Bindable var job: MergeJob
     @State private var targeted = false
@@ -169,7 +175,9 @@ struct CombinePanel: View {
     private var list: some View {
         List {
             ForEach(job.files) { file in
-                CombineRow(file: file, working: job.isWorking) {
+                CombineRow(file: file, working: job.isWorking,
+                           unsaved: controller.ui.isDirty
+                               && file.url.standardizedFileURL == controller.combineCurrentFile.standardizedFileURL) {
                     withAnimation(.snappy(duration: 0.2)) { job.remove(file) }
                 }
                 .listRowSeparator(.hidden)
@@ -288,6 +296,7 @@ struct CombinePanel: View {
 private struct CombineRow: View {
     let file: InputFile
     let working: Bool
+    let unsaved: Bool
     let remove: () -> Void
     @State private var hovering = false
 
@@ -300,7 +309,7 @@ private struct CombineRow: View {
                     .font(.system(size: 12))
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text(meta)
+                Text(CombinePanel.rowMeta(meta, unsaved: unsaved))
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
