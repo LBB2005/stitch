@@ -163,7 +163,8 @@ enum ImageConverter {
             let scale = maxPageSide / long
             size = CGSize(width: size.width * scale, height: size.height * scale)
         }
-        return CGSize(width: size.width.rounded(), height: size.height.rounded())
+        // At least 1 pt each way: a zero-size page (a 1-px line at 300 DPI) is no page at all to a PDF reader.
+        return CGSize(width: max(1, size.width.rounded()), height: max(1, size.height.rounded()))
     }
 
     /// The stored horizontal and vertical DPI (0 when missing).

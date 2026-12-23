@@ -183,3 +183,5 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   a quarter of their pixels dropped: ImageIO's thumbnail squeezes them to square pixels within the stored
   size. Upright ones are now read as stored, and the page size comes from the stored pixels and each
   direction's DPI. Red: 470 × 610; green 610 × 792 with all 1728 × 1078 pixels, plus 17 image/pipeline tests.
+- 2:27 New: a very thin image (600 × 1 px at 300 DPI) made a 0 × 0 page, which readers treat as no page. Pages
+  are at least 1 pt each way now. Red: 0 × 0; green 144 × 1, plus the image tests.
