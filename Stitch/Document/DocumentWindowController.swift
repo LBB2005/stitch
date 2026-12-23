@@ -785,6 +785,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         pdfView.commitEditing()
         captureForm()
+        // Closing tears down the work folder the save is reading from, and the save may cover the changes we'd
+        // ask about: wait for it, then try again (asking only if something is still unsaved).
+        if ui.isSaving {
+            saveWaiters.append { [weak sender] _ in sender?.performClose(nil) }
+            return false
+        }
         refreshDirty()
         guard ui.isDirty, !closeConfirmed else { return !handBackToStart(sender) }
         let alert = NSAlert()
@@ -807,7 +813,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
                     }
                 case .alertThirdButtonReturn:
                     self.closeConfirmed = true
-                    sender.performClose(nil)
+                    if self.ui.isSaving {
+                        self.saveWaiters.append { [weak sender] _ in sender?.performClose(nil) }
+                    } else {
+                        sender.performClose(nil)
+                    }
                 default:
                     break
                 }

@@ -125,3 +125,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   item, reads back what's left and returns the error, and Settings says "Not all of it was removed: …".
   Emptying a signature list throws instead of pretending. Red by reading (no seam); 4 new + 46 signing/storage
   tests pass, and a fresh store finds nothing after a delete.
+- 1:59 L1: ⌘S then ⌘W asked "Save a copy of your changes?" while the copy was being written, and Don't Save tore
+  the tab down under the save (deleting the work folder it reads). A close during a save now waits for it,
+  then closes, or asks if something is still unsaved; Don't Save chosen during a save waits too. Red: the
+  question sheet appeared mid-save and the tab stayed open; green in 0.3 s, copy written, tab closed.
