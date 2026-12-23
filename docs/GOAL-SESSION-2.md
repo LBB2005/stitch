@@ -311,3 +311,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   can't hide inside others: "son" would catch "person"), and the rejoin works after a prefix and for "m name".
   Red: 12 failures; green, plus AutoFill, SignEdit, to-do kinds and sidebar tests (45).
 - 3:14 Real-app check after the back-end fixes: `-StitchDemo app-flow` on the Debug build gave 24 PASS, 0 FAIL.
+- 3:15 Found by reading AutoFill: a form with one "Address" box and no City, State, ZIP or line-2 boxes got only
+  your street from Fill My Info. With none of those boxes on the form, the address box now gets the whole
+  one-line address. Red: street only; green, plus AutoFill, SignEdit and sidebar tests (39).

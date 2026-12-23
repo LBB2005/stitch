@@ -168,12 +168,19 @@ extension AutoFill {
     /// What Fill My Info will do: each field one of your details matches (and that detail isn't empty),
     /// and whether the field already has something in it (those are left alone).
     static func plan(fields: [Field], profile: Profile, address: Profile.Address?) -> [FieldMatch] {
-        fields.compactMap { field in
+        let items = fields.map { field -> ProfileItem? in
             // The tooltip only speaks when the name says nothing either way: a field named as someone
             // else's ("Guardian_Phone") stays empty even with a generic tooltip ("Phone number").
             let byName = verdict(field.name)
             let chosen = byName == .noMatch ? field.toolTip.map(verdict) ?? .noMatch : byName
-            guard let item = chosen.item else { return nil }
+            return chosen.item
+        }
+        // A form with an address box but no boxes for the rest of it wants the whole address there.
+        let restOfAddress: Set<ProfileItem> = [.street2, .city, .state, .zip]
+        let oneBox = !items.contains { $0.map(restOfAddress.contains) == true }
+        return zip(fields, items).compactMap { field, found in
+            guard var item = found else { return nil }
+            if item == .street, oneBox { item = .fullAddress }
             let value = item == .email ? profile.value(.email, email: emailIndex(for: field, in: profile))
                                        : profile.value(item, address: address)
             guard !value.isEmpty else { return nil }
