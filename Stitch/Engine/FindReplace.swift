@@ -19,7 +19,8 @@ enum FindReplace {
     private static func expand(_ original: [Character], caseSensitive: Bool) -> Expanded {
         var x = Expanded()
         for (i, c) in original.enumerated() {
-            let expanded: String = ligatures[c] ?? (c.isNewline ? " " : String(c))
+            var expanded: String = ligatures[c] ?? (c.isNewline ? " " : String(c))
+            if !caseSensitive, let folded = sharpS[c] { expanded = folded }
             for e in expanded {
                 x.raw.append(e)
                 x.norm.append(caseSensitive ? e : Character(e.lowercased()))
@@ -48,8 +49,12 @@ enum FindReplace {
 
     private static func hits(of query: String, in text: String, caseSensitive: Bool) -> (Expanded, [Range<Int>]) {
         let x = expand(Array(text), caseSensitive: caseSensitive)
-        return (x, hits(of: caseSensitive ? query : query.lowercased(), in: x))
+        let folded = caseSensitive ? query : String(query.lowercased().flatMap { sharpS[$0] ?? String($0) })
+        return (x, hits(of: folded, in: x))
     }
+
+    /// Ignoring case, "ß" is "ss", as it is to PDFKit's Find (full case folding): "strasse" finds "Straße".
+    private static let sharpS: [Character: String] = ["ß": "ss", "ẞ": "ss"]
 
     /// Ranges (in `text`'s characters) of every match, in order. A match inside a ligature covers the
     /// whole ligature, so two matches in one ligature ("f" twice in "ﬀ") have the same range.

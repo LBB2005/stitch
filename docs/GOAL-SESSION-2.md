@@ -345,3 +345,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   each fit, cut where CoreText's frame ends, and the pieces go on in the rows below (onto the next page).
   Layout's pagination is its own step (`paginate`), so the split rows are paged with the same widths. Red:
   268 words missing; green, plus every class that converts CSVs (62).
+- 3:31 C7: Find (PDFKit, full case folding) matched "strasse" in "Hauptstraße", but Replace lowercases letter by
+  letter and found nothing ("Couldn't find that text…"). Ignoring case, Replace now reads "ß"/"ẞ" as "ss" on both
+  sides, as ligatures are spelled out; matching case stays literal. Red: 4 failures; green, plus Find/Replace
+  classes (39). All 7 of reviewer C's findings are fixed.
+- 3:31 Ledger note: after the GPS fix (54cdcf8), a CMYK JPEG probe confirmed the lossless copy keeps the Adobe
+  APP14 marker and identical pixels, so stripping metadata doesn't change colours.
