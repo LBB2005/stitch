@@ -262,6 +262,7 @@ extension DocumentWindowController {
         let budget = Self.aiBudget
         // What a white box covers is removed when the PDF is saved; it isn't sent either.
         let covers = AIPages.covers(in: session.overlays)
+        let done = request == .toDo ? whatsDone() : AIAnalysis.Done()
         let inMemory = url == nil ? (0..<document.pageCount).filter { only?.contains($0 + 1) ?? true }.map { i in
             AIAnalysis.Page(number: i + 1, text: document.page(at: i).map { AIPages.text(of: $0, without: covers[i] ?? []) } ?? "")
         } : nil
@@ -303,7 +304,7 @@ extension DocumentWindowController {
                 }
                 var prepared = AIAnalysis.prepare(request, title: title, pages: pages, budget: budget,
                                                   scopedFrom: scope == nil ? nil : total,
-                                                  other: otherPages)
+                                                  other: otherPages, done: done)
                 prepared.coveredPages = covers.keys.map { $0 + 1 }.filter(prepared.sentPages.contains).sorted()
                 return prepared
             }
@@ -432,6 +433,39 @@ extension DocumentWindowController {
     func tellComparisonsPagesChanged() {
         let url = session.original
         for tab in documents?.windows ?? [] where tab !== self { tab.ui.ai.otherPDFChanged(url) }
+    }
+
+    /// What's done on this copy, for "What to do": the labels of form fields filled in (never their values), and
+    /// the pages with a signature or initials placed. Page numbers as the viewer shows them.
+    func whatsDone() -> AIAnalysis.Done {
+        var done = AIAnalysis.Done()
+        if let doc = pdfView.document {
+            for i in 0..<doc.pageCount {
+                guard let page = doc.page(at: i) else { continue }
+                var seen = Set<String>()
+                for a in page.annotations where FormBridge.isWidget(a) {
+                    let filled = switch a.widgetFieldType {
+                    case .text, .choice: !(a.widgetStringValue ?? "").isEmpty
+                    case .button: a.buttonWidgetState == .onState
+                        && (a.widgetControlType == .checkBoxControl || a.widgetControlType == .radioButtonControl)
+                    default: false
+                    }
+                    let label = Self.fieldLabel(a).trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard filled, !label.isEmpty, done.fields.count < 200, seen.insert(label).inserted else { continue }
+                    done.fields.append(AIAnalysis.Done.Field(label: String(label.prefix(80)), page: i + 1))
+                }
+            }
+        }
+        for overlay in session.overlays {
+            switch overlay.kind {
+            case .signature: done.signatures.append(overlay.page + 1)
+            case .initials: done.initials.append(overlay.page + 1)
+            case .text: break
+            }
+        }
+        done.signatures = Array(Set(done.signatures)).sorted()
+        done.initials = Array(Set(done.initials)).sorted()
+        return done
     }
 
     /// Earlier answers about this PDF, for the panel's Earlier menu.

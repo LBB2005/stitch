@@ -417,6 +417,9 @@ enum AIAnswerText {
             let one = sent.scannedPages.count == 1
             parts.append("\(one ? "Page" : "Pages") \(AIAnalysis.pageList(sent.scannedPages)) \(one ? "was a scan" : "were scans"), so Stitch read \(one ? "it" : "them") on this Mac first.")
         }
+        if sent.toldWhatsDone {
+            parts.append("So it knows what's done, it was told which form fields are filled in (not what's in them) and where you signed or initialed.")
+        }
         if !sent.coveredPages.isEmpty {
             let one = sent.coveredPages.count == 1
             parts.append("Text under the white \(one ? "box" : "boxes") on \(one ? "page" : "pages") \(AIAnalysis.pageList(sent.coveredPages)) wasn't sent.")

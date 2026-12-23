@@ -673,3 +673,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   the field is the window's first responder when the panel opens. That's partial evidence for the focus check
   ai-flow skips (it needs the window key, which it isn't while another app is in front). The demo screen's
   sample numbers are a little inconsistent (pages 2–3 chosen, pages 3–4 named as cut): sample data only.
+- 5:52 Ask AI, "What to do": it's told what's already done on this copy, which isn't in the page text: the labels of
+  form fields filled in (never their values) and the pages with a signature or initials placed (never the
+  signature), in <filled_in> tags (neutralized, named in the system prompt as data), so it doesn't list them as
+  left to do. Only for What to do. What was sent says so. AIFilledInTests red (8 failures on stubs), green with the
+  analysis tests. The controller part (whatsDone, from the viewer's widgets and the overlays) is build-checked
+  only: no in-app check (the ai-flow lease has no form fields).
