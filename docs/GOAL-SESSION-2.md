@@ -553,3 +553,13 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 5:00 Ask AI: "prompt is too long" now says to select some pages in the Pages panel and choose Ask AI (or
   Explain a selection), instead of the vaguer "try a question about one part of it", which asked the whole PDF
   again. AITooLongWordingTests red (2 failures), then green with AIFailureWordingTests and AIAnalysisTests.
+- 5:03 Ask AI: Key dates → "Add 3 Dates to Calendar…". New engine file AICalendar: Foundation's date detector reads
+  the answer line by line, on this Mac (no second Claude call); only dates written with a year count, since "the
+  1st of each month" or "Friday" would land on a guessed day. "March 1, 2027: the lease starts (p. 1)" becomes the
+  all-day event "The lease starts" with "From “Lease.pdf”, page 1" in its notes; a date inside a sentence keeps
+  the sentence. The .ics (CRLF, escaped text, folded at 75 octets without splitting a character, a leap day
+  ending March 1) goes in the work folder and opens in Calendar, which asks which calendar to add them to.
+  AICalendarTests red (14 failures on stubs), then green. ai-flow: the stand-in's Key dates answer now has a dated
+  line, Add to Calendar hands over an .ics with DTSTART 20270301 from the work folder: 37 PASS / 0 FAIL. winshot
+  document-ai shows the button counting 3 of the demo's 4 dates. Not done: importing into Calendar for real (it
+  would add events to Liam's calendar, and the screen is locked).

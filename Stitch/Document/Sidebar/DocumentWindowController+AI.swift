@@ -277,6 +277,8 @@ extension DocumentWindowController {
     #if DEBUG
     /// `-StitchDemo ai-flow`'s stand-in for `claude`.
     static var aiCLIOverride: URL?
+    /// ai-flow's stand-in for handing a file to Calendar.
+    static var aiOpenOverride: ((URL) -> Void)?
     /// ai-flow's small send limit, so its short lease runs over it.
     static var aiBudgetOverride: Int?
     static var aiBudget: Int { aiBudgetOverride ?? AIAnalysis.maxCharacters }
@@ -362,6 +364,32 @@ extension DocumentWindowController {
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             self?.compareAI(with: url)
+        }
+    }
+
+    /// Key dates → "Add to Calendar…": the answer's dated lines as all-day events, in an .ics file in the work
+    /// folder, opened in Calendar, which asks which calendar to add them to (or to cancel).
+    func addKeyDatesToCalendar() {
+        guard ui.ai.request == .keyDates, ui.ai.phase == .done else { return }
+        let events = AICalendar.events(in: ui.ai.answer)
+        guard !events.isEmpty else { return }
+        let title = session.original.deletingPathExtension().lastPathComponent
+        let url: URL
+        do {
+            url = try Workspace.makeJobDir().appendingPathComponent("Key dates – \(title).ics")
+            try AICalendar.ics(events, document: session.name).write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            showToast("Couldn't write the dates for Calendar")
+            return
+        }
+        #if DEBUG
+        if let open = Self.aiOpenOverride { open(url); return }
+        #endif
+        let workspace = NSWorkspace.shared
+        if let calendar = workspace.urlForApplication(withBundleIdentifier: "com.apple.iCal") {
+            workspace.open([url], withApplicationAt: calendar, configuration: NSWorkspace.OpenConfiguration())
+        } else if !workspace.open(url) {
+            showToast("Couldn't open Calendar")
         }
     }
 

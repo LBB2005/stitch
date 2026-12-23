@@ -118,7 +118,8 @@ struct AIPanel: View {
                                    askAgain: { controller.askAI(request, fresh: true) },
                                    currentName: controller.session.original.deletingPathExtension().lastPathComponent,
                                    rename: { controller.renameFromSuggestion($0) },
-                                   askAboutLeftOut: { controller.askAIAboutLeftOut() })
+                                   askAboutLeftOut: { controller.askAIAboutLeftOut() },
+                                   addToCalendar: { controller.addKeyDatesToCalendar() })
                     } else {
                         PanelNote(text: "Ask about this PDF: a summary, its dates, what you need to do, or anything else. Answers come from Claude Code on this Mac, which sends the PDF's text to Anthropic with your Claude account. Nothing is sent until you ask.",
                                   symbol: "sparkles")
@@ -139,6 +140,7 @@ private struct AnswerView: View {
     let currentName: String
     let rename: (String) -> Void
     let askAboutLeftOut: () -> Void
+    let addToCalendar: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -204,6 +206,11 @@ private struct AnswerView: View {
                         .help("Run this again, for a new answer")
                 }
                 .font(.system(size: 11))
+                if request == .keyDates, case let count = AICalendar.events(in: ai.answer).count, count > 0 {
+                    Button("Add \(count == 1 ? "This Date" : "\(count) Dates") to Calendar…", action: addToCalendar)
+                        .controlSize(.small)
+                        .help("Dates written with a year become all-day events; Calendar asks which calendar first")
+                }
                 if let rest = ai.leftOut {
                     Button("Ask about the rest: \(AIAnswerText.pagesLabel(rest).lowercased())", action: askAboutLeftOut)
                         .buttonStyle(.link)

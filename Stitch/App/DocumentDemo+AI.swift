@@ -35,8 +35,10 @@ extension DocumentDemo {
         fi
         if [ "$base" = slow ]; then echo $$ > "$(dirname "$0")/slow.pid"; exec sleep 30; fi
         echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Fake "}}}'
-        echo "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"$kind (p. 1).\"}}}"
-        echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Fake $kind (p. 1).\"}"
+        text="$kind (p. 1)."
+        if [ "$base" = keydates ]; then text="$kind (p. 1).\n- March 1, 2027: the lease starts (p. 1)."; fi
+        echo "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"$text\"}}}"
+        echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Fake $text\"}"
         """#
 
     static func aiFlow(_ documents: DocumentController) {
@@ -186,6 +188,20 @@ extension DocumentDemo {
             check("and offers what's still left", doc.ui.ai.leftOut == [3], "\(String(describing: doc.ui.ai.leftOut))")
             DocumentWindowController.aiBudgetOverride = nil
             doc.askAIAboutWholePDF()
+
+            // Key dates → Calendar: the dated line becomes an all-day event in an .ics file handed to Calendar.
+            var handed: URL?
+            DocumentWindowController.aiOpenOverride = { handed = $0 }
+            doc.askAI(.keyDates, fresh: true)
+            await settle()
+            check("a key dates answer offers its dated lines for Calendar",
+                  AICalendar.events(in: doc.ui.ai.answer).map(\.title) == ["The lease starts"], doc.ui.ai.answer)
+            doc.addKeyDatesToCalendar()
+            let ics = handed.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+            check("Add to Calendar hands Calendar an .ics with the date", handed?.pathExtension == "ics"
+                  && ics.contains("DTSTART;VALUE=DATE:20270301") && ics.contains("SUMMARY:The lease starts")
+                  && handed?.path.hasPrefix(Workspace.root.path) == true, handed?.path ?? "nothing opened")
+            DocumentWindowController.aiOpenOverride = nil
 
             forgetSlowRun(cli)
             doc.askAI(.ask("SLOWTEST, never answers"))
