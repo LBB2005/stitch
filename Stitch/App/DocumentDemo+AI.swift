@@ -359,6 +359,21 @@ extension DocumentDemo {
                 check("Compare with…'s menu lists the other tab, then Choose a PDF…", false, titles.description)
             }
 
+            // Renaming the other PDF from its title: the comparison keeps watching it under its new name, so
+            // turning one of its pages still makes the comparison out of date.
+            if let v2Tab = documents.windows.first(where: { $0 !== doc && $0.session.name.contains("Lease v2") }),
+               doc.ui.ai.comparedWith != nil, !doc.ui.ai.otherStale {
+                let renamed = v2Tab.rename(to: "Lease 2027")
+                v2Tab.rotateFromMenu(by: 90)
+                let turned = Date().addingTimeInterval(10)
+                while !doc.ui.ai.otherStale, Date() < turned { try? await Task.sleep(for: .milliseconds(50)) }
+                check("after the other PDF is renamed, turning its page still makes the comparison out of date",
+                      renamed && doc.ui.ai.comparedWith?.lastPathComponent == "Lease 2027.pdf" && doc.ui.ai.otherStale,
+                      "\(renamed) \(String(describing: doc.ui.ai.comparedWith?.lastPathComponent)) \(doc.ui.ai.otherStale)")
+            } else {
+                check("a comparison with Lease v2 to rename", false, "\(documents.windows.map(\.session.name))")
+            }
+
             // Explain from the right-click menu on selected text, as a person would.
             if let page = doc.pdfView.document?.page(at: 0), let window = doc.pdfView.window {
                 let text = (page.string ?? "") as NSString
