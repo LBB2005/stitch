@@ -142,3 +142,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   about. A running job (menu bar, start canvas or Combine panel) now asks "Stop the job that's still running
   and quit?" first. Red by reading (no check existed); 2 tests green (the question, and a start-canvas merge
   counts as running) plus OneWindowTests (7).
+- 2:06 L25: after a rebuild that swapped in only the changed pages, the previous working copy was deleted while
+  pages on screen still came from it. `ShownCopies` tracks which copy each shown page comes from; a copy goes
+  only when none does (a whole swap lets every earlier one go; closing the tab removes the rest). Red: edit
+  page 1, then page 3, and page 1's copy was gone; green, plus 3 tracker tests and the editing suites.

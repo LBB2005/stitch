@@ -30,6 +30,8 @@ final class EditSession {
     let flags: MuPDFDocument.Flags
 
     private(set) var workingCopy: URL
+    /// Which working copy each page on screen comes from.
+    private var shownCopies: ShownCopies
     /// The pages in display order, each showing a page of the original.
     private(set) var plan: PagePlan
     private(set) var textEdits: [TextEdit] = []
@@ -122,6 +124,7 @@ final class EditSession {
         layoutDoc = doc
         snapshot = copy
         workingCopy = copy
+        shownCopies = ShownCopies(base: copy)
         // History's cursor follows UndoManager itself, so ⌘Z, the toolbar and the menu all keep it right.
         let center = NotificationCenter.default
         undoObservers = [
@@ -594,14 +597,16 @@ final class EditSession {
             isRebuilding = false
             switch result {
             case .success(let url):
-                let old = workingCopy
                 workingCopy = url
                 let whole = pendingPlan
                 let shown = Set(pendingPages.flatMap(plan.displayIndexes(ofSource:)))
                 pendingPlan = false
                 pendingPages = []
                 if whole { onPagesChanged?(url) } else { onWorkingCopyChanged?(url, shown) }
-                if old != snapshot { try? FileManager.default.removeItem(at: old) }
+                // A partial swap replaces only the changed pages: the others still come from earlier copies, which
+                // stay until no page on screen comes from them.
+                let gone = whole ? shownCopies.showWhole(url) : shownCopies.show(url, pages: shown)
+                for copy in gone where copy != snapshot { try? FileManager.default.removeItem(at: copy) }
             case .failure(let error):
                 onError?(error.localizedDescription)
             }
@@ -771,5 +776,34 @@ extension EditSession {
         undoManager.setActionName(actionName)
         rebuildWorkingCopy(planChanged: true)
         onOverlaysChanged?()
+    }
+}
+
+/// The working copies the viewer's pages come from. The viewer swaps in a rebuilt copy whole (the page plan
+/// changed) or page by page (only some pages changed), and a copy may be deleted only once no shown page comes
+/// from it any more.
+struct ShownCopies: Equatable, Sendable {
+    /// What every page not swapped in since the last whole swap comes from.
+    private(set) var base: URL
+    /// Display page → the copy it was last swapped in from.
+    private var pages: [Int: URL] = [:]
+
+    init(base: URL) { self.base = base }
+
+    var inUse: Set<URL> { Set(pages.values).union([base]) }
+
+    /// The whole document now comes from `url`: returns every earlier copy.
+    mutating func showWhole(_ url: URL) -> [URL] {
+        let gone = inUse.subtracting([url])
+        base = url
+        pages = [:]
+        return Array(gone)
+    }
+
+    /// `shown` pages now come from `url`; the rest are unchanged. Returns the copies no page comes from any more.
+    mutating func show(_ url: URL, pages shown: Set<Int>) -> [URL] {
+        let before = inUse
+        for page in shown { pages[page] = url }
+        return Array(before.subtracting(inUse))
     }
 }
