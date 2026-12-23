@@ -780,3 +780,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   the same way, so the usual case doesn't ask the disk; differently written paths still do (resolving symlinks
   needs it). The Compare with… button tells VoiceOver it opens a menu (it's a plain button now). Comparison and
   state tests (23) green; ai-flow PASS 52 / SKIP 1 / FAIL 0.
+- 6:27 Guard test for AIPages.done's signatures and initials (display pages, only pages being sent): AIFilledInSignatureTests, passed first run, mutation-checked (filter on sent pages removed → FAILs). Restored and rebuilt.
