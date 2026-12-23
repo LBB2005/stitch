@@ -558,9 +558,15 @@ final class EditSession {
         if touched.contains(where: { TextLayout.layout($0).grew && overlapsOtherText($0) }) { onOverflow?() }
     }
 
+    /// Checked where things are now: the edit and the other text each go with any piece they were moved in.
     private func overlapsOtherText(_ edit: TextEdit) -> Bool {
-        let laid = TextLayout.layout(edit).rect
-        return sourceBlocks(edit.page).contains { $0.rect != edit.block.rect && $0.rect.intersects(laid) }
+        guard let shift = PageMove.offset(of: edit.block.rect, page: edit.page, in: moves) else { return false }
+        let laid = TextLayout.layout(edit).rect.offsetBy(dx: shift.width, dy: shift.height)
+        return sourceBlocks(edit.page).contains { block in
+            guard block.rect != edit.block.rect,
+                  let other = PageMove.offset(of: block.rect, page: edit.page, in: moves) else { return false }
+            return block.rect.offsetBy(dx: other.width, dy: other.height).intersects(laid)
+        }
     }
 
     /// Re-applies every text edit, move and the plan to the snapshot in the background and hands the viewer the

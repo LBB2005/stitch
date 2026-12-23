@@ -268,3 +268,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 3:02 While that ran (about 3 minutes, no builds possible), I checked the claude CLI's flags for Phase 3 with
   one tiny prompt (tools [] and MCP [] with `--setting-sources ""`) and drafted `Engine/AIAnalysis.swift`. It
   stays uncommitted until Phase 3; back-end work goes on until 4:00.
+- 3:04 B-suspected, now confirmed: the "new text now overlaps other content" warning used where paragraphs
+  started, not where they'd been moved: it warned about a paragraph moved away, and stayed quiet about one moved
+  underneath or an edit moved onto another. The move rule ("text goes with the piece it's in; none if deleted")
+  is now one function, `PageMove.offset(of:page:in:)`, used by both the stamping and the warning. Red: 3/3;
+  green, plus overflow, move-neighbour, Move, SignEdit and paragraph-gap tests (16).

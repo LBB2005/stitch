@@ -31,12 +31,10 @@ enum StampRenderer {
     static func apply(_ edits: [TextEdit], moves: [PageMove], to doc: MuPDFDocument, workDir: URL) throws {
         try removeOldText(edits, from: doc)
         try PageItems.apply(moves, edits: [], to: doc)
-        let live = moves.filter { $0.deleted || $0.offset != .zero }
         var placed: [(TextEdit, CGSize)] = []
         for edit in edits {
-            let move = live.first { $0.page == edit.page && edit.block.rect.intersects($0.source) }
-            if move?.deleted == true { continue }
-            placed.append((edit, move?.offset ?? .zero))
+            guard let offset = PageMove.offset(of: edit.block.rect, page: edit.page, in: moves) else { continue }
+            placed.append((edit, offset))
         }
         try place(placed, on: doc, workDir: workDir)
     }

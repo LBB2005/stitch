@@ -42,6 +42,14 @@ struct PageMove: Identifiable, Equatable, Sendable {
 
     /// Where it is now.
     var destination: CGRect { source.offsetBy(dx: offset.width, dy: offset.height) }
+
+    /// How far text at `rect` (display space, on the original's `page`) was moved along with the piece it's in;
+    /// nil when that piece was deleted. Text in no moved piece stays put.
+    static func offset(of rect: CGRect, page: Int, in moves: [PageMove]) -> CGSize? {
+        let move = moves.first { $0.page == page && ($0.deleted || $0.offset != .zero) && rect.intersects($0.source) }
+        if move?.deleted == true { return nil }
+        return move?.offset ?? .zero
+    }
 }
 
 enum PageItems {
