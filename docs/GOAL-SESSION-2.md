@@ -580,3 +580,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   check can't be made here: SwiftUI moves focus only in the key window, and with the screen locked no window is
   key (Find, the established case, doesn't move it either in the same run). ai-flow now writes it as SKIP with
   that reason while the window isn't key: 40 PASS / 1 SKIP / 0 FAIL. Unverified: ⌘7 then typing, by hand.
+- 5:10 CLAUDE.md: the Ask AI notes now cover AIPages, AICalendar, stopAll, what ai-flow drives (and its SKIP lines), kept answers per request/pages/model, chosen pages, comparing, and the two files handed to Calendar and Terminal.
