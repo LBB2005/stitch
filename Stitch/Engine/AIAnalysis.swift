@@ -419,9 +419,24 @@ enum AIAnalysis {
         let pages: [Int]
     }
 
+    /// "(other p. N)" in a comparison: pages of the other PDF, kept only if they were sent.
+    static func otherCitations(in text: String, pages sent: [Int]) -> [Citation] {
+        let keep = Set(sent)
+        return cited(in: text, pattern: #"\(other\s+(?:pp?\.|pages?)\s*([0-9][0-9\s,–—\-&]*(?:and\s*[0-9][0-9\s,–—\-]*)*)\)"#) {
+            keep.contains($0)
+        }
+    }
+
     static func citations(in text: String, pageCount: Int? = nil) -> [Citation] {
-        guard let regex = try? NSRegularExpression(pattern: #"\((?:pp?\.|pages?)\s*([0-9][0-9\s,–—\-&]*(?:and\s*[0-9][0-9\s,–—\-]*)*)\)"#,
-                                                   options: [.caseInsensitive]) else { return [] }
+        cited(in: text, pattern: #"\((?:pp?\.|pages?)\s*([0-9][0-9\s,–—\-&]*(?:and\s*[0-9][0-9\s,–—\-]*)*)\)"#) {
+            $0 >= 1 && $0 <= (pageCount ?? Int.max)
+        }
+    }
+
+    /// Each match of `pattern` (its first group the page list: "3", "3–5", "2, 4 and 6"), with the pages `keep`
+    /// allows; a range over 50 pages counts as its first page only.
+    private static func cited(in text: String, pattern: String, keep: (Int) -> Bool) -> [Citation] {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
         let ns = text as NSString
         return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { match in
             guard let range = Range(match.range, in: text) else { return nil }
@@ -437,7 +452,7 @@ enum AIAnalysis {
                     pages.append(first)
                 }
             }
-            pages = Array(Set(pages.filter { $0 >= 1 && $0 <= (pageCount ?? Int.max) })).sorted()
+            pages = Array(Set(pages.filter(keep))).sorted()
             return pages.isEmpty ? nil : Citation(range: range, pages: pages)
         }
     }

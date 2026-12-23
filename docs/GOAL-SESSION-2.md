@@ -581,3 +581,12 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   key (Find, the established case, doesn't move it either in the same run). ai-flow now writes it as SKIP with
   that reason while the window isn't key: 40 PASS / 1 SKIP / 0 FAIL. Unverified: ⌘7 then typing, by hand.
 - 5:10 CLAUDE.md: the Ask AI notes now cover AIPages, AICalendar, stopAll, what ai-flow drives (and its SKIP lines), kept answers per request/pages/model, chosen pages, comparing, and the two files handed to Calendar and Terminal.
+- 5:12 Full suite at 9d5f6b4: 554 tests, 0 failures.
+- 5:12 Ask AI: in a comparison, "(other p. N)" is a link to that page of the other PDF: it brings its tab forward
+  (or opens the file, read only) and goes to the page. Only pages of the other PDF that were sent link; this PDF's
+  "(p. N)" are unchanged. The citation parser is now shared (citations / otherCitations). AIOtherCitationTests:
+  I wrote the implementation before running them (the build folder was busy with the full suite), so I made the
+  red honestly afterwards: with otherCitations stubbed back to [] they failed (4 failures in the 2 link tests;
+  the one-line test passes vacuously on the stub), then green with it restored, along with AICitationWrapTests,
+  AICompareTests and AIAnalysisTests (32). ai-flow: the stand-in's comparison cites "(other p. 2)"; the link is
+  there and following it puts the Lease v2 tab on page 2: 41 PASS / 1 SKIP / 0 FAIL.

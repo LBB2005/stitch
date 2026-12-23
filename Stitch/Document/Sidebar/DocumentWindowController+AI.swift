@@ -323,6 +323,17 @@ extension DocumentWindowController {
         goToPage(number - 1)
     }
 
+    /// "(other p. N)" in a comparison: the other PDF's tab, at that page. If it isn't open, it opens (only read,
+    /// like any PDF Stitch opens).
+    func goToOtherCitedPage(_ number: Int) {
+        guard let other = ui.ai.comparedWith, let documents else { return }
+        documents.open(other)
+        let target = other.standardizedFileURL.resolvingSymlinksInPath()
+        documents.windows.first {
+            $0 !== self && $0.session.original.standardizedFileURL.resolvingSymlinksInPath() == target
+        }?.goToCitedPage(number)
+    }
+
     /// The other PDF to send with `request`: the one it compares with, or, for a follow-up on a comparison, the
     /// one that compared with. An open tab is read as its viewer shows it (with its password); a file otherwise.
     private func comparisonSource(for request: AIAnalysis.Request) -> ComparisonSource? {

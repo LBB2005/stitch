@@ -37,6 +37,7 @@ extension DocumentDemo {
         echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Fake "}}}'
         text="$kind (p. 1)."
         if [ "$base" = keydates ]; then text="$kind (p. 1).\n- March 1, 2027: the lease starts (p. 1)."; fi
+        if [ "$base" = compare ]; then text="$kind (p. 1), the other (other p. 2)."; fi
         echo "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"$text\"}}}"
         echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Fake $text\"}"
         """#
@@ -194,6 +195,16 @@ extension DocumentDemo {
                 check("comparing sends both PDFs, the other in its own tags", called().last == "compare"
                       && prompt.contains("<other_document title=\"Lease v2\">") && prompt.contains("(other p. N)"),
                       called().description)
+                // "(other p. 2)" links to page 2 of Lease v2, in its tab.
+                let otherLinks = AIAnswerText.linked(doc.ui.ai.answer, pageCount: doc.ui.ai.linkedPageCount,
+                                                     otherPages: doc.ui.ai.sent?.otherSentPages ?? [])
+                    .runs.compactMap(\.link).map(\.absoluteString)
+                let v2Tab = documents.windows.first { $0 !== doc }
+                v2Tab?.goToPage(0)
+                doc.goToOtherCitedPage(2)
+                let v2Page = v2Tab.flatMap { tab in tab.pdfView.currentPage.flatMap { tab.pdfView.document?.index(for: $0) } }
+                check("“(other p. 2)” goes to page 2 of the other PDF", otherLinks.contains("stitch-other-page://2")
+                      && v2Page == 1, "links \(otherLinks), other tab at index \(String(describing: v2Page))")
                 check("what was sent names the other PDF", doc.ui.ai.sent?.otherTitle == "Lease v2"
                       && doc.ui.ai.sent?.otherSentPages.isEmpty == false && doc.ui.ai.request == .compare(other.url))
                 doc.ui.ai.question = "Which one has the higher rent?"

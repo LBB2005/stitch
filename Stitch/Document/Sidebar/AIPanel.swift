@@ -118,6 +118,7 @@ struct AIPanel: View {
                                   symbol: "sparkles")
                     } else if let request = ai.request {
                         AnswerView(ai: ai, request: request, goToPage: { controller.goToCitedPage($0) },
+                                   goToOtherPage: { controller.goToOtherCitedPage($0) },
                                    askAgain: { controller.askAI(request, fresh: true) },
                                    currentName: controller.session.original.deletingPathExtension().lastPathComponent,
                                    rename: { controller.renameFromSuggestion($0) },
@@ -140,6 +141,7 @@ private struct AnswerView: View {
     let ai: AIState
     let request: AIAnalysis.Request
     let goToPage: (Int) -> Void
+    let goToOtherPage: (Int) -> Void
     let askAgain: () -> Void
     let currentName: String
     let rename: (String) -> Void
@@ -163,14 +165,19 @@ private struct AnswerView: View {
             if !ai.answer.isEmpty {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(Array(AIAnswerText.paragraphs(ai.answer).enumerated()), id: \.offset) { _, paragraph in
-                        ParagraphView(paragraph: paragraph, pageCount: ai.linkedPageCount)
+                        ParagraphView(paragraph: paragraph, pageCount: ai.linkedPageCount,
+                                      otherPages: ai.sent?.otherSentPages ?? [])
                     }
                 }
                 .font(.system(size: 12))
                 .textSelection(.enabled)
                 .environment(\.openURL, OpenURLAction { url in
-                    guard url.scheme == "stitch-page", let n = Int(url.host() ?? "") else { return .discarded }
-                    goToPage(n)
+                    guard let n = Int(url.host() ?? "") else { return .discarded }
+                    switch url.scheme {
+                    case "stitch-page": goToPage(n)
+                    case "stitch-other-page": goToOtherPage(n)
+                    default: return .discarded
+                    }
                     return .handled
                 })
             }
@@ -250,6 +257,7 @@ private struct AnswerView: View {
 private struct ParagraphView: View {
     let paragraph: AIAnswerText.Paragraph
     let pageCount: Int
+    var otherPages: [Int] = []
 
     var body: some View {
         if paragraph.text.isEmpty {
@@ -257,13 +265,13 @@ private struct ParagraphView: View {
         } else if let marker = paragraph.marker {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(marker).foregroundStyle(.secondary)
-                Text(AIAnswerText.displayed(paragraph.text, pageCount: pageCount))
+                Text(AIAnswerText.displayed(paragraph.text, pageCount: pageCount, otherPages: otherPages))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.leading, CGFloat(paragraph.level) * 12)
         } else {
-            Text(AIAnswerText.displayed(paragraph.text, pageCount: pageCount))
+            Text(AIAnswerText.displayed(paragraph.text, pageCount: pageCount, otherPages: otherPages))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -302,11 +310,14 @@ enum AIAnswerText {
     }
 
     /// The answer with each "(p. N)" a link to its page, and its "- " bullets shown as "•".
-    static func linked(_ answer: String, pageCount: Int) -> AttributedString {
+    static func linked(_ answer: String, pageCount: Int, otherPages: [Int] = []) -> AttributedString {
         let text = bulleted(answer)
         var out = AttributedString(text)
-        for citation in AIAnalysis.citations(in: text, pageCount: pageCount) {
-            guard let page = citation.pages.first, let url = URL(string: "stitch-page://\(page)") else { continue }
+        let mine = AIAnalysis.citations(in: text, pageCount: pageCount).map { ($0, "stitch-page") }
+        let theirs = otherPages.isEmpty ? []
+            : AIAnalysis.otherCitations(in: text, pages: otherPages).map { ($0, "stitch-other-page") }
+        for (citation, scheme) in mine + theirs {
+            guard let page = citation.pages.first, let url = URL(string: "\(scheme)://\(page)") else { continue }
             let start = text.distance(from: text.startIndex, to: citation.range.lowerBound)
             let length = text.distance(from: citation.range.lowerBound, to: citation.range.upperBound)
             guard start + length <= out.characters.count else { continue }
@@ -325,8 +336,8 @@ enum AIAnswerText {
     /// What the panel draws: `linked`, with each citation kept on one line (its spaces don't break and its
     /// dashes are joined to the numbers), so "(pp." never ends a line with "1–5)" on the next. Copy copies the
     /// answer as sent.
-    static func displayed(_ answer: String, pageCount: Int) -> AttributedString {
-        let linked = linked(answer, pageCount: pageCount)
+    static func displayed(_ answer: String, pageCount: Int, otherPages: [Int] = []) -> AttributedString {
+        let linked = linked(answer, pageCount: pageCount, otherPages: otherPages)
         var out = AttributedString()
         for run in linked.runs {
             guard let url = run.link else {
