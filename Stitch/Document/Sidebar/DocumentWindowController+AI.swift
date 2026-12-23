@@ -17,6 +17,8 @@ struct AIState {
     var request: AIAnalysis.Request?
     var answer = ""
     var question = ""
+    /// Bumped to put the cursor in the question field (⌘7, Ask AI About These Pages).
+    var focus = 0
     var sent: AIAnalysis.Prepared?
     /// Claude Code isn't installed where Stitch looks.
     var cliMissing = false
@@ -424,6 +426,11 @@ extension DocumentWindowController {
         } else if !workspace.open(script) {
             showToast("Couldn't open Terminal")
         }
+    }
+
+    /// Escape in the question field: stops an answer that's still coming, or clears the question.
+    func escapeInAIQuestion() {
+        if ui.ai.phase == .running { stopAI() } else { ui.ai.question = "" }
     }
 
     /// "Ask about the rest": the same request about the pages a long PDF's answer left out.

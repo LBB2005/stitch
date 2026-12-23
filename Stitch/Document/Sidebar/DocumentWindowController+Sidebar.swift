@@ -11,6 +11,7 @@ extension DocumentWindowController {
         ui.panel = panel
         if ui.isFolded { split?.setFolded(false) }
         if panel == .find { ui.find.focus += 1 }
+        if panel == .ai { ui.ai.focus += 1 }
     }
 
     /// The open panel's icon folds the sidebar; any other icon opens its panel.

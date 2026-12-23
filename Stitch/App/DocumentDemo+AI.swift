@@ -51,6 +51,8 @@ extension DocumentDemo {
             func check(_ name: String, _ ok: Bool, _ detail: String = "") {
                 log.append((ok ? "PASS " : "FAIL ") + name + (ok ? "" : " — " + detail))
             }
+            /// A check this run can't make (not a pass, and not Stitch's failure).
+            func skip(_ name: String, _ why: String) { log.append("SKIP " + name + " — " + why) }
             let cli = dir.appendingPathComponent("claude")
             try? fakeCLI.write(to: cli, atomically: true, encoding: .utf8)
             try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cli.path)
@@ -113,6 +115,38 @@ extension DocumentDemo {
                 await settle()
                 check("Return in the field asks", called().count == before + 1 && called().last == "followup",
                       called().description)
+
+                // Opening the panel puts the cursor in the question; Escape there clears it, or stops an answer.
+                NSApp.activate()
+                window.makeKeyAndOrderFront(nil)
+                await settle()
+                window.makeFirstResponder(doc.pdfView)
+                doc.showPanel(.pages)
+                await settle()
+                doc.showPanel(.ai)
+                await settle()
+                let inQuestion = {
+                    guard let editor = window.firstResponder as? NSTextView, editor.isFieldEditor else { return false }
+                    return (editor.delegate as AnyObject?) === questionField(in: window.contentView)
+                }
+                // SwiftUI moves focus only in the key window (with the screen locked, none is), as Find does.
+                if window.isKeyWindow {
+                    check("opening Ask AI puts the cursor in the question", inQuestion(),
+                          String(describing: window.firstResponder))
+                } else {
+                    skip("opening Ask AI puts the cursor in the question", "the window isn't key (screen locked?)")
+                }
+                if !inQuestion(), let again = questionField(in: window.contentView) { window.makeFirstResponder(again) }
+                for character in "Never mind" { press(String(character), keyCode: 0, in: window) }
+                press("\u{1b}", keyCode: 53, in: window)
+                check("Escape in the question clears it", doc.ui.ai.question.isEmpty, doc.ui.ai.question)
+                forgetSlowRun(cli)
+                doc.askAI(.ask("SLOWTEST, escape me"))
+                try? await Task.sleep(for: .milliseconds(600))
+                if !inQuestion(), let again = questionField(in: window.contentView) { window.makeFirstResponder(again) }
+                press("\u{1b}", keyCode: 53, in: window)
+                await settle()
+                check("Escape in the question stops an answer", doc.ui.ai.phase == .stopped, "\(doc.ui.ai.phase)")
             } else {
                 check("the question field is found", false, "no field")
             }

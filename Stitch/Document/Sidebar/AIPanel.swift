@@ -94,6 +94,9 @@ struct AIPanel: View {
                         .textFieldStyle(.roundedBorder)
                         .focused($questionFocused)
                         .onSubmit { controller.askAIQuestion() }
+                        .onExitCommand { controller.escapeInAIQuestion() }
+                        .onChange(of: ai.focus) { questionFocused = true }
+                        .onAppear { questionFocused = true }
                     Button { controller.askAIQuestion() } label: { Image(systemName: "arrow.up.circle.fill") }
                         .buttonStyle(.borderless)
                         .font(.system(size: 16))

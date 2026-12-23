@@ -573,3 +573,10 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   .command in the work folder running the stand-in: 38 PASS / 0 FAIL. Not done: opening Terminal for real (screen
   locked), and no winshot of the failed state (no demo screen has one).
 - 5:06 winshot screen document-ai-signin (Ask AI, not signed in): dark shows the message with Sign In in Terminal… under it.
+- 5:09 Ask AI keyboard: opening the panel (⌘7, its rail icon, Ask AI About These Pages) puts the cursor in the
+  question field, the way Find does (a focus counter bumped by showPanel); Escape in the field stops an answer
+  that's still coming, or else clears the question. Red first in ai-flow: 3 FAILs (the cursor stayed in the PDF;
+  Escape did nothing). After: both Escape checks PASS, with real key events through the field editor. The focus
+  check can't be made here: SwiftUI moves focus only in the key window, and with the screen locked no window is
+  key (Find, the established case, doesn't move it either in the same run). ai-flow now writes it as SKIP with
+  that reason while the window isn't key: 40 PASS / 1 SKIP / 0 FAIL. Unverified: ⌘7 then typing, by hand.
