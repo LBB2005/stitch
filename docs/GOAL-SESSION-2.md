@@ -273,3 +273,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   underneath or an edit moved onto another. The move rule ("text goes with the piece it's in; none if deleted")
   is now one function, `PageMove.offset(of:page:in:)`, used by both the stamping and the warning. Red: 3/3;
   green, plus overflow, move-neighbour, Move, SignEdit and paragraph-gap tests (16).
+- 3:05 B-suspected, now confirmed: To-Do rebuilt between a page change and its new pages appearing read the
+  session's new order against the viewer's old pages (deleting a blank cover put page 2's signature line on the
+  deleted cover). refreshTodo now waits while pages are pending; the swap refreshes it. Red: spot listed on the
+  cover; green, plus sidebar, to-do kinds and page plan tests (56).

@@ -230,7 +230,8 @@ extension DocumentWindowController {
 
     /// Recomputes the To-Do list from the pages' text, their form fields and what's been placed.
     func refreshTodo() {
-        guard let doc = pdfView.document else { return }
+        // While pages are pending the viewer's pages aren't the session's: the swap refreshes To-Do when they are.
+        guard let doc = pdfView.document, !pagesPending else { return }
         var pages: [TodoFinder.Page] = []
         let shown = pdfView.currentPageIndex
         for i in 0..<doc.pageCount {
