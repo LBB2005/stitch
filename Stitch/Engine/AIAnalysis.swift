@@ -289,6 +289,22 @@ enum AIAnalysis {
          home.appendingPathComponent(".bun/bin/claude")]
     }
 
+    static let notSignedIn = "Claude Code isn't signed in on this Mac. Open Terminal, type claude and press Return, sign in, then ask again."
+
+    /// A Terminal script that runs `cli` (the person's own Claude Code) in `folder`, to sign in.
+    static func signInScript(cli: URL, folder: URL) -> String {
+        func quoted(_ path: String) -> String { "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        return """
+            #!/bin/zsh
+            clear
+            echo "Sign in to Claude Code below. When it's done, type /exit, then go back to Stitch and ask again."
+            echo
+            cd \(quoted(folder.path)) || exit 1
+            exec \(quoted(cli.path))
+
+            """
+    }
+
     static func findCLI(home: URL = FileManager.default.homeDirectoryForCurrentUser,
                         isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }) -> URL? {
         cliCandidates(home: home).first { isExecutable($0.path) }
@@ -312,7 +328,7 @@ enum AIAnalysis {
         let said = message.lowercased()
         if said.contains("not logged in") || said.contains("/login") || said.contains("invalid api key")
             || said.contains("authentication") || said.contains("oauth token") {
-            return "Claude Code isn't signed in on this Mac. Open Terminal, type claude and press Return, sign in, then ask again."
+            return notSignedIn
         }
         if said.contains("unknown option") || said.contains("unexpected argument") || said.contains("unknown argument") {
             return "This copy of Claude Code is too old for Ask AI. Open Terminal, run claude update, then ask again."

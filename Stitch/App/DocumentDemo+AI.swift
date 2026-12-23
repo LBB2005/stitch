@@ -220,6 +220,15 @@ extension DocumentDemo {
                 check("not signed in is said plainly", false, "\(doc.ui.ai.phase)")
             }
             check("…and the error isn't shown as an answer", doc.ui.ai.answer.isEmpty, doc.ui.ai.answer)
+            var script: URL?
+            DocumentWindowController.aiOpenOverride = { script = $0 }
+            doc.signInToClaude()
+            DocumentWindowController.aiOpenOverride = nil
+            let scriptText = script.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+            let mode = script.flatMap { try? fm.attributesOfItem(atPath: $0.path)[.posixPermissions] as? Int }
+            check("Sign In in Terminal… opens a script that runs their claude", doc.ui.ai.needsSignIn
+                  && script?.pathExtension == "command" && scriptText.contains("exec '\(cli.path)'") && mode == 0o700
+                  && script?.path.hasPrefix(Workspace.root.path) == true, script?.path ?? "nothing opened")
 
             doc.askAI(.toDo)
             await settle()

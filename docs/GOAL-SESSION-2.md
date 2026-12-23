@@ -563,3 +563,12 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   line, Add to Calendar hands over an .ics with DTSTART 20270301 from the work folder: 37 PASS / 0 FAIL. winshot
   document-ai shows the button counting 3 of the demo's 4 dates. Not done: importing into Calendar for real (it
   would add events to Liam's calendar, and the screen is locked).
+- 5:06 Ask AI: not signed in → "Sign In in Terminal…". It writes "Sign in to Claude Code.command" (mode 700) in an
+  empty work folder and opens it in Terminal: it says what to do, cd's there and execs the person's own claude
+  (the path Stitch found, single-quoted), which walks them through signing in. Only on their click; no flags, so
+  never --bare. AIAnalysis.notSignedIn is now the one constant for that message, AIState.needsSignIn reads it.
+  AISignInTests red (5 failures on stubs), then green; a third test runs the script in zsh with a stand-in claude
+  under a path with a quote and a space. It passed first time (a guard), so I checked it by breaking the quoting:
+  it failed (exit 1), and passes again with the quoting restored. ai-flow: after FAILTEST, the button's script is a
+  .command in the work folder running the stand-in: 38 PASS / 0 FAIL. Not done: opening Terminal for real (screen
+  locked), and no winshot of the failed state (no demo screen has one).

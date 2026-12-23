@@ -119,7 +119,8 @@ struct AIPanel: View {
                                    currentName: controller.session.original.deletingPathExtension().lastPathComponent,
                                    rename: { controller.renameFromSuggestion($0) },
                                    askAboutLeftOut: { controller.askAIAboutLeftOut() },
-                                   addToCalendar: { controller.addKeyDatesToCalendar() })
+                                   addToCalendar: { controller.addKeyDatesToCalendar() },
+                                   signIn: { controller.signInToClaude() })
                     } else {
                         PanelNote(text: "Ask about this PDF: a summary, its dates, what you need to do, or anything else. Answers come from Claude Code on this Mac, which sends the PDF's text to Anthropic with your Claude account. Nothing is sent until you ask.",
                                   symbol: "sparkles")
@@ -141,6 +142,7 @@ private struct AnswerView: View {
     let rename: (String) -> Void
     let askAboutLeftOut: () -> Void
     let addToCalendar: () -> Void
+    let signIn: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -184,6 +186,11 @@ private struct AnswerView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if ai.needsSignIn {
+                    Button("Sign In in Terminal…", action: signIn)
+                        .controlSize(.small)
+                        .help("Opens Terminal running Claude Code, which walks you through signing in")
+                }
             case .done:
                 if request == .suggestName, let name = AIAnalysis.suggestedName(ai.answer), name != currentName {
                     Button("Rename to “\(name)”") { rename(name) }

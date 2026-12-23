@@ -136,6 +136,9 @@ struct AIState {
         if request != nil, phase != .idle { stale = true }
     }
 
+    /// The last ask failed because Claude Code isn't signed in.
+    var needsSignIn: Bool { phase == .failed(AIAnalysis.notSignedIn) }
+
     /// The pages a long PDF's answer left out, to ask the same about: those cut, less the first page sent when it
     /// alone was over the limit (asked about again, it would be cut again). Only for a finished answer about this
     /// PDF's pages (not a comparison, follow-up, explained passage or suggested name).
@@ -390,6 +393,36 @@ extension DocumentWindowController {
             workspace.open([url], withApplicationAt: calendar, configuration: NSWorkspace.OpenConfiguration())
         } else if !workspace.open(url) {
             showToast("Couldn't open Calendar")
+        }
+    }
+
+    /// Not signed in → "Sign In in Terminal…": Terminal runs the person's own Claude Code in an empty work folder,
+    /// where it walks them through signing in. Only ever on their click.
+    func signInToClaude() {
+        #if DEBUG
+        let found = Self.aiCLIOverride ?? AIAnalysis.findCLI()
+        #else
+        let found = AIAnalysis.findCLI()
+        #endif
+        guard let cli = found else { return }
+        let script: URL
+        do {
+            let folder = try Workspace.makeJobDir()
+            script = folder.appendingPathComponent("Sign in to Claude Code.command")
+            try AIAnalysis.signInScript(cli: cli, folder: folder).write(to: script, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        } catch {
+            showToast("Couldn't open Terminal")
+            return
+        }
+        #if DEBUG
+        if let open = Self.aiOpenOverride { open(script); return }
+        #endif
+        let workspace = NSWorkspace.shared
+        if let terminal = workspace.urlForApplication(withBundleIdentifier: "com.apple.Terminal") {
+            workspace.open([script], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())
+        } else if !workspace.open(script) {
+            showToast("Couldn't open Terminal")
         }
     }
 
