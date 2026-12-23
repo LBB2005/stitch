@@ -451,6 +451,10 @@ extension DocumentWindowController {
     }
 
     func compareAI(with url: URL) {
+        // Its own file: nothing to compare, and "(other p. N)" would have no other tab to go to.
+        guard url.standardizedFileURL != session.original.standardizedFileURL else {
+            return showToast("That's this PDF. Choose another one to compare it with.")
+        }
         askAI(.compare(url))
     }
 

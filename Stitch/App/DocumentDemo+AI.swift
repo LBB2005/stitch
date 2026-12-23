@@ -196,6 +196,9 @@ extension DocumentDemo {
             documents.open(v2)
             let opened = Date().addingTimeInterval(10)
             while documents.windows.count < 2, Date() < opened { try? await Task.sleep(for: .milliseconds(50)) }
+            let callsBefore = called().count
+            doc.compareAI(with: doc.session.original)
+            check("comparing a PDF with itself is refused", called().count == callsBefore && doc.ui.ai.request != .compare(doc.session.original))
             let candidates = doc.comparisonCandidates()
             check("the other open PDF is offered to compare", candidates.map(\.name) == ["Lease v2.pdf"],
                   candidates.map(\.name).description)

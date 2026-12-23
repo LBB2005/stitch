@@ -47,7 +47,7 @@ enum AIAnalysis {
             case .risks:
                 "Point out the clauses a careful reader should look at twice before signing: unusual obligations, fees and penalties, automatic renewals, liability, termination, or rights given away. Explain each in a sentence. If nothing stands out, say so."
             case .compare(let other):
-                "Compare this document with the other one, “\(other.deletingPathExtension().lastPathComponent)”. Say what's different: amounts, dates, names, terms or obligations that changed, and what is only in one of them. Lead with the differences that matter most to the reader; if they match on something important, you may say so briefly. Cite this document's pages as (p. N) and the other's as (other p. N)."
+                "Compare this document with the other one, “\(AIAnalysis.quotedName(other))”. Say what's different: amounts, dates, names, terms or obligations that changed, and what is only in one of them. Lead with the differences that matter most to the reader; if they match on something important, you may say so briefly. Cite this document's pages as (p. N) and the other's as (other p. N)."
             case .suggestName:
                 "Suggest a file name for this document that says what it is, who or what it's about, and its date if it has one, like “Lease – 1200 Figueroa St – 2027”. At most 60 characters, no file extension, no slashes or colons. Reply with the name only, on one line, with no page citation."
             case .explain(let passage):
@@ -198,6 +198,12 @@ enum AIAnalysis {
                 text += "<page number=\"\(page.number)\">\n\(piece)\n</page>\n"
             }
         }
+    }
+
+    /// A file's name as it goes into an instruction: no tag can open, no quote or line break, at most 80 characters.
+    static func quotedName(_ url: URL) -> String {
+        let name = attribute(url.deletingPathExtension().lastPathComponent)
+        return name.count > 80 ? String(name.prefix(79)) + "…" : name
     }
 
     /// Text from the document (or typed by the person) can't close or open the prompt's own tags.

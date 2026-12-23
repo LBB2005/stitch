@@ -635,3 +635,11 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   4. Clicking the request that's running, after choosing other pages, now asks about those pages (it was dropped).
   5. Chosen pages are dropped when the document they were chosen in is gone (weak reference freed after a swap).
   Green with the left-out, scope, stale, kept and earlier tests (27). ai-flow 47 PASS / 1 SKIP / 0 FAIL.
+- 5:34 Review findings 7 and 8:
+  7. The other PDF's file name goes into the compare instruction escaped (no tag can open, no quotes or line
+     breaks) and cut at 80 characters. AICompareNameTests red (3 failures), green with the compare and analysis
+     tests (26); the old test that the instruction names “Lease v2” still passes.
+  8. Comparing a PDF with itself is refused with a message (its "(other p. N)" links had no other tab to go to).
+     The other tab is now matched by standardized URL (that part went in with the white-box commit). ai-flow
+     check "comparing a PDF with itself is refused" was written after the fix, so it was never seen red;
+     48 PASS / 1 SKIP / 0 FAIL. Wrong-page links after the other tab changes were fixed at 5:21 (out of date).
