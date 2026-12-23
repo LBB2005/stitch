@@ -124,28 +124,46 @@ enum Pipeline {
         let pages = images.map { ImageConverter.pageCount($0.url) }
         let folder = try outputFolder(count: pages.reduce(0, +), options: options)
         var outputs: [URL] = []
+        var failed: [(name: String, error: Error)] = []
         do {
             for (n, file) in images.enumerated() {
                 progress(JobProgress(message: "Converting \(file.name)…", fraction: Double(n) / Double(images.count)))
                 let base = images.count == 1 ? options.baseName : file.baseName
-                for page in 0..<pages[n] {
-                    try Task.checkCancellation()
-                    // Written aside and moved into place: writing straight to the chosen name would replace a file
-                    // another job (the menu bar and Combine can run at once) put there in the meantime.
-                    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("stitch-\(UUID().uuidString).jpg")
-                    defer { try? FileManager.default.removeItem(at: temp) }
-                    try ImageConverter.writeJPEG(from: file.url, page: page, to: temp, stripLocation: options.stripLocation)
-                    try Task.checkCancellation()
-                    let name = pages[n] == 1 ? base : "\(base) page \(page + 1)"
-                    outputs.append(try OutputNaming.moveIntoPlace(temp, in: folder, base: name, ext: "jpg"))
+                var mine: [URL] = []
+                do {
+                    for page in 0..<pages[n] {
+                        try Task.checkCancellation()
+                        // Written aside and moved into place: writing straight to the chosen name would replace a
+                        // file another job (the menu bar and Combine can run at once) put there in the meantime.
+                        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("stitch-\(UUID().uuidString).jpg")
+                        defer { try? FileManager.default.removeItem(at: temp) }
+                        try ImageConverter.writeJPEG(from: file.url, page: page, to: temp, stripLocation: options.stripLocation)
+                        try Task.checkCancellation()
+                        let name = pages[n] == 1 ? base : "\(base) page \(page + 1)"
+                        mine.append(try OutputNaming.moveIntoPlace(temp, in: folder, base: name, ext: "jpg"))
+                    }
+                    outputs += mine
+                } catch is CancellationError {
+                    outputs += mine
+                    throw CancellationError()
+                } catch {
+                    // This file is left out (with any pages of it already saved); the others still convert.
+                    for url in mine { try? FileManager.default.removeItem(at: url) }
+                    failed.append((file.name, error))
                 }
             }
         } catch is CancellationError {
             discard(outputs, folder: folder, options: options)
             throw CancellationError()
         }
-        var result = JobResult(title: images.count == 1 ? "Converted 1 image" : "Converted \(images.count) images",
+        if outputs.isEmpty, let first = failed.first {
+            discard([], folder: folder, options: options)
+            throw first.error
+        }
+        let converted = images.count - failed.count
+        var result = JobResult(title: converted == 1 ? "Converted 1 image" : "Converted \(converted) images",
                                outputs: outputs, bytes: outputs.reduce(0) { $0 + PDFTools.size($1) })
+        result.skipped = failed.map { "\($0.name) (\(reason($0.error)))" }
         let jpegs = files.filter { $0.kind == .image(jpeg: true) }.count
         let others = files.count - images.count - jpegs
         result.note = [jpegs > 0 ? "\(jpegs) already JPEG" : nil, others > 0 ? "\(others) not an image" : nil]
@@ -177,13 +195,23 @@ enum Pipeline {
         var searchable = true
         var overs: [(name: String, over: JobResult.OverLimit)] = []
         var shrinks: [JobResult.Shrink] = []
+        var failed: [(name: String, error: Error)] = []
         do {
             for (n, file) in images.enumerated() {
                 try Task.checkCancellation()
                 progress(JobProgress(message: "Converting \(file.name)…", fraction: Double(n) / Double(images.count)))
                 let temp = workDir.appendingPathComponent("image-\(UUID().uuidString).pdf")
-                try ImageConverter.writePDF(images: [file.url], to: temp)
-                let final = try finalizePDF(temp, outline: [], options: options, workDir: workDir) { _ in }
+                let final: Finalized
+                do {
+                    try ImageConverter.writePDF(images: [file.url], to: temp)
+                    final = try finalizePDF(temp, outline: [], options: options, workDir: workDir) { _ in }
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    // This file is left out; the others still convert.
+                    failed.append((file.name, error))
+                    continue
+                }
                 searchable = searchable && final.searchable
                 try Task.checkCancellation()
                 let dest = try OutputNaming.moveIntoPlace(final.url, in: folder, base: file.baseName, ext: "pdf")
@@ -198,8 +226,14 @@ enum Pipeline {
             discard(outputs, folder: folder, options: options)
             throw CancellationError()
         }
-        var result = JobResult(title: "Converted \(images.count) images", outputs: outputs, pageCount: images.count,
+        if outputs.isEmpty, let first = failed.first {
+            discard([], folder: folder, options: options)
+            throw first.error
+        }
+        var result = JobResult(title: outputs.count == 1 ? "Converted 1 image" : "Converted \(outputs.count) images",
+                               outputs: outputs, pageCount: outputs.count,
                                bytes: outputs.reduce(0) { $0 + PDFTools.size($1) })
+        result.skipped = failed.map { "\($0.name) (\(reason($0.error)))" }
         result.searchable = options.ocr && searchable
         // Each file was shrunk on its own: report what was shrunk, and what's still over the limit (Split takes
         // one file, so it's offered when one is).

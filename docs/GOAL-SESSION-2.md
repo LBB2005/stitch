@@ -250,3 +250,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 2:56 B-suspected, now confirmed: Replace All on a duplicated page said "Replaced 6 matches" for 3, because
   its de-dup key used the display page. Keyed by the original's page now. Red: "Replaced 6 matches"; green,
   plus sidebar and sideways-text tests (32).
+- 2:58 A-suspected, now confirmed: a Convert to JPEG or one-PDF-per-image job that failed on one file (not
+  cancelled) threw, and left the files it had already saved unreported. A file that can't be converted is now
+  left out and named ("Left out: Bad.png (couldn't be read)"), with any pages of it already written removed;
+  the rest convert. When nothing converts, the error stands and no empty folder is left. Red: 3 failures;
+  green, plus Pipeline, per-image over-limit and multi-page TIFF tests (17).
