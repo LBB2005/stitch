@@ -774,3 +774,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   ring with a main-actor call the compiler couldn't place (warning since before the session). It now hops to the
   main queue, safe on any thread. Release rebuild: that warning is gone; Stitch's own files keep only the two
   deprecated toolTip reads. Build-checked only: the ring isn't seen in a test.
+- 6:25 Final checks (on 926bad1): full suite 616 tests, 0 failures (77 s); app-flow 24 PASS / 0 FAIL; ai-flow 52 PASS / 1 SKIP (focus: the window isn't key while another app is in front) / 0 FAIL.
