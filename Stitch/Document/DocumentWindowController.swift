@@ -840,7 +840,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
                 case .alertThirdButtonReturn:
                     self.closeConfirmed = true
                     if self.ui.isSaving {
-                        self.saveWaiters.append { [weak sender] _ in sender?.performClose(nil) }
+                        // The window is held by this controller already: nothing to weaken here.
+                        self.saveWaiters.append { _ in sender.performClose(nil) }
                     } else {
                         sender.performClose(nil)
                     }

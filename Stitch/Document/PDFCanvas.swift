@@ -851,6 +851,12 @@ enum FormBridge {
         a.type == "Widget" || a.type == PDFAnnotationSubtype.widget.rawValue || a.fieldName != nil && !(a is OverlayAnnotation)
     }
 
+    /// What a field is called on screen: its tooltip, else its name with underscores as spaces.
+    static func label(_ a: PDFAnnotation) -> String {
+        if let tip = a.toolTip, !tip.isEmpty { return tip }
+        return (a.fieldName ?? "").replacingOccurrences(of: "_", with: " ")
+    }
+
     static func values(in doc: PDFDocument) -> [String: String] {
         var values: [String: String] = [:]
         for i in 0..<doc.pageCount {

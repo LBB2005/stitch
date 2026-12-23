@@ -107,9 +107,7 @@ enum AIPages {
                 switch a.widgetFieldType {
                 case .text, .choice:
                     guard !(a.widgetStringValue ?? "").isEmpty else { continue }
-                    let tip = a.toolTip ?? ""
-                    let label = (tip.isEmpty ? (a.fieldName ?? "").replacingOccurrences(of: "_", with: " ") : tip)
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    let label = FormBridge.label(a).trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !label.isEmpty, done.fields.count < 200, seen.insert(label).inserted else { continue }
                     done.fields.append(AIAnalysis.Done.Field(label: String(label.prefix(80)), page: i + 1))
                 case .button:

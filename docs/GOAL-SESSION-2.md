@@ -762,3 +762,11 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 6:19 Third review's finding 5 (minor): What to do no longer walks every page's annotations in a PDF with no form
   fields (ui.hasFormFields, worked out at load and on each swap). A speed change no unit test can show: the
   filled-in tests (7) and ai-flow (52 PASS / 1 SKIP / 0 FAIL, its form check on a PDF with fields) stay green.
+- 6:22 Release build again with all of Ask AI in, into build/DerivedData only (/Applications untouched): BUILD
+  SUCCEEDED, hardened (no get-task-allow). Correction to the 3:55 line: that build was incremental, so it showed no
+  warnings for files it didn't recompile. A clean Release build showed five warnings in Stitch's own files. Two
+  were this session's and are fixed here: a [weak sender] in the close-while-saving waiter (21c589e; the
+  controller holds its window anyway, so it's a plain capture now) and a second copy of fieldLabel's deprecated
+  toolTip read in AIPages.done (one shared FormBridge.label now). Left, all from before the session:
+  PDFCanvas.swift:313 (removeFromSuperview in a nonisolated completion handler) and two deprecated toolTip
+  reads (FormBridge.label, AutoFill fields). CloseWhileSavingTests, the filled-in and sidebar tests (36) green.

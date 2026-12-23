@@ -288,10 +288,7 @@ extension DocumentWindowController {
         }
     }
 
-    static func fieldLabel(_ a: PDFAnnotation) -> String {
-        if let tip = a.toolTip, !tip.isEmpty { return tip }
-        return (a.fieldName ?? "").replacingOccurrences(of: "_", with: " ")
-    }
+    static func fieldLabel(_ a: PDFAnnotation) -> String { FormBridge.label(a) }
 
     func goTo(_ item: TodoItem) {
         goTo(rect: item.rect, page: item.page)
