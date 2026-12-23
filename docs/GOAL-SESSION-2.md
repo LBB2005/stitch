@@ -386,3 +386,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   page the moved piece lands where it was dragged and its neighbour stays. It passes on the shim from before
   the D3 fix too (redaction rewrites the page's content), so moves were never affected; kept as a guard
   (StrayRestoreMoveTests), not counted as a fix.
+- 3:54 Full test run at the end of the back-end phase: 452 tests, 0 failures (64 s).
