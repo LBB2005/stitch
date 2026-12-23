@@ -196,3 +196,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   and last gets your full name, or is left alone when it asks for last name first ("Name (Last, First, MI)").
   Also "Bank Name" no longer gets your name, "Unit Price" isn't your apartment, and a one-box "City, State,
   ZIP" is left alone. Red: 12 failures; green, plus the old AutoFill, M10 and sidebar tests (42).
+- 2:36 B4: the "new text now overlaps other content" warning checked the newest edit, not the one just
+  changed, so lengthening an earlier paragraph over the next said nothing. It now checks every edit the change
+  made or changed. Red on the old code (no warning); green, plus 20 editing tests.

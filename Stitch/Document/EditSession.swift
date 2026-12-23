@@ -553,8 +553,9 @@ final class EditSession {
         }
         undoManager.setActionName(actionName)
         rebuildWorkingCopy(pages: pages)
-        if let last = edits.last, pages.contains(last.page), TextLayout.layout(last).grew,
-           overlapsOtherText(last) { onOverflow?() }
+        // The edits this change made or changed (not just the newest: changing an earlier one keeps its place).
+        let touched = edits.filter { edit in pages.contains(edit.page) && !before.contains(edit) }
+        if touched.contains(where: { TextLayout.layout($0).grew && overlapsOtherText($0) }) { onOverflow?() }
     }
 
     private func overlapsOtherText(_ edit: TextEdit) -> Bool {
