@@ -101,6 +101,8 @@ final class DocumentToolbar: NSObject, NSToolbarDelegate {
             group.label = "Zoom"
             group.toolTip = "Zoom out (⌘−) · Zoom in (⌘+) · Fit width"
             group.controlRepresentation = .expanded
+            // In a narrow window, zoom (also ⌘− ⌘+ and pinch) goes into » before Sign or Save Copy do.
+            group.visibilityPriority = .low
             return group
         case ID.editText:
             let button = NSButton(image: symbol("character.cursor.ibeam"), target: self, action: #selector(editText))
@@ -111,7 +113,9 @@ final class DocumentToolbar: NSObject, NSToolbarDelegate {
         case ID.text:
             return button(id, "textformat", "Text", "Add a text box: click where it goes (⌥⌘T)", #selector(text))
         case ID.date:
-            return button(id, "calendar", "Date", "Today's date (⇧⌘D)", #selector(date))
+            let item = button(id, "calendar", "Date", "Today's date (⇧⌘D)", #selector(date))
+            item.visibilityPriority = .low
+            return item
         case ID.sign:
             let menu = NSMenu()
             menu.addItem(menuItem("Signature", #selector(signature), key: "s"))
@@ -127,6 +131,7 @@ final class DocumentToolbar: NSObject, NSToolbarDelegate {
             item.showsIndicator = true
             item.target = self
             item.action = #selector(signature)
+            item.visibilityPriority = .high
             return item
         case ID.undo:
             let group = NSToolbarItemGroup(itemIdentifier: id,
@@ -145,7 +150,10 @@ final class DocumentToolbar: NSObject, NSToolbarDelegate {
             button.controlSize = .regular
             button.keyEquivalent = ""
             saveButton = button
-            return item(id, label: "Save Copy", tip: "Save a copy next to the original (⌘S)", view: button)
+            let item = item(id, label: "Save Copy", tip: "Save a copy next to the original (⌘S)", view: button)
+            // The last item, so a narrow window hid it first; it's the one you need most.
+            item.visibilityPriority = .high
+            return item
         default:
             return nil
         }
