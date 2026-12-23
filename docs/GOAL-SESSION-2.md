@@ -531,3 +531,14 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   ai-flow asks about page 2 of the lease: only <page number="2"> reaches the stand-in, the note is there, What was
   sent says page 2, and × brings the whole-PDF answer back at once: 27 PASS / 0 FAIL. New winshot screen
   document-ai-pages (light) shows the chip and placeholder; document-pages-edit (dark) shows the bar fits.
+- 4:56 Ask AI: Compare with… another PDF (two versions of a lease, say). A menu under the six buttons lists the
+  other open tabs plus "Choose a PDF…" (an open panel, the file only read). Both PDFs go to Claude, the other in
+  <other_document> tags that its text can't close (neutralized like the rest), sharing the same length limit (this
+  one gets half, the other the rest); the system prompt tells Claude it's data too and to cite it "(other p. N)",
+  which never becomes a link into this PDF. An open tab is read as its viewer shows it, with its password. What was
+  sent names the other PDF and its pages. A follow-up on a comparison sends the other PDF again. Comparisons are
+  never shown from earlier, since the other file can change where this document can't see it.
+  AICompareTests red (11 failures on stubs; the citation guard passed already, as a guard), then green; the
+  never-reused test red, then green; 76 AI and sidebar tests green. ai-flow opens "Lease v2.pdf" in a second tab,
+  compares, follows up and checks the second file was never written: 32 PASS / 0 FAIL. winshot document-ai in
+  light and dark shows the menu row.

@@ -31,6 +31,8 @@ struct AIState {
     var scope: [Int]?
     /// The document `scope` was chosen in.
     private weak var scopeDocument: AnyObject?
+    /// The other PDF the answer shown compares with (its original file); a follow-up on it sends it along too.
+    private(set) var comparedWith: URL?
     /// While scanned pages are being read with OCR: "Reading scanned page 2 of 5…".
     var scanStatus: String?
     /// The pages were rearranged or edited after the answer shown was asked for: its page numbers may be off.
@@ -73,6 +75,11 @@ struct AIState {
         aboutDocument = document
         self.model = model
         answerScope = scope
+        switch request {
+        case .compare(let other): comparedWith = other
+        case .followUp: break
+        default: comparedWith = nil
+        }
         stale = false
         self.request = request
         answer = ""
@@ -102,6 +109,8 @@ struct AIState {
     /// touching the panel.
     mutating func reuse(_ request: AIAnalysis.Request, document: AnyObject, model: String = "",
                         scope: [Int]? = nil) -> Bool {
+        // The other PDF of a comparison can change in its tab or on disk: compare afresh each time.
+        if case .compare = request { return false }
         guard let saved = kept[KeptKey(request: request, scope: scope)], saved.model == model,
               let about = saved.document, about === document
         else { return false }
@@ -115,6 +124,7 @@ struct AIState {
         aboutDocument = about
         self.model = saved.model
         answerScope = scope
+        if case .followUp = request {} else { comparedWith = nil }
         stale = false
         return true
     }
@@ -187,6 +197,7 @@ extension DocumentWindowController {
         let run = ui.ai.start(request, pageCount: document.pageCount, document: document, model: model)
         let password = session.password
         let title = session.original.deletingPathExtension().lastPathComponent
+        let other = comparisonSource(for: request)
         let folder = Self.aiFolder
         let environment = AIRunner.environment(base: ProcessInfo.processInfo.environment, cli: cli,
                                                home: FileManager.default.homeDirectoryForCurrentUser)
@@ -208,7 +219,15 @@ extension DocumentWindowController {
                 } else {
                     pages = []
                 }
-                return AIAnalysis.prepare(request, title: title, pages: pages, scopedFrom: scope == nil ? nil : total)
+                var otherPages: AIAnalysis.Other?
+                if let other {
+                    let read = if let inMemory = other.inMemory { inMemory }
+                        else if let url = other.url { await AIPages.read(url: url, password: other.password) }
+                        else { [AIAnalysis.Page]() }
+                    otherPages = AIAnalysis.Other(title: other.title, pages: read)
+                }
+                return AIAnalysis.prepare(request, title: title, pages: pages, scopedFrom: scope == nil ? nil : total,
+                                          other: otherPages)
             }
             let prepared = await withTaskCancellationHandler { await reading.value } onCancel: { reading.cancel() }
             guard let self, !Task.isCancelled, ui.ai.runID == run else { return }
@@ -275,6 +294,55 @@ extension DocumentWindowController {
     func goToCitedPage(_ number: Int) {
         guard number >= 1, number <= (pdfView.document?.pageCount ?? 0) else { return }
         goToPage(number - 1)
+    }
+
+    /// The other PDF to send with `request`: the one it compares with, or, for a follow-up on a comparison, the
+    /// one that compared with. An open tab is read as its viewer shows it (with its password); a file otherwise.
+    private func comparisonSource(for request: AIAnalysis.Request) -> ComparisonSource? {
+        let url: URL
+        switch request {
+        case .compare(let other): url = other
+        case .followUp: guard let other = ui.ai.comparedWith else { return nil }; url = other
+        default: return nil
+        }
+        let title = url.deletingPathExtension().lastPathComponent
+        guard let tab = documents?.windows.first(where: { $0 !== self && $0.session.original == url }) else {
+            return ComparisonSource(title: title, url: url, inMemory: nil, password: nil)
+        }
+        let source = tab.aiSourceURL
+        let inMemory = source == nil ? tab.pdfView.document.map { doc in
+            (0..<doc.pageCount).map { AIAnalysis.Page(number: $0 + 1, text: doc.page(at: $0)?.string ?? "") }
+        } ?? [] : nil
+        return ComparisonSource(title: title, url: source, inMemory: inMemory, password: tab.session.password)
+    }
+
+    struct ComparisonSource: Sendable {
+        let title: String
+        let url: URL?
+        let inMemory: [AIAnalysis.Page]?
+        let password: String?
+    }
+
+    /// The other open PDFs, for "Compare with…".
+    func comparisonCandidates() -> [(name: String, url: URL)] {
+        (documents?.windows ?? []).filter { $0 !== self }.map { ($0.session.name, $0.session.original) }
+    }
+
+    func compareAI(with url: URL) {
+        askAI(.compare(url))
+    }
+
+    /// "Compare with…" → "Choose a PDF…": any PDF on the Mac; it's only read.
+    func chooseComparisonPDF() {
+        guard let window else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.message = "Choose a PDF to compare with “\(session.name)”"
+        panel.prompt = "Compare"
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            self?.compareAI(with: url)
+        }
     }
 
     /// Pages panel → Ask AI: ask about only the pages `ids` (the selection), in the Ask AI panel.

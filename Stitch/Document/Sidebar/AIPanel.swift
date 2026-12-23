@@ -56,6 +56,19 @@ struct AIPanel: View {
                     }
                     .help("Suggest a file name that says what this PDF is, with a button to rename it")
                 }
+                Menu {
+                    let others = controller.comparisonCandidates()
+                    ForEach(others, id: \.url) { other in
+                        Button(other.name) { controller.compareAI(with: other.url) }
+                    }
+                    if !others.isEmpty { Divider() }
+                    Button("Choose a PDF…") { controller.chooseComparisonPDF() }
+                } label: {
+                    Label("Compare with…", systemImage: "arrow.left.arrow.right")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxWidth: .infinity)
+                .help("What's different between this PDF and another: two versions of a lease, say")
                 if let scope = ai.scope {
                     HStack(spacing: 4) {
                         Image(systemName: "doc.on.doc")
@@ -336,6 +349,11 @@ enum AIAnswerText {
         if !sent.cutPages.isEmpty {
             let one = sent.cutPages.count == 1
             parts.append("The PDF is long, so \(one ? "page" : "pages") \(AIAnalysis.pageList(sent.cutPages)) \(one ? "was" : "were") left out or cut short.")
+        }
+        if let other = sent.otherTitle {
+            parts.append(sent.otherSentPages.isEmpty
+                ? "No text could be read from the other PDF, “\(other)”."
+                : "To compare, the text of “\(other)” went too: \(sent.otherSentPages.count == 1 ? "page" : "pages") \(AIAnalysis.pageList(sent.otherSentPages)) (\(sent.otherCharacters.formatted()) characters).")
         }
         return parts.joined(separator: " ")
     }

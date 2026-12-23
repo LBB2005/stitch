@@ -18,6 +18,7 @@ extension DocumentDemo {
         kind=other
         case "$prompt" in
           *"<earlier_answer"*) kind=followup ;;
+          *"<other_document"*) kind=compare ;;
           *"Summarize this document"*) kind=summarize ;;
           *"List every date"*) kind=keydates ;;
           *"What does the reader need to do"*) kind=todo ;;
@@ -137,6 +138,36 @@ extension DocumentDemo {
                 check("the lease has two pages", false, "\(slots.count)")
             }
 
+            // Compare with a second open PDF: both go to Claude, the other in its own tags; a follow-up on the
+            // comparison sends it too. The second file is only read.
+            let v2Folder = dir.appendingPathComponent("v2", isDirectory: true)
+            try? fm.createDirectory(at: v2Folder, withIntermediateDirectories: true)
+            let v2 = v2Folder.appendingPathComponent("Lease v2.pdf")
+            try? fm.moveItem(at: lease(v2Folder), to: v2)
+            let v2Bytes = try? Data(contentsOf: v2)
+            documents.open(v2)
+            let opened = Date().addingTimeInterval(10)
+            while documents.windows.count < 2, Date() < opened { try? await Task.sleep(for: .milliseconds(50)) }
+            let candidates = doc.comparisonCandidates()
+            check("the other open PDF is offered to compare", candidates.map(\.name) == ["Lease v2.pdf"],
+                  candidates.map(\.name).description)
+            if let other = candidates.first {
+                doc.compareAI(with: other.url)
+                await settle()
+                let prompt = lastPrompt(dir)
+                check("comparing sends both PDFs, the other in its own tags", called().last == "compare"
+                      && prompt.contains("<other_document title=\"Lease v2\">") && prompt.contains("(other p. N)"),
+                      called().description)
+                check("what was sent names the other PDF", doc.ui.ai.sent?.otherTitle == "Lease v2"
+                      && doc.ui.ai.sent?.otherSentPages.isEmpty == false && doc.ui.ai.request == .compare(other.url))
+                doc.ui.ai.question = "Which one has the higher rent?"
+                doc.askAIQuestion()
+                await settle()
+                check("a follow-up on the comparison sends the other PDF too", called().last == "followup"
+                      && lastPrompt(dir).contains("<other_document"), called().description)
+            }
+            check("the other PDF was never written to", (try? Data(contentsOf: v2)) == v2Bytes)
+
             forgetSlowRun(cli)
             doc.askAI(.ask("SLOWTEST, never answers"))
             try? await Task.sleep(for: .milliseconds(600))
@@ -193,6 +224,10 @@ extension DocumentDemo {
             DocumentWindowController.aiCLIOverride = nil
             finish(log, documents)
         }
+    }
+
+    private static func lastPrompt(_ dir: URL) -> String {
+        (try? String(contentsOf: dir.appendingPathComponent("last-prompt.txt"), encoding: .utf8)) ?? ""
     }
 
     /// The panel's question field (SwiftUI's TextField is an NSTextField underneath).
