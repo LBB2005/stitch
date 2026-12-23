@@ -593,3 +593,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 5:14 Settings → Ask AI says where Stitch found Claude Code ("Uses Claude Code at ~/.local/bin/claude.") or, if it
   isn't found, how to get it. A file check only: nothing is run. AICLIStatusTests red (5 failures on a stub),
   then green with AIAnalysisTests (19). winshot appsettings (light) shows the line.
+- 5:17 Ask AI: the send arrow by the question field has a VoiceOver label ("Ask") and a tooltip ("Ask (Return)");
+  without one, VoiceOver reads the symbol's name. Build-checked only. I tried to check it two ways and neither can
+  see it here: walking the accessibility tree from inside the app reaches the toolbar's buttons but none of the
+  sidebar's SwiftUI ones (that check was dropped, not committed), and reading it from outside needs a capture of
+  the window, which fails while the screen is locked.

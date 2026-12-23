@@ -100,6 +100,8 @@ struct AIPanel: View {
                     Button { controller.askAIQuestion() } label: { Image(systemName: "arrow.up.circle.fill") }
                         .buttonStyle(.borderless)
                         .font(.system(size: 16))
+                        .help("Ask (Return)")
+                        .accessibilityLabel("Ask")
                         .disabled(ai.question.trimmingCharacters(in: .whitespaces).isEmpty)
                         .help("Ask")
                         .accessibilityLabel("Ask")
