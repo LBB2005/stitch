@@ -50,3 +50,5 @@ Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using
   Fill My Info; a blank address never stands in for "the first"; My Info redoes its field matches when your
   details change. Red: old `value(.street)` with a blank first address gave "". (test.sh now also shows
   "Executed 1 test" lines.)
+- 1:41 L9: Keychain problems are kept per account; placing a signature or initials only stops for its own.
+  Red: with unreadable details, ⌥⌘I/place(.initials) showed the details' error and no pad.

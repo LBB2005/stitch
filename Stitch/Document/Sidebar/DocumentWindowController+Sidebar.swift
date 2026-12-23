@@ -442,12 +442,13 @@ extension DocumentWindowController {
             if let page, let point { placeTextBox(page: page, at: point) } else { startTextBox() }
         case .signature, .initials, .savedSignature:
             let (initials, index) = item.signatureChoice ?? (false, 0)
+            let account = SignatureStore.account(initials: initials)
             if SignatureStore.shared.signature(at: index, initials: initials) == nil,
-               SignatureStore.shared.problem != nil {
+               SignatureStore.shared.problem(for: account) != nil {
                 // It may be saved but unreadable right now (a denied Keychain prompt): ask again before
-                // offering to make a new one over it.
+                // offering to make a new one over it. Only this item's own problem counts.
                 SignatureStore.shared.reload()
-                if let problem = SignatureStore.shared.problem { return showToast(problem) }
+                if let problem = SignatureStore.shared.problem(for: account) { return showToast(problem) }
             }
             guard let sig = SignatureStore.shared.signature(at: index, initials: initials) else {
                 // Made just now for this placement: put it where it was asked for (a To-Do spot, the click).

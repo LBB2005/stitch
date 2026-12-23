@@ -138,8 +138,13 @@ final class SignatureStore {
         let list = list(initials: isInitials)
         return list.indices.contains(index) ? list[index] : list.first
     }
-    /// Set when something saved couldn't be read; shown in Settings.
-    private(set) var problem: String?
+    /// What couldn't be read, by account ("signature", "initials", "profile"). One unreadable item never
+    /// stands in the way of the others: placing initials only cares about the initials.
+    private(set) var problems: [String: String] = [:]
+    /// The first problem, in account order: what Settings shows.
+    var problem: String? { Self.accounts.lazy.compactMap { self.problems[$0] }.first }
+    func problem(for account: String) -> String? { problems[account] }
+    static func account(initials: Bool) -> String { initials ? "initials" : "signature" }
 
     @ObservationIgnored private let keychain: KeychainStore
     /// Accounts that exist but couldn't be read: never written over until a reload reads them.
@@ -154,7 +159,7 @@ final class SignatureStore {
 
     func reload() {
         unreadable = []
-        problem = nil
+        problems = [:]
         signatures = value(keychain.read(SavedSignatures.self, account: "signature"), account: "signature")?.items ?? []
         allInitials = value(keychain.read(SavedSignatures.self, account: "initials"), account: "initials")?.items ?? []
         profile = value(keychain.read(Profile.self, account: "profile"), account: "profile") ?? Profile()
@@ -165,11 +170,11 @@ final class SignatureStore {
         case .found(let value): return value
         case .missing: return nil
         case .damaged:
-            problem = "Your saved \(Self.label(account)) was in a format this version can't read. A copy is kept in your Keychain as “Stitch \(KeychainStore.backupAccount(account))”."
+            problems[account] = "Your saved \(Self.label(account)) was in a format this version can't read. A copy is kept in your Keychain as “Stitch \(KeychainStore.backupAccount(account))”."
             return nil
         case .inaccessible(let why):
             unreadable.insert(account)
-            problem = "Couldn't read your saved \(Self.label(account)) from the Keychain (\(why)). Quit and reopen Stitch, and choose Always Allow if macOS asks."
+            problems[account] = "Couldn't read your saved \(Self.label(account)) from the Keychain (\(why)). Quit and reopen Stitch, and choose Always Allow if macOS asks."
             return nil
         }
     }
@@ -222,7 +227,7 @@ final class SignatureStore {
     }
 
     private func setList(_ list: [Signature], initials isInitials: Bool) throws {
-        let account = isInitials ? "initials" : "signature"
+        let account = Self.account(initials: isInitials)
         try guardWritable(account)
         if list.isEmpty {
             keychain.delete(account: account)
@@ -248,7 +253,7 @@ final class SignatureStore {
         allInitials = []
         profile = Profile()
         unreadable = []
-        problem = nil
+        problems = [:]
     }
 }
 
