@@ -118,6 +118,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     /// History was just walked back to the pages shown; that walk's own rebuild failing needs no second message.
     private var rolledBack = false
     private var toolbarDelegate: DocumentToolbar?
+    /// The white boxes as Ask AI last knew them: when they change, answers from before may quote covered text.
+    private var aiCovers: [Int: [CGRect]] = [:]
     private var toastTask: Task<Void, Never>?
     private var closeConfirmed = false
     /// Callers waiting on the save in progress (quit, close).
@@ -223,6 +225,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             guard let self else { return }
             refreshSelection()
             refreshDirty()
+            let covers = AIPages.covers(in: session.overlays)
+            if covers != aiCovers {
+                aiCovers = covers
+                ui.ai.coversChanged()
+            }
             // After a page action the overlays already sit on their new pages, but the viewer still shows the
             // old ones: drawing them now would put them on the wrong page. The swap draws them.
             guard !pagesPending else { return }
@@ -773,6 +780,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             return false
         }
         session.moved(to: new)
+        // A comparison open in another tab keeps watching this PDF under its new name.
+        for tab in documents?.windows ?? [] where tab !== self { tab.ui.ai.otherPDFMoved(from: old, to: new) }
         window?.title = new.lastPathComponent
         window?.representedURL = new
         toolbarDelegate?.refreshTitle()

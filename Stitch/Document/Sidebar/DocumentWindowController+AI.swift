@@ -92,6 +92,7 @@ struct AIState {
         }
         stale = false
         otherStale = false
+        answerBeforeCovers = false
         self.request = request
         answer = ""
         sent = nil
@@ -104,13 +105,14 @@ struct AIState {
 
     /// What a typed question asks: a follow-up on the answer shown, once it has finished, or a question of its own.
     func request(forQuestion question: String) -> AIAnalysis.Request {
-        guard phase == .done, let request, !answer.isEmpty else { return .ask(question) }
+        guard phase == .done, !answerBeforeCovers, let request, !answer.isEmpty else { return .ask(question) }
         return .followUp(question, asked: request.title, answer: answer)
     }
 
     /// Keeps the finished answer for `document`.
     mutating func keep(document: AnyObject) {
-        guard phase == .done, !stale, let request, !answer.isEmpty else { return }
+        // Never a comparison or a follow-up on one: the other PDF can change unseen, or another be compared since.
+        guard phase == .done, !stale, comparedWith == nil, let request, !answer.isEmpty else { return }
         kept = kept.filter { $0.value.document === document }
         keptCount += 1
         kept[KeptKey(request: request, scope: answerScope)] = Kept(answer: answer, model: model, sent: sent,
@@ -166,10 +168,12 @@ struct AIState {
         aboutDocument = about
         self.model = saved.model
         answerScope = scope
-        if case .followUp = request {} else { comparedWith = nil }
+        // Nothing kept was about a comparison (see keep), so none comes back with it.
+        comparedWith = nil
         stale = false
         otherStale = false
         cliMissing = false
+        answerBeforeCovers = false
         return true
     }
 
@@ -186,8 +190,33 @@ struct AIState {
     /// The PDF at `url` (an open tab's original) changed its pages.
     mutating func otherPDFChanged(_ url: URL) {
         guard phase != .idle, let comparedWith, request != nil else { return }
-        if comparedWith.standardizedFileURL == url.standardizedFileURL { otherStale = true }
+        if Self.sameFile(comparedWith, url) { otherStale = true }
     }
+
+    /// The other PDF's file was renamed from `old` to `new`.
+    mutating func otherPDFMoved(from old: URL, to new: URL) {
+        if let comparedWith, Self.sameFile(comparedWith, old) { self.comparedWith = new }
+    }
+
+    /// The same file, however the path is written (symlinks such as /tmp → /private/tmp, "." and "..").
+    static func sameFile(_ a: URL, _ b: URL) -> Bool { canonical(a) == canonical(b) }
+
+    /// `url` with symlinks resolved: the whole path when the file is there, else its folder (a file renamed or
+    /// deleted since still matches by where it was).
+    static func canonical(_ url: URL) -> URL {
+        let plain = url.standardizedFileURL
+        if FileManager.default.fileExists(atPath: plain.path) { return plain.resolvingSymlinksInPath() }
+        return plain.deletingLastPathComponent().resolvingSymlinksInPath().appendingPathComponent(plain.lastPathComponent)
+    }
+
+    /// The white boxes changed: answers so far may quote what's now covered.
+    mutating func coversChanged() {
+        kept.removeAll()
+        if request != nil, phase != .idle { answerBeforeCovers = true }
+    }
+
+    /// The answer shown is from before the white boxes changed: it isn't sent back with a follow-up.
+    private var answerBeforeCovers = false
 
     /// The last ask failed because Claude Code isn't signed in.
     var needsSignIn: Bool { phase == .failed(AIAnalysis.notSignedIn) }
@@ -266,6 +295,11 @@ extension DocumentWindowController {
         let inMemory = url == nil ? (0..<document.pageCount).filter { only?.contains($0 + 1) ?? true }.map { i in
             AIAnalysis.Page(number: i + 1, text: document.page(at: i).map { AIPages.text(of: $0, without: covers[i] ?? []) } ?? "")
         } : nil
+        // The other tab's white boxes already sit on their new pages while its pages are still being put in order:
+        // read now, they'd miss what they cover.
+        if let tab = comparisonTab(for: request), tab.pagesPending {
+            return showToast("“\(tab.session.name)” is still putting its pages in order. Ask again in a moment.")
+        }
         ui.ai.cliMissing = false
         aiTask?.cancel()
         let model = prefs.aiModel
@@ -399,16 +433,25 @@ extension DocumentWindowController {
 
     /// The other PDF to send with `request`: the one it compares with, or, for a follow-up on a comparison, the
     /// one that compared with. An open tab is read as its viewer shows it (with its password); a file otherwise.
-    private func comparisonSource(for request: AIAnalysis.Request) -> ComparisonSource? {
-        let url: URL
+    /// The other PDF a request compares with (nil for one that doesn't).
+    private func comparisonURL(for request: AIAnalysis.Request) -> URL? {
         switch request {
-        case .compare(let other): url = other
-        case .followUp: guard let other = ui.ai.comparedWith else { return nil }; url = other
-        default: return nil
+        case .compare(let other): other
+        case .followUp: ui.ai.comparedWith
+        default: nil
         }
+    }
+
+    /// The open tab of the other PDF a request compares with, matched however its path is written.
+    private func comparisonTab(for request: AIAnalysis.Request) -> DocumentWindowController? {
+        guard let url = comparisonURL(for: request) else { return nil }
+        return documents?.windows.first { $0 !== self && AIState.sameFile($0.session.original, url) }
+    }
+
+    private func comparisonSource(for request: AIAnalysis.Request) -> ComparisonSource? {
+        guard let url = comparisonURL(for: request) else { return nil }
         let title = url.deletingPathExtension().lastPathComponent
-        let wanted = url.standardizedFileURL
-        guard let tab = documents?.windows.first(where: { $0 !== self && $0.session.original.standardizedFileURL == wanted })
+        guard let tab = comparisonTab(for: request)
         else { return ComparisonSource(title: title, url: url, inMemory: nil, password: nil, covers: [:]) }
         let source = tab.aiSourceURL
         let covers = AIPages.covers(in: tab.session.overlays)
@@ -488,7 +531,7 @@ extension DocumentWindowController {
 
     func compareAI(with url: URL) {
         // Its own file: nothing to compare, and "(other p. N)" would have no other tab to go to.
-        guard url.standardizedFileURL != session.original.standardizedFileURL else {
+        guard !AIState.sameFile(url, session.original) else {
             return showToast("That's this PDF. Choose another one to compare it with.")
         }
         askAI(.compare(url))

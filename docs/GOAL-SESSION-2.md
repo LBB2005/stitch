@@ -679,3 +679,18 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   left to do. Only for What to do. What was sent says so. AIFilledInTests red (8 failures on stubs), green with the
   analysis tests. The controller part (whatsDone, from the viewer's widgets and the overlays) is build-checked
   only: no in-app check (the ai-flow lease has no form fields).
+- 5:55 Second review (opus, read-only, on 8d8c481..HEAD): 3 confirmed, 2 plausible, 2 lower-risk. Fixed:
+  1. Comparing with a tab whose pages are still being put in order is refused with a message: its white boxes
+     already sat on their new pages while its working copy didn't, so covered text could be sent. (Build-checked;
+     no test reaches that moment.)
+  2. A comparison, or a follow-up on one, is never kept: Earlier could re-show a follow-up on B while comparing
+     with C, and the next question sent C. A kept follow-up comes back with no comparison attached.
+  3. The other PDF is matched through symlinks (/tmp is /private/tmp) for its tab, the self-compare guard and
+     staleness (AIState.sameFile: the whole path when the file is there, else its folder).
+  4. Renaming the other PDF's tab keeps the comparison watching it (otherPDFMoved).
+  5. Adding or moving a white box drops kept answers, and the answer shown isn't sent back with a follow-up
+     (it may quote what's now covered): the next question is a fresh ask.
+  AIReview2StateTests red (9 failures on behaviour across 5 tests; my first symlink version still failed, because
+  Foundation doesn't resolve a missing file's path), green with the kept, earlier, compare and stale tests (39).
+  ai-flow 49 PASS / 1 SKIP / 0 FAIL. Not fixed (lower risk): a character PDFKit gives no bounds for (the 2nd
+  letter of a ligature) is kept even under a box; output arriving more than 2 s after the tool exits is lost.
