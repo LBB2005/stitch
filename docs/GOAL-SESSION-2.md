@@ -40,3 +40,5 @@ Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using
 - 1:20 L6: a text box clicked on a page turned 90°/270° opens with the click a quarter of the way down (its first
   line), not three quarters. Red: 0.75 on 90° and 270°; 0° passed. Also History's badge reads "No changes" (not
   "Saved") for a PDF that was never saved and has nothing applied.
+- 1:25 L12 is the form-thumbnail fix (f3492f0). L4: ⌘K keeps the highlighted row when results update for the
+  same query, and a waiting Spotlight search is cancelled on stop. Red: highlight jumped "tab" → "settings".

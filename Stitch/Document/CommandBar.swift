@@ -118,6 +118,8 @@ final class CommandBarModel {
     @ObservationIgnored private weak var window: NSWindow?
     @ObservationIgnored private let spotlight = SpotlightSearch()
     @ObservationIgnored private var spotlightResults: [URL] = []
+    /// The query the rows were last built for: Spotlight's results arriving rebuild them for the same one.
+    @ObservationIgnored private var builtFor: String?
 
     init(documents: DocumentController, window: NSWindow) {
         self.documents = documents
@@ -154,6 +156,9 @@ final class CommandBarModel {
 
     func update() {
         let q = query.trimmingCharacters(in: .whitespaces)
+        let highlighted = items.indices.contains(selection) ? items[selection].id : nil
+        let queryChanged = q != builtFor
+        builtFor = q
         var found: [(Section, [(Item, Int)])] = []
         func ranked(_ items: [Item]) -> [(Item, Int)] {
             items.compactMap { item in CommandMatch.score(q, item.title + " " + item.keywords).map { (item, $0) } }
@@ -193,8 +198,16 @@ final class CommandBarModel {
             found.sort { ($0.1.first?.1 ?? 0) > ($1.1.first?.1 ?? 0) }
         }
         groups = found.map { ($0.0, $0.1.map(\.0)) }
-        selection = min(selection, max(items.count - 1, 0))
-        if !q.isEmpty { selection = 0 }
+        // A new query starts at its best match; new results for the same one (Spotlight answering) keep the
+        // highlighted row, so Return runs what you arrowed to.
+        let all = items
+        if queryChanged, !q.isEmpty {
+            selection = 0
+        } else if let highlighted, let index = all.firstIndex(where: { $0.id == highlighted }) {
+            selection = index
+        } else {
+            selection = min(selection, max(all.count - 1, 0))
+        }
     }
 
     private func actionItems() -> [Item] {
@@ -273,7 +286,6 @@ final class SpotlightSearch {
     private var pending: Task<Void, Never>?
 
     func search(_ text: String) {
-        pending?.cancel()
         stop()
         let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
         guard text.trimmingCharacters(in: .whitespaces).count >= 2, !words.isEmpty else {
@@ -322,6 +334,8 @@ final class SpotlightSearch {
     }
 
     func stop() {
+        pending?.cancel()
+        pending = nil
         query?.stop()
         query = nil
         observers.forEach(NotificationCenter.default.removeObserver)
