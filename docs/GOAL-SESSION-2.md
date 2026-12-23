@@ -628,3 +628,10 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 5:31 Clock: the Mac went to sleep at 01:14:09 on 1% battery and woke from hibernate at 11:25:45 on the charger
   (`pmset -g log`: 36696 s asleep), between the 5:24 commit and this one. From here every stamp is working time:
   wall time less that sleep. The line above first read 15:42 (wall time); it is 5:29 of working time.
+- 5:33 Review findings 2–5, each confirmed by a red test (AIReviewStateTests: 4 failures on behaviour):
+  2. "Ask about the rest" is no longer offered once the answer is stale (its page numbers were from before).
+  3. "Claude Code isn't installed" no longer disables the whole panel: clicking any ask looks for it again. A kept
+     answer shown clears the note. (The disabling itself is UI, build-checked only.)
+  4. Clicking the request that's running, after choosing other pages, now asks about those pages (it was dropped).
+  5. Chosen pages are dropped when the document they were chosen in is gone (weak reference freed after a swap).
+  Green with the left-out, scope, stale, kept and earlier tests (27). ai-flow 47 PASS / 1 SKIP / 0 FAIL.

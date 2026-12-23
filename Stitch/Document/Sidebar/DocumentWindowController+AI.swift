@@ -74,6 +74,9 @@ struct AIState {
 
     var isRunning: Bool { phase == .running }
 
+    /// `request` is being answered now, about the pages chosen now.
+    func isAsking(_ request: AIAnalysis.Request) -> Bool { isRunning && self.request == request && answerScope == scope }
+
     /// A new run: clears the answer; returns the run's id.
     @discardableResult
     mutating func start(_ request: AIAnalysis.Request, pageCount: Int, document: AnyObject? = nil,
@@ -166,6 +169,7 @@ struct AIState {
         if case .followUp = request {} else { comparedWith = nil }
         stale = false
         otherStale = false
+        cliMissing = false
         return true
     }
 
@@ -192,7 +196,8 @@ struct AIState {
     /// alone was over the limit (asked about again, it would be cut again). Only for a finished answer about this
     /// PDF's pages (not a comparison, follow-up, explained passage or suggested name).
     var leftOut: [Int]? {
-        guard phase == .done, let sent, let request else { return nil }
+        // Once stale, the numbers cut are from before the pages changed.
+        guard phase == .done, !stale, let sent, let request else { return nil }
         switch request {
         case .compare, .followUp, .explain, .suggestName: return nil
         default: break
@@ -211,7 +216,8 @@ struct AIState {
     /// The viewer now shows `document`: an answer about other pages is stale.
     mutating func viewerShows(_ document: AnyObject) {
         // The pages were rearranged: the chosen page numbers would now be other pages.
-        if scope != nil, let chosenIn = scopeDocument ?? aboutDocument, chosenIn !== document {
+        // Weak: nil means the document chosen in was freed, so it isn't this one either.
+        if scope != nil, (scopeDocument ?? aboutDocument) !== document {
             scope = nil
             scopeDocument = nil
         }
@@ -232,7 +238,7 @@ extension DocumentWindowController {
 
     /// Asks Claude Code. The same request about the same pages shows the answer kept from before, unless `fresh`.
     func askAI(_ request: AIAnalysis.Request, fresh: Bool = false) {
-        guard !ui.ai.isRunning || ui.ai.request != request else { return }
+        guard !ui.ai.isAsking(request) else { return }
         guard !refusedWhilePagesPending() else { return }
         guard let document = pdfView.document else { return }
         if !fresh, ui.ai.reuse(request, document: document, model: prefs.aiModel, scope: ui.ai.scope) {

@@ -128,7 +128,6 @@ struct AIPanel: View {
                 }
             }
             .controlSize(.small)
-            .disabled(ai.cliMissing)
             .padding(.horizontal, 12)
             .padding(.top, 8)
             .padding(.bottom, 8)
