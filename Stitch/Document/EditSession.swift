@@ -606,7 +606,6 @@ final class EditSession {
             isRebuilding = false
             switch result {
             case .success(let url):
-                workingCopy = url
                 let whole = pendingPlan
                 let shown = Set(pendingPages.flatMap(plan.displayIndexes(ofSource:)))
                 pendingPlan = false
@@ -615,6 +614,8 @@ final class EditSession {
                 // A partial swap replaces only the changed pages: the others still come from earlier copies, which
                 // stay until no page on screen comes from them.
                 let gone = whole ? shownCopies.showWhole(url) : shownCopies.show(url, pages: shown)
+                // A copy no page comes from is removed at once, and then isn't the working copy.
+                if !gone.contains(url) { workingCopy = url }
                 for copy in gone where copy != snapshot { try? FileManager.default.removeItem(at: copy) }
             case .failure(let error):
                 onError?(error.localizedDescription)
@@ -809,9 +810,10 @@ struct ShownCopies: Equatable, Sendable {
         return Array(gone)
     }
 
-    /// `shown` pages now come from `url`; the rest are unchanged. Returns the copies no page comes from any more.
+    /// `shown` pages now come from `url`; the rest are unchanged. Returns the copies no page comes from any more,
+    /// `url` itself included when no page comes from it (its changed pages were all deleted from the plan).
     mutating func show(_ url: URL, pages shown: Set<Int>) -> [URL] {
-        let before = inUse
+        let before = inUse.union([url])
         for page in shown { pages[page] = url }
         return Array(before.subtracting(inUse))
     }

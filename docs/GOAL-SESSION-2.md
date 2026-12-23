@@ -289,3 +289,10 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   read, so after deleting down to under 200 pages, To-Do read every page's text on the main thread at once (M11
   again). Text counts as read only when every page was. Red: page 101 handed out as already read; green, plus
   sidebar and to-do tests (31).
+- 3:08 B-suspected, now confirmed: a rebuild whose changed pages were all deleted from the plan swaps nothing
+  in, and its working copy stayed on disk untracked until the tab closed. `ShownCopies.show` now hands back a
+  copy no page comes from, and that copy doesn't become the session's working copy. Red: [] instead of the
+  copy; green, plus ShownCopies, page plan, Move and SignEdit tests (33).
+- 3:08 B-suspected, left as is: a whole swap deletes the older copies even if the new copy fails to open. Opening
+  a file Stitch just wrote practically never fails, and the copies being viewed stay readable after deletion
+  while they're open.
