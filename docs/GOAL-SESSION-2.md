@@ -100,3 +100,10 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   in place: Edit Text says why, Replace says why, Replace All counts it ("…; 1 in sideways text left as it
   is"). Red: "Replaced 1 match" and a half edit on a /Rotate 90 page of upright text. In-app check blocked:
   background typing can't put letters into SwiftUI fields (only raw keys reach the binding).
+
+## Phase 2: back end (1:49 →)
+
+- 1:52 F2: text in the system font (`.SFNS-Regular`, what Pages, TextEdit and most Mac apps write) was redrawn
+  in Times after an edit: CoreText gives Times New Roman for that name. `FontMatcher` maps SF names
+  (.SFNS…, .SFUI…, SFPro…) to `.AppleSystemUIFont` (+Bold/Italic), which resolves to SF. Red end to end:
+  an edited line saved as `AAAAAB+TimesNewRomanPSMT`; green: saved as SFNS. 34 related tests pass.

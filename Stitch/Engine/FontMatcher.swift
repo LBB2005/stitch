@@ -19,10 +19,15 @@ enum FontMatcher {
 
     static func match(pdfFontName raw: String, bold: Bool, italic: Bool, serif: Bool, mono: Bool) -> Match {
         let name = stripSubset(raw).replacingOccurrences(of: ",", with: "-")
-        if isInstalled(name) { return Match(postScriptName: name, exact: true) }
         let lower = name.lowercased()
         let isBold = bold || ["bold", "black", "heavy", "semibold", "demi"].contains { lower.contains($0) }
         let isItalic = italic || lower.contains("italic") || lower.contains("oblique")
+        // The system font (San Francisco), as Mac apps write it. CoreText gives Times New Roman for
+        // ".SFNS-Regular" by name: it's only reachable as ".AppleSystemUIFont…".
+        if isSystemFont(lower) {
+            return Match(postScriptName: ".AppleSystemUIFont" + (isBold ? "Bold" : "") + (isItalic ? "Italic" : ""), exact: true)
+        }
+        if isInstalled(name) { return Match(postScriptName: name, exact: true) }
 
         // Same family under the installed naming ("Arial,Bold" → Arial-BoldMT, "TimesNewRoman" → Times New Roman).
         let family = String(name.split(separator: "-").first ?? Substring(name))
@@ -43,6 +48,11 @@ enum FontMatcher {
         }
         let ps = installed(family: fallbackFamily, bold: isBold, italic: isItalic) ?? "Helvetica"
         return Match(postScriptName: ps, exact: false)
+    }
+
+    private static func isSystemFont(_ lower: String) -> Bool {
+        let bare = lower.hasPrefix(".") ? String(lower.dropFirst()) : lower
+        return ["sfns", "sfui", "sfpro", "sf-pro", "applesystemuifont"].contains { bare.hasPrefix($0) }
     }
 
     private static func familyCandidates(_ family: String) -> [String] {
