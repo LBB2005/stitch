@@ -182,12 +182,19 @@ enum AIAnalysis {
                 """
         }
         // "What to do": what's already done on this copy isn't in the text (filled fields, placed signatures).
-        let tellDone = request == .toDo && !done.isEmpty
+        // Only for pages that went out: a label on a page past the limit, or with no text, is text we say wasn't sent.
+        let went = Set(mine.sent)
+        var shown = Done()
+        shown.fields = done.fields.filter { went.contains($0.page) }
+        shown.ticked = done.ticked.filter(went.contains)
+        shown.signatures = done.signatures.filter(went.contains)
+        shown.initials = done.initials.filter(went.contains)
+        let tellDone = request == .toDo && !shown.isEmpty
         if tellDone {
-            let lines = done.fields.map { "- “\(attribute($0.label))” (p. \($0.page))" }
-                + done.ticked.sorted().map { "- a ticked box (p. \($0))" }
-                + done.signatures.sorted().map { "- signature (p. \($0))" }
-                + done.initials.sorted().map { "- initials (p. \($0))" }
+            let lines = shown.fields.map { "- “\(attribute($0.label))” (p. \($0.page))" }
+                + shown.ticked.sorted().map { "- a ticked box (p. \($0))" }
+                + shown.signatures.sorted().map { "- signature (p. \($0))" }
+                + shown.initials.sorted().map { "- initials (p. \($0))" }
             prompt += """
                 <filled_in>
                 \(lines.joined(separator: "\n"))

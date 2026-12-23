@@ -817,3 +817,13 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 6:34 Guard test for What to do's ticked boxes: radio buttons count, unticked boxes don't, a ticked box under a white box isn't mentioned. AIFilledInTickedTests passed first run; mutation-checked (white-box rule on text fields only → FAIL, page 2 listed). Restored and rebuilt.
 - 6:35 The answer's "what was sent" note didn't mention ticked boxes, which What to do is now told about (by page). It says "…filled in (not what's in them), on which pages boxes are ticked, and where you signed or initialed." AIDescribeTickedTests red (wording missing), green with the describe and filled-in tests (13).
 - 6:36 CLAUDE.md's Layout line for AIPages now says it leaves out text under white boxes and builds What to do's done-list (`done`).
+- 6:40 Fourth review (a fresh reviewer on the code since the third review, d48fa2f..f68c6db): one real finding.
+  What to do's <filled_in> could name pages that weren't sent: AIPages.done filters by the chosen pages only, and
+  prepare listed everything, so a long PDF over the send limit (or a page with no text) still had its field
+  labels, ticked boxes and signature pages in the prompt while the note said those pages were left out. prepare
+  now keeps only entries on pages in what was sent, and toldWhatsDone follows what's left.
+  AIFilledInSentPagesTests red (6 failures: labels and "(p. 2)"/"(p. 4)" leaked, an empty list still sent),
+  green with the filled-in and analysis tests (29); ai-flow PASS 53 / SKIP 1 / FAIL 0. The reviewer's
+  other note (a signature under a white box is still reported by page) is left: only that one exists goes out,
+  never what it says. Everything else it checked (page numbering, pages pending, isolation, the capture change,
+  the flash ring, sameFile) it found sound.
