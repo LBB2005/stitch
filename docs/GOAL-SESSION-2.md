@@ -816,3 +816,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   quit, not as soon as the file appears.)
 - 6:34 Guard test for What to do's ticked boxes: radio buttons count, unticked boxes don't, a ticked box under a white box isn't mentioned. AIFilledInTickedTests passed first run; mutation-checked (white-box rule on text fields only → FAIL, page 2 listed). Restored and rebuilt.
 - 6:35 The answer's "what was sent" note didn't mention ticked boxes, which What to do is now told about (by page). It says "…filled in (not what's in them), on which pages boxes are ticked, and where you signed or initialed." AIDescribeTickedTests red (wording missing), green with the describe and filled-in tests (13).
+- 6:36 CLAUDE.md's Layout line for AIPages now says it leaves out text under white boxes and builds What to do's done-list (`done`).
