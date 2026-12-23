@@ -370,3 +370,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   pieces that start before it ends; the groups are identical (checked against every-pair grouping on 400
   random boxes). Red: 5.55 s for 8,000; green, plus move and edit-session tests (63). All 4 of reviewer D's
   findings are fixed.
+- 3:46 Full test run after reviewer C and D fixes: 449 tests, 0 failures (70 s).
