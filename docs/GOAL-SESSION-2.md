@@ -340,3 +340,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   (capitals inside lowercase words, stray symbols); a tie keeps Windows Latin 1. A first try that scored
   letters picked Mac Roman for a Windows file with only curly quotes, so it counts damage only. Red: 1 failure;
   green, plus every class that converts CSVs (59).
+- 3:30 C5: a CSV cell taller than a page was cut at the page's height: a 600-word notes cell kept words 1–332
+  and the rest were in neither the page nor its text. A row taller than a page is now split into rows that
+  each fit, cut where CoreText's frame ends, and the pieces go on in the rows below (onto the next page).
+  Layout's pagination is its own step (`paginate`), so the split rows are paged with the same widths. Red:
+  268 words missing; green, plus every class that converts CSVs (62).

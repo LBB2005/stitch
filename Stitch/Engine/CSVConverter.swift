@@ -179,6 +179,11 @@ enum CSVConverter {
             body = Array(rows.dropFirst())
         }
 
+        init(header: [String], body: [[String]]) {
+            self.header = header
+            self.body = body
+        }
+
         /// Just these columns, every row.
         func columns(_ range: Range<Int>) -> Table {
             Table(rows: [Array(header[range])] + body.map { Array($0[range]) })
@@ -276,9 +281,16 @@ enum CSVConverter {
             return !values.isEmpty && values.filter(isNumeric).count * 5 >= values.count * 4
         }
 
-        var layout = Layout(pageSize: page, fontSize: size, columnWidths: widths, rightAligned: rightAligned,
+        let layout = Layout(pageSize: page, fontSize: size, columnWidths: widths, rightAligned: rightAligned,
                             headerHeight: 0, rowHeights: [], pages: [])
-        let maxRow = page.height - 2 * margin - layout.footerHeight
+        return paginate(table, layout)
+    }
+
+    /// Row heights and the rows on each page, for `layout`'s widths and font.
+    static func paginate(_ table: Table, _ base: Layout) -> Layout {
+        var layout = base
+        layout.pages = []
+        let maxRow = layout.pageSize.height - 2 * margin - layout.footerHeight
         layout.headerHeight = min(maxRow / 3, rowHeight(table.header, layout, bold: true))
         layout.rowHeights = table.body.map { min(maxRow - layout.headerHeight, rowHeight($0, layout, bold: false)) }
 
@@ -294,6 +306,46 @@ enum CSVConverter {
         }
         layout.pages.append(start..<table.body.count)
         return layout
+    }
+
+    /// A row taller than a page would be cut at the page's height (and its text lost), so it becomes several
+    /// rows: each tall cell is cut where its text fills a page-high cell, and the pieces go on in the rows below.
+    static func splitTallRows(_ table: Table, _ layout: Layout) -> Table {
+        let room = layout.pageSize.height - 2 * margin - layout.footerHeight - layout.headerHeight
+        guard table.body.contains(where: { rowHeight($0, layout, bold: false) > room }) else { return table }
+        let font = CSVConverter.font(layout.fontSize, bold: false)
+        var body: [[String]] = []
+        for row in table.body {
+            guard rowHeight(row, layout, bold: false) > room else {
+                body.append(row)
+                continue
+            }
+            let pieces = row.enumerated().map { c, text -> [String] in
+                let cell = CGSize(width: layout.columnWidths[c] - 2 * layout.padX, height: room - 2 * layout.padY)
+                return pages(of: text, font: font, right: layout.rightAligned[c], cell: cell)
+            }
+            let count = pieces.map(\.count).max() ?? 1
+            for i in 0..<count { body.append(pieces.map { i < $0.count ? $0[i] : "" }) }
+        }
+        return Table(header: table.header, body: body)
+    }
+
+    /// `text` cut into the pieces that each fill a cell of this size, as drawing it would.
+    private static func pages(of text: String, font: CTFont, right: Bool, cell: CGSize) -> [String] {
+        guard !text.isEmpty else { return [""] }
+        let ns = text as NSString
+        var pieces: [String] = []
+        var start = 0
+        while start < ns.length {
+            let rest = ns.substring(from: start)
+            let framesetter = CTFramesetterCreateWithAttributedString(attributed(rest, font, right: right))
+            let path = CGPath(rect: CGRect(origin: .zero, size: cell), transform: nil)
+            let visible = CTFrameGetVisibleStringRange(CTFramesetterCreateFrame(framesetter, CFRange(), path, nil))
+            let length = visible.length > 0 ? visible.length : (rest as NSString).length
+            pieces.append((rest as NSString).substring(to: length).trimmingCharacters(in: .whitespacesAndNewlines))
+            start += length
+        }
+        return pieces
     }
 
     /// Every column gets its floor (when given), then the room left goes to the columns that want more:
@@ -345,8 +397,14 @@ enum CSVConverter {
     private static func draw(_ table: Table, title: String, to dst: URL) throws {
         let bands = bands(table)
         let parts = bands.map { range in
-            let part = bands.count == 1 ? table : table.columns(range)
-            return (range: range, table: part, layout: layout(part))
+            var part = bands.count == 1 ? table : table.columns(range)
+            var laid = layout(part)
+            let split = splitTallRows(part, laid)
+            if split.body.count != part.body.count {
+                part = split
+                laid = paginate(split, laid)
+            }
+            return (range: range, table: part, layout: laid)
         }
         let pageCount = parts.reduce(0) { $0 + $1.layout.pages.count }
         var box = CGRect(origin: .zero, size: parts[0].layout.pageSize)
