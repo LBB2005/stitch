@@ -39,8 +39,12 @@ struct AIState {
     /// Finished answers, so asking the same thing again shows them at once instead of running Claude again.
     private var kept: [AIAnalysis.Request: Kept] = [:]
 
+    /// The model the answer shown was asked of ("" for Claude Code's default).
+    private var model = ""
+
     private struct Kept {
         let answer: String
+        let model: String
         let sent: AIAnalysis.Prepared?
         let pageCount: Int
         /// The document the viewer showed. Rearranging or editing pages puts a new one in the viewer, so an
@@ -52,9 +56,11 @@ struct AIState {
 
     /// A new run: clears the answer; returns the run's id.
     @discardableResult
-    mutating func start(_ request: AIAnalysis.Request, pageCount: Int, document: AnyObject? = nil) -> UUID {
+    mutating func start(_ request: AIAnalysis.Request, pageCount: Int, document: AnyObject? = nil,
+                        model: String = "") -> UUID {
         runID = UUID()
         aboutDocument = document
+        self.model = model
         stale = false
         self.request = request
         answer = ""
@@ -76,13 +82,14 @@ struct AIState {
     mutating func keep(document: AnyObject) {
         guard phase == .done, !stale, let request, !answer.isEmpty else { return }
         kept = kept.filter { $0.value.document === document }
-        kept[request] = Kept(answer: answer, sent: sent, pageCount: pageCount, document: document)
+        kept[request] = Kept(answer: answer, model: model, sent: sent, pageCount: pageCount, document: document)
     }
 
     /// Shows the answer kept for `request` if it was about this same document. A run still finishing stops
     /// touching the panel.
-    mutating func reuse(_ request: AIAnalysis.Request, document: AnyObject) -> Bool {
-        guard let saved = kept[request], let about = saved.document, about === document else { return false }
+    mutating func reuse(_ request: AIAnalysis.Request, document: AnyObject, model: String = "") -> Bool {
+        guard let saved = kept[request], saved.model == model, let about = saved.document, about === document
+        else { return false }
         runID = UUID()
         self.request = request
         answer = saved.answer
@@ -91,6 +98,7 @@ struct AIState {
         phase = .done
         fromEarlier = true
         aboutDocument = about
+        self.model = saved.model
         stale = false
         return true
     }
@@ -124,7 +132,7 @@ extension DocumentWindowController {
         guard !ui.ai.isRunning || ui.ai.request != request else { return }
         guard !refusedWhilePagesPending() else { return }
         guard let document = pdfView.document else { return }
-        if !fresh, ui.ai.reuse(request, document: document) {
+        if !fresh, ui.ai.reuse(request, document: document, model: prefs.aiModel) {
             aiTask?.cancel()
             return
         }
@@ -144,11 +152,11 @@ extension DocumentWindowController {
         } : nil
         ui.ai.cliMissing = false
         aiTask?.cancel()
-        let run = ui.ai.start(request, pageCount: document.pageCount, document: document)
+        let model = prefs.aiModel
+        let run = ui.ai.start(request, pageCount: document.pageCount, document: document, model: model)
         let password = session.password
         let title = session.original.deletingPathExtension().lastPathComponent
         let folder = Self.aiFolder
-        let model = prefs.aiModel
         let environment = AIRunner.environment(base: ProcessInfo.processInfo.environment, cli: cli,
                                                home: FileManager.default.homeDirectoryForCurrentUser)
         let showScanProgress: @Sendable (Int, Int) -> Void = { [weak self] done, total in

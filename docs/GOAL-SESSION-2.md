@@ -495,3 +495,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   compression resistance only pinned it at its 90-point minimum (tried, reverted). The title now asks for at
   most 270 points and a longer name truncates in the middle. TitleWidthTests red (asked for 340), then green.
   Checked in the app at 1100 points wide: every tool shows.
+- 4:37 Kept answers are keyed by the model asked: after choosing another model in Settings, the same question runs
+  again instead of showing the other model's answer; the model is the one the run started with, not the setting
+  when it finished. AIKeptModelTests red (3 failures with the parameters stubbed), then green with the other
+  kept, stale, edited, follow-up and model tests (23); ai-flow still 18 PASS / 0 FAIL.
