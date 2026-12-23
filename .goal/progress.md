@@ -380,7 +380,7 @@ index 3e5c50f..142e353 100644
 ## RED M3
 Test: BugScanM3Tests.testLaterEditsRemovalKeepsAnEarlierEditsStamp (edit A on "The quick brown fox" grows to 6 lines over "Keep this line"; edit B then changes "Keep this line"). With A alone every line survives; with A then B, the line of A's stamp inside B's removal band is gone:
 ```
-/Users/liamblackshaw-brown/code/stitch/StitchTests/BugScan/BugScanM3Tests.swift:39: error: -[StitchTests.BugScanM3Tests testLaterEditsRemovalKeepsAnEarlierEditsStamp] : XCTAssertTrue failed - A then B: Four erased; page text: Alpha page 1 | One | Two | Three | Five | Six | Kept this line
+StitchTests/BugScan/BugScanM3Tests.swift:39: error: -[StitchTests.BugScanM3Tests testLaterEditsRemovalKeepsAnEarlierEditsStamp] : XCTAssertTrue failed - A then B: Four erased; page text: Alpha page 1 | One | Two | Three | Five | Six | Kept this line
 ** TEST FAILED **
 ```
 
@@ -393,8 +393,8 @@ Test: BugScanM3Tests.testLaterEditsRemovalKeepsAnEarlierEditsStamp (edit A on "T
 ## RED M4
 Test: BugScanM4Tests.testStitchsInvisibleOCRTextIsNotEditable (a scan made searchable by OCRService.makeSearchable, opened in EditSession). Find's PDFKit text and MuPDF's chars have the words, and so do the editable blocks and the movable text items:
 ```
-/Users/liamblackshaw-brown/code/stitch/StitchTests/BugScan/BugScanM4Tests.swift:29: error: -[StitchTests.BugScanM4Tests testStitchsInvisibleOCRTextIsNotEditable] : XCTAssertTrue failed - invisible OCR text came back as editable blocks: ["Mitochondria powerhouse"]
-/Users/liamblackshaw-brown/code/stitch/StitchTests/BugScan/BugScanM4Tests.swift:31: error: -[StitchTests.BugScanM4Tests testStitchsInvisibleOCRTextIsNotEditable] : XCTAssertTrue failed - invisible OCR text came back as movable text: ["Mitochondria powerhouse"]
+StitchTests/BugScan/BugScanM4Tests.swift:29: error: -[StitchTests.BugScanM4Tests testStitchsInvisibleOCRTextIsNotEditable] : XCTAssertTrue failed - invisible OCR text came back as editable blocks: ["Mitochondria powerhouse"]
+StitchTests/BugScan/BugScanM4Tests.swift:31: error: -[StitchTests.BugScanM4Tests testStitchsInvisibleOCRTextIsNotEditable] : XCTAssertTrue failed - invisible OCR text came back as movable text: ["Mitochondria powerhouse"]
 ** TEST FAILED **
 ```
 (testTypedTextStaysEditable passes: typed text is still editable and movable.)
