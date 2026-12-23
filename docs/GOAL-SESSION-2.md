@@ -91,3 +91,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 1:45 Found in the app: two recent "Lease.pdf"s from different folders showed as identical "Lease" cards on
   the start window; same names now add the folder ("Lease · samples", "Lease · Pages"), seen in the app.
   Red: the names function didn't exist (the old card always showed the bare name).
+- 1:46 Full suite: 316 tests, 0 failures. Read for Phase 2: F1 is text that runs sideways on screen (page 3 has
+  /Rotate 90 over upright text): `TextLine` assumes horizontal lines, so the removal band covers one letter
+  and the new text is laid across a one-line column. F2: the font is `.SFNS-Regular` (the system font), not
+  found by name, and MuPDF marks fonts serif unless the font's OS/2 table says sans, so it falls back to Times.
