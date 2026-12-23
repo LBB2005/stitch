@@ -542,3 +542,11 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   never-reused test red, then green; 76 AI and sidebar tests green. ai-flow opens "Lease v2.pdf" in a second tab,
   compares, follows up and checks the second file was never written: 32 PASS / 0 FAIL. winshot document-ai in
   light and dark shows the menu row.
+- 4:59 Ask AI: "Ask about the rest: pages 41–80" under an answer that ran over the send limit (a PDF past about
+  90,000 characters of text). It asks the same thing about the pages left out, through the page scope; if those
+  still run over, it offers what's still left. The page that crossed the limit is asked whole the next time,
+  unless it was the first page sent (alone over the limit, it would be cut again forever). Not offered for a
+  comparison, follow-up, explained passage or suggested name. AILeftOutTests red (3 failures on a stub returning
+  nil), then green; 48 AI tests green. ai-flow sets a small Debug-only send limit (aiBudgetOverride) so its
+  3-page lease runs over: offered pages 2–3, asking sends only them, then offers page 3: 35 PASS / 0 FAIL.
+  winshot document-ai-pages (dark) now shows a cut-short answer with the link.

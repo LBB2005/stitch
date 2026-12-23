@@ -117,7 +117,8 @@ struct AIPanel: View {
                         AnswerView(ai: ai, request: request, goToPage: { controller.goToCitedPage($0) },
                                    askAgain: { controller.askAI(request, fresh: true) },
                                    currentName: controller.session.original.deletingPathExtension().lastPathComponent,
-                                   rename: { controller.renameFromSuggestion($0) })
+                                   rename: { controller.renameFromSuggestion($0) },
+                                   askAboutLeftOut: { controller.askAIAboutLeftOut() })
                     } else {
                         PanelNote(text: "Ask about this PDF: a summary, its dates, what you need to do, or anything else. Answers come from Claude Code on this Mac, which sends the PDF's text to Anthropic with your Claude account. Nothing is sent until you ask.",
                                   symbol: "sparkles")
@@ -137,6 +138,7 @@ private struct AnswerView: View {
     let askAgain: () -> Void
     let currentName: String
     let rename: (String) -> Void
+    let askAboutLeftOut: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -202,6 +204,13 @@ private struct AnswerView: View {
                         .help("Run this again, for a new answer")
                 }
                 .font(.system(size: 11))
+                if let rest = ai.leftOut {
+                    Button("Ask about the rest: \(AIAnswerText.pagesLabel(rest).lowercased())", action: askAboutLeftOut)
+                        .buttonStyle(.link)
+                        .font(.system(size: 11))
+                        .lineLimit(2)
+                        .help("The PDF was too long to send whole: ask the same about the pages left out")
+                }
             case .idle:
                 EmptyView()
             }

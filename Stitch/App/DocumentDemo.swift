@@ -5,7 +5,7 @@ import PDFKit
 
 /// Debug builds only: `-StitchDemo app` shows the empty Stitch window (`app-merge` with files on its merge
 /// list, `app-search` with ⌘K open, `document-rename` a lease with its title being renamed), `document` opens a sample lease with a
-/// signature, a date and a text box placed (Pages panel), `document-pages-wide` the same with a 460 pt sidebar, `document-pages-edit` with the Pages panel in Edit mode and pages 2–3 selected, `document-todo`, `-sign`, `-myinfo`,
+/// signature, a date and a text box placed (Pages panel), `document-pages-wide` the same with a 460 pt sidebar, `document-pages-edit` with the Pages panel in Edit mode and pages 2–3 selected, `document-ai-pages` Ask AI about pages 2–3 with an answer cut short, `document-todo`, `-sign`, `-myinfo`,
 /// `-history`, `-find` and `-folded` the same lease with that panel open or the sidebar folded, `form` a
 /// fillable form, `welcome` first-launch setup (`welcome-info` and so on, one per `Onboarding.Step`), `appsettings` the Settings window (`-signatures`, `-yourinfo` those tabs, shown unlocked).
 @MainActor
@@ -231,6 +231,13 @@ enum DocumentDemo {
             case "document-ai-pages":
                 let slots = doc.ui.shownPlan.slots
                 doc.askAIAbout(pages: Set(slots.dropFirst().prefix(2).map(\.id)))
+                // An answer about pages 2–3 that ran over the send limit at page 3.
+                doc.ui.ai.request = .summarize
+                doc.ui.ai.pageCount = doc.pdfView.document?.pageCount ?? 1
+                doc.ui.ai.answer = "The tenant must give 60 days' written notice before the lease renews (p. 2)."
+                doc.ui.ai.sent = AIAnalysis.Prepared(prompt: "", sentPages: [2, 3], emptyPages: [], cutPages: [3, 4],
+                                                     characters: 90_000)
+                doc.ui.ai.phase = .done
             case "document-pages-edit":
                 doc.showPanel(.pages)
                 doc.setEditingPages(true)

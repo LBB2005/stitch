@@ -136,6 +136,19 @@ struct AIState {
         if request != nil, phase != .idle { stale = true }
     }
 
+    /// The pages a long PDF's answer left out, to ask the same about: those cut, less the first page sent when it
+    /// alone was over the limit (asked about again, it would be cut again). Only for a finished answer about this
+    /// PDF's pages (not a comparison, follow-up, explained passage or suggested name).
+    var leftOut: [Int]? {
+        guard phase == .done, let sent, let request else { return nil }
+        switch request {
+        case .compare, .followUp, .explain, .suggestName: return nil
+        default: break
+        }
+        let rest = sent.cutPages.filter { $0 != sent.sentPages.first }
+        return rest.isEmpty ? nil : rest
+    }
+
     /// Ask about only `pages` of `document` (nil, or every page: all of it).
     mutating func choosePages(_ pages: [Int]?, of document: AnyObject, pageCount: Int) {
         let chosen = pages.map { Array(Set($0)).sorted() }
@@ -188,6 +201,7 @@ extension DocumentWindowController {
         let scope = ui.ai.scope
         let only = scope.map(Set.init)
         let total = document.pageCount
+        let budget = Self.aiBudget
         let inMemory = url == nil ? (0..<document.pageCount).filter { only?.contains($0 + 1) ?? true }.map {
             AIAnalysis.Page(number: $0 + 1, text: document.page(at: $0)?.string ?? "")
         } : nil
@@ -226,7 +240,8 @@ extension DocumentWindowController {
                         else { [AIAnalysis.Page]() }
                     otherPages = AIAnalysis.Other(title: other.title, pages: read)
                 }
-                return AIAnalysis.prepare(request, title: title, pages: pages, scopedFrom: scope == nil ? nil : total,
+                return AIAnalysis.prepare(request, title: title, pages: pages, budget: budget,
+                                          scopedFrom: scope == nil ? nil : total,
                                           other: otherPages)
             }
             let prepared = await withTaskCancellationHandler { await reading.value } onCancel: { reading.cancel() }
@@ -262,6 +277,11 @@ extension DocumentWindowController {
     #if DEBUG
     /// `-StitchDemo ai-flow`'s stand-in for `claude`.
     static var aiCLIOverride: URL?
+    /// ai-flow's small send limit, so its short lease runs over it.
+    static var aiBudgetOverride: Int?
+    static var aiBudget: Int { aiBudgetOverride ?? AIAnalysis.maxCharacters }
+    #else
+    static var aiBudget: Int { AIAnalysis.maxCharacters }
     #endif
 
     /// The file Ask AI reads the viewer's pages from: the latest working copy, in display order. Not the viewer
@@ -343,6 +363,14 @@ extension DocumentWindowController {
             guard response == .OK, let url = panel.url else { return }
             self?.compareAI(with: url)
         }
+    }
+
+    /// "Ask about the rest": the same request about the pages a long PDF's answer left out.
+    func askAIAboutLeftOut() {
+        guard let pages = ui.ai.leftOut, let request = ui.ai.request, let document = pdfView.document,
+              !refusedWhilePagesPending() else { return }
+        ui.ai.choosePages(pages, of: document, pageCount: document.pageCount)
+        askAI(request)
     }
 
     /// Pages panel → Ask AI: ask about only the pages `ids` (the selection), in the Ask AI panel.

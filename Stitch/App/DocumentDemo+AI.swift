@@ -168,6 +168,25 @@ extension DocumentDemo {
             }
             check("the other PDF was never written to", (try? Data(contentsOf: v2)) == v2Bytes)
 
+            // A PDF over the send limit (a small Debug limit, for the short lease): the answer offers the pages
+            // left out, and asking about them sends only those.
+            if doc.ui.ai.scope != nil { doc.askAIAboutWholePDF() }
+            DocumentWindowController.aiBudgetOverride = 40
+            doc.askAI(.summarize, fresh: true)
+            await settle()
+            let rest = doc.ui.ai.leftOut
+            check("a long PDF's answer offers the pages left out", doc.ui.ai.sent?.sentPages == [1] && rest == [2, 3],
+                  "sent \(String(describing: doc.ui.ai.sent?.sentPages)), offered \(String(describing: rest))")
+            doc.askAIAboutLeftOut()
+            await settle()
+            let restPrompt = lastPrompt(dir)
+            check("asking about the rest sends only those pages", doc.ui.ai.scope == [2, 3]
+                  && restPrompt.contains("<page number=\"2\"") && !restPrompt.contains("<page number=\"1\"")
+                  && doc.ui.ai.request == .summarize, String(restPrompt.prefix(160)))
+            check("and offers what's still left", doc.ui.ai.leftOut == [3], "\(String(describing: doc.ui.ai.leftOut))")
+            DocumentWindowController.aiBudgetOverride = nil
+            doc.askAIAboutWholePDF()
+
             forgetSlowRun(cli)
             doc.askAI(.ask("SLOWTEST, never answers"))
             try? await Task.sleep(for: .milliseconds(600))
