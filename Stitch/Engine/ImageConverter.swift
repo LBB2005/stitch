@@ -28,11 +28,19 @@ enum ImageConverter {
         let orientation: Int
     }
 
-    static func load(_ url: URL) throws -> Loaded {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) > 0 else {
+    /// How many pages the image file holds: every page of a TIFF (scanners write one file per document);
+    /// one for anything else, so an animated GIF or a HEIC burst makes one page, not one per frame.
+    static func pageCount(_ url: URL) -> Int {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }), type.conforms(to: .tiff) else { return 1 }
+        return max(1, CGImageSourceGetCount(source))
+    }
+
+    static func load(_ url: URL, page: Int = 0) throws -> Loaded {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) > page else {
             throw Failure.unreadable(url.lastPathComponent)
         }
-        let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] ?? [:]
+        let props = CGImageSourceCopyPropertiesAtIndex(source, page, nil) as? [CFString: Any] ?? [:]
         let width = props[kCGImagePropertyPixelWidth] as? Int ?? 0
         let height = props[kCGImagePropertyPixelHeight] as? Int ?? 0
         let options: [CFString: Any] = [
@@ -41,7 +49,7 @@ enum ImageConverter {
             kCGImageSourceThumbnailMaxPixelSize: max(width, height, 1),
             kCGImageSourceShouldCacheImmediately: true,
         ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, page, options as CFDictionary) else {
             throw Failure.unreadable(url.lastPathComponent)
         }
         let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
@@ -51,8 +59,8 @@ enum ImageConverter {
     // MARK: JPEG
 
     /// Writes an upright JPEG. Keeps the camera metadata except location (when `stripLocation`).
-    static func writeJPEG(from src: URL, to dst: URL, quality: Double = 0.9, stripLocation: Bool) throws {
-        let loaded = try load(src)
+    static func writeJPEG(from src: URL, page: Int = 0, to dst: URL, quality: Double = 0.9, stripLocation: Bool) throws {
+        let loaded = try load(src, page: page)
         var meta = loaded.properties
         meta[kCGImagePropertyOrientation] = 1
         if var tiff = meta[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
@@ -106,7 +114,7 @@ enum ImageConverter {
 
     // MARK: PDF
 
-    /// One page per image, each page the image's shape.
+    /// One page per image (every page of a TIFF), each page the image's shape.
     static func writePDF(images: [URL], to dst: URL) throws {
         var box = CGRect.zero
         let info = [kCGPDFContextCreator: "Stitch"] as CFDictionary
@@ -114,15 +122,17 @@ enum ImageConverter {
             throw Failure.writeFailed(dst.lastPathComponent)
         }
         for url in images {
-            try Task.checkCancellation()
-            let loaded = try load(url)
-            let size = pageSize(for: loaded)
-            var page = CGRect(origin: .zero, size: size)
-            let pageInfo = [kCGPDFContextMediaBox: NSData(bytes: &page, length: MemoryLayout<CGRect>.size)] as CFDictionary
-            ctx.beginPDFPage(pageInfo)
-            ctx.interpolationQuality = .high
-            ctx.draw(embeddable(loaded, source: url), in: page)
-            ctx.endPDFPage()
+            for n in 0..<pageCount(url) {
+                try Task.checkCancellation()
+                let loaded = try load(url, page: n)
+                let size = pageSize(for: loaded)
+                var page = CGRect(origin: .zero, size: size)
+                let pageInfo = [kCGPDFContextMediaBox: NSData(bytes: &page, length: MemoryLayout<CGRect>.size)] as CFDictionary
+                ctx.beginPDFPage(pageInfo)
+                ctx.interpolationQuality = .high
+                ctx.draw(embeddable(loaded, source: url), in: page)
+                ctx.endPDFPage()
+            }
         }
         ctx.closePDF()
     }

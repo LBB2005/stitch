@@ -116,20 +116,25 @@ enum Pipeline {
 
     static func convertToJPEG(_ files: [InputFile], options: JobOptions, progress: ProgressHandler) throws -> JobResult {
         let images = files.filter { $0.kind == .image(jpeg: false) }
-        let folder = try outputFolder(count: images.count, options: options)
+        // A multi-page TIFF makes one JPEG per page.
+        let pages = images.map { ImageConverter.pageCount($0.url) }
+        let folder = try outputFolder(count: pages.reduce(0, +), options: options)
         var outputs: [URL] = []
         do {
             for (n, file) in images.enumerated() {
-                try Task.checkCancellation()
                 progress(JobProgress(message: "Converting \(file.name)…", fraction: Double(n) / Double(images.count)))
                 let base = images.count == 1 ? options.baseName : file.baseName
-                // Written aside and moved into place: writing straight to the chosen name would replace a file
-                // another job (the menu bar and Combine can run at once) put there in the meantime.
-                let temp = FileManager.default.temporaryDirectory.appendingPathComponent("stitch-\(UUID().uuidString).jpg")
-                defer { try? FileManager.default.removeItem(at: temp) }
-                try ImageConverter.writeJPEG(from: file.url, to: temp, stripLocation: options.stripLocation)
-                try Task.checkCancellation()
-                outputs.append(try OutputNaming.moveIntoPlace(temp, in: folder, base: base, ext: "jpg"))
+                for page in 0..<pages[n] {
+                    try Task.checkCancellation()
+                    // Written aside and moved into place: writing straight to the chosen name would replace a file
+                    // another job (the menu bar and Combine can run at once) put there in the meantime.
+                    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("stitch-\(UUID().uuidString).jpg")
+                    defer { try? FileManager.default.removeItem(at: temp) }
+                    try ImageConverter.writeJPEG(from: file.url, page: page, to: temp, stripLocation: options.stripLocation)
+                    try Task.checkCancellation()
+                    let name = pages[n] == 1 ? base : "\(base) page \(page + 1)"
+                    outputs.append(try OutputNaming.moveIntoPlace(temp, in: folder, base: name, ext: "jpg"))
+                }
             }
         } catch is CancellationError {
             discard(outputs, folder: folder, options: options)

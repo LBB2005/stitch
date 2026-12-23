@@ -86,7 +86,7 @@ struct InputFile: Identifiable, Sendable, Equatable {
         if kind == .pdf {
             pages = CGPDFDocument(url as CFURL)?.numberOfPages
         } else if kind.isImage {
-            pages = 1
+            pages = ImageConverter.pageCount(url)
         }
         return InputFile(url: url, kind: kind, bytes: Int64(size), pageCount: pages)
     }

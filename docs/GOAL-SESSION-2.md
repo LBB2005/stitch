@@ -163,3 +163,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   names ("Buyer.Name", "Seller.Name") and duplicated pages share one field, so the short-name fallback never
   meets two matches in practice. Closed, no change. The scan's list is now done; new reviewers started on the
   engine code it covered lightly.
+- 2:17 New (found probing): a scanner's multi-page TIFF became only its first page, in merges, Convert to PDF
+  and Convert to JPEG, and the file list said "1 page". Every page of a TIFF is used now (one JPEG per page,
+  "Scan page 2.jpg"); GIFs and HEIC bursts still make one page. Ruling: frames count only for TIFF, since an
+  animated GIF as 100 pages would be worse. Red: 1 page, 1 JPEG, count 1; green, plus 19 image/pipeline tests.
