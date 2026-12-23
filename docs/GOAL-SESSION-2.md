@@ -335,3 +335,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   makes each piece its own line) stepped every piece after the first a line lower and shrank the block to 80%.
   A piece on the same baseline as the one before now stays on that row at its own x, unless the piece before
   wrapped. Red: baselines 190.2/203/215.8… for 192/192/208…, shrunk; green, plus 25 text-block classes (158).
+- 3:28 C6: a CSV that isn't UTF-8 was always read as Windows Latin 1, so a Mac Roman one (Excel for Mac's plain
+  CSV) came out "RenŽe, MontrŽal, OÕBrien, ZŸrich". Mac Roman is now used when it reads with fewer oddities
+  (capitals inside lowercase words, stray symbols); a tie keeps Windows Latin 1. A first try that scored
+  letters picked Mac Roman for a Windows file with only curly quotes, so it counts damage only. Red: 1 failure;
+  green, plus every class that converts CSVs (59).

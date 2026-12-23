@@ -45,17 +45,47 @@ enum CSVConverter {
 
     // MARK: reading
 
-    /// UTF-8 (with or without a BOM) or UTF-16 with a BOM; anything else is read as Windows Latin 1, which is
-    /// what Excel writes for "CSV" on many machines. Binary files are refused.
+    /// UTF-8 (with or without a BOM) or UTF-16 with a BOM; anything else is Windows Latin 1 (Excel's "CSV" on
+    /// Windows), or Mac Roman (Excel for Mac's) when that reads with fewer oddities. Binary files are refused.
     static func decode(_ data: Data) -> String? {
         if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) {
             return String(data: data, encoding: .utf16)
         }
         if data.prefix(4096).contains(0) { return nil }
-        let text = String(data: data, encoding: .utf8)
-            ?? String(data: data, encoding: .windowsCP1252)
-            ?? String(data: data, encoding: .isoLatin1)
+        var text = String(data: data, encoding: .utf8)
+        if text == nil {
+            let windows = String(data: data, encoding: .windowsCP1252)
+            if let mac = String(data: data, encoding: .macOSRoman),
+               oddities(mac) < windows.map(oddities) ?? Int.max {
+                text = mac
+            } else {
+                text = windows ?? String(data: data, encoding: .isoLatin1)
+            }
+        }
         return text.map { $0.hasPrefix("\u{FEFF}") ? String($0.dropFirst()) : $0 }
+    }
+
+    /// How many of a decoding's non-ASCII characters look like the wrong decoding: a capital inside a
+    /// lowercase word ("RenŽe", "ZŸrich"), a lowercase letter stuck to a capital, an en dash between letters
+    /// ("Espa–a"), or a stray symbol. Accented letters, curly quotes and dashes in their usual places don't count.
+    static func oddities(_ text: String) -> Int {
+        let usual: Set<Character> = ["’", "‘", "“", "”", "–", "—", "…", "•", "€", "°", "£", "¢", "©", "®", "™", "«", "»",
+                                     "·", "§", "¶", "±", "×", "÷", "¼", "½", "¾", "²", "³", "µ", "¿", "¡", "\u{00A0}"]
+        let chars = Array(text.prefix(200_000))
+        var count = 0
+        for (i, c) in chars.enumerated() where !c.isASCII {
+            let prev = i > 0 ? chars[i - 1] : nil, next = i + 1 < chars.count ? chars[i + 1] : nil
+            if c.isLetter {
+                if c.isUppercase, prev?.isLowercase == true { count += 1 }
+                else if c.isUppercase, prev?.isLetter == true, next?.isLowercase == true { count += 1 }
+                else if c.isLowercase, next?.isUppercase == true { count += 1 }
+            } else if c == "–", prev?.isLetter == true, next?.isLetter == true {
+                count += 1
+            } else if !usual.contains(c) {
+                count += 1
+            }
+        }
+        return count
     }
 
     /// Tab for .tsv/.tab; otherwise Excel's `sep=;` line if there is one, else whichever of comma,
