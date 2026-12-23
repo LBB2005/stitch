@@ -445,3 +445,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   it, so Return on a search can't send the PDF by accident. CommandBarAskTests red (no aiQuestion), then
   green (2), plus CommandMatchTests. In the real app: ⌘K, "ask how much is the rent", click: the panel
   opened and answered $1,450 per month (pp. 1–5).
+- 4:20 Ask AI says when an answer is about old pages: the state keeps (weakly) the document an answer was asked
+  about; when the viewer swaps in rearranged or edited pages, the answer shows "The pages have changed since
+  this answer, so its page numbers may be off." and its "(p. N)" stop being links (page 2 may be another page
+  now). Changes while it's still writing count too. AIStaleAnswerTests red (no such API), then green (4), plus
+  kept answers, follow-ups and answer text (19). In the real app: Summarize, then Page > Rotate Right: the note
+  appeared, the citations turned plain, Ask again was offered.

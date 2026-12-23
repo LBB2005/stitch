@@ -333,6 +333,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         ui.shownPlan = next
         shownPosition = session.history.cursor
         pdfView.show(doc, keepPosition: true, onPage: target)
+        ui.ai.viewerShows(doc)
         pdfView.remapLastClick { Self.page(following: old.slot(at: $0)?.id, exactly: true, from: old, to: next) }
         thumbnailOverlays = session.overlays
         thumbnails.invalidateAll()

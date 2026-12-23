@@ -29,6 +29,13 @@ struct AIState {
     var fromEarlier = false
     /// While scanned pages are being read with OCR: "Reading scanned page 2 of 5…".
     var scanStatus: String?
+    /// The pages were rearranged or edited after the answer shown was asked for: its page numbers may be off.
+    private(set) var stale = false
+    /// The document the answer shown is about (weak, so a new document can't match a freed one's address).
+    private weak var aboutDocument: AnyObject?
+
+    /// Pages "(p. N)" can link to: none once the answer is stale.
+    var linkedPageCount: Int { stale ? 0 : pageCount }
     /// Finished answers, so asking the same thing again shows them at once instead of running Claude again.
     private var kept: [AIAnalysis.Request: Kept] = [:]
 
@@ -45,8 +52,10 @@ struct AIState {
 
     /// A new run: clears the answer; returns the run's id.
     @discardableResult
-    mutating func start(_ request: AIAnalysis.Request, pageCount: Int) -> UUID {
+    mutating func start(_ request: AIAnalysis.Request, pageCount: Int, document: AnyObject? = nil) -> UUID {
         runID = UUID()
+        aboutDocument = document
+        stale = false
         self.request = request
         answer = ""
         sent = nil
@@ -81,7 +90,15 @@ struct AIState {
         pageCount = saved.pageCount
         phase = .done
         fromEarlier = true
+        aboutDocument = about
+        stale = false
         return true
+    }
+
+    /// The viewer now shows `document`: an answer about other pages is stale.
+    mutating func viewerShows(_ document: AnyObject) {
+        guard request != nil, phase != .idle else { return }
+        if aboutDocument !== document { stale = true }
     }
 }
 
@@ -115,7 +132,7 @@ extension DocumentWindowController {
         } : nil
         ui.ai.cliMissing = false
         aiTask?.cancel()
-        let run = ui.ai.start(request, pageCount: document.pageCount)
+        let run = ui.ai.start(request, pageCount: document.pageCount, document: document)
         let password = session.password
         let title = session.original.deletingPathExtension().lastPathComponent
         let folder = Self.aiFolder

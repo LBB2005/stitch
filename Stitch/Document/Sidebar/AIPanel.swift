@@ -111,7 +111,7 @@ private struct AnswerView: View {
             if !ai.answer.isEmpty {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(Array(AIAnswerText.paragraphs(ai.answer).enumerated()), id: \.offset) { _, paragraph in
-                        ParagraphView(paragraph: paragraph, pageCount: ai.pageCount)
+                        ParagraphView(paragraph: paragraph, pageCount: ai.linkedPageCount)
                     }
                 }
                 .font(.system(size: 12))
@@ -138,6 +138,12 @@ private struct AnswerView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             case .done:
+                if ai.stale {
+                    Label("The pages have changed since this answer, so its page numbers may be off.",
+                          systemImage: "exclamationmark.arrow.triangle.2.circlepath")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
                 HStack(spacing: 4) {
                     if ai.fromEarlier {
                         Text("Answered earlier.").foregroundStyle(.secondary)
