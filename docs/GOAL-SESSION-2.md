@@ -550,3 +550,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   nil), then green; 48 AI tests green. ai-flow sets a small Debug-only send limit (aiBudgetOverride) so its
   3-page lease runs over: offered pages 2–3, asking sends only them, then offers page 3: 35 PASS / 0 FAIL.
   winshot document-ai-pages (dark) now shows a cut-short answer with the link.
+- 5:00 Ask AI: "prompt is too long" now says to select some pages in the Pages panel and choose Ask AI (or
+  Explain a selection), instead of the vaguer "try a question about one part of it", which asked the whole PDF
+  again. AITooLongWordingTests red (2 failures), then green with AIFailureWordingTests and AIAnalysisTests.

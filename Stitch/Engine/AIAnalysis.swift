@@ -327,7 +327,7 @@ enum AIAnalysis {
             return "Claude is busy right now. Try again in a minute."
         }
         if said.contains("prompt is too long") {
-            return "This PDF has too much text for one ask. Try a question about one part of it, or Explain a selection."
+            return "This PDF has too much text for one ask. Select some pages in the Pages panel and choose Ask AI, or Explain a selection."
         }
         if said.contains("connection error") || said.contains("fetch failed") || said.contains("enotfound")
             || said.contains("econnrefused") || said.contains("econnreset") || said.contains("timed out")
