@@ -814,3 +814,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 6:34 welcome-flow on 1704e8a, first run since Phase 3 changed the document window: 10 PASS / 0 FAIL, as at 1:32. (My
   first read showed 1 PASS: this flow rewrites flow.txt after every check, so it has to be read once the app has
   quit, not as soon as the file appears.)
+- 6:34 Guard test for What to do's ticked boxes: radio buttons count, unticked boxes don't, a ticked box under a white box isn't mentioned. AIFilledInTickedTests passed first run; mutation-checked (white-box rule on text fields only → FAIL, page 2 listed). Restored and rebuilt.
