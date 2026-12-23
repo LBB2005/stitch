@@ -322,3 +322,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   compared paths against the place the tab opened. The original's file identity is now taken at open (and
   other tabs' too), and a save onto a file with that identity is refused. Red: no error, original overwritten
   (16820 vs 10630 bytes); green, plus 15 saving-related classes (116 tests).
+- 3:21 C1: Acrobat's "pick one" check boxes (one field name, a different value per box) were read last-box-wins,
+  so a ticked first box read "Off": the tick wasn't saved, didn't mark the window edited, and a rebuild unticked
+  it; putting values back ticked every box. Read like radio buttons now (the ticked box's value), and a box is
+  ticked only for its own value. Red: 4 failures; green, plus signing, save, edit-session, AutoFill, sidebar,
+  page-action, security and H4/M2 tests (105).

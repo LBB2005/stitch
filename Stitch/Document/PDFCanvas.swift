@@ -848,9 +848,11 @@ enum FormBridge {
                 case .button:
                     let on = a.buttonWidgetState == .onState
                     let state = a.buttonWidgetStateString.isEmpty ? "Yes" : a.buttonWidgetStateString
+                    // Boxes sharing a name each have their own value (Acrobat's "pick one" check boxes, radio
+                    // buttons): the field's value is the ticked one's, whichever box comes last.
                     switch a.widgetControlType {
-                    case .checkBoxControl: values[name] = on ? state : "Off"
-                    case .radioButtonControl: if on { values[name] = state } else if values[name] == nil { values[name] = "Off" }
+                    case .checkBoxControl, .radioButtonControl:
+                        if on { values[name] = state } else if values[name] == nil { values[name] = "Off" }
                     default: break
                     }
                 default:
@@ -868,9 +870,11 @@ enum FormBridge {
             case .text, .choice:
                 if a.widgetStringValue != value { a.widgetStringValue = value }
             case .button:
+                // Only the box whose own value it is: with several boxes under one name, "on" for any value
+                // would tick them all.
                 let state = a.buttonWidgetStateString.isEmpty ? "Yes" : a.buttonWidgetStateString
-                let on = a.widgetControlType == .radioButtonControl ? value == state : value != "Off"
-                a.buttonWidgetState = on ? .onState : .offState
+                let on = value == state
+                if a.buttonWidgetState != (on ? .onState : .offState) { a.buttonWidgetState = on ? .onState : .offState }
             default:
                 break
             }
