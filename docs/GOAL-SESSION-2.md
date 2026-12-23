@@ -260,3 +260,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   way, and Split checks for Cancel while writing parts and removes the parts it wrote if stopped partway.
   Red by reading only: both are timing windows a unit test can't hit reliably. Green: PDFEngine, RunFolder,
   ShrinkBigger and M7 tests (20) and the build.
+- 3:00 A-suspected, not reproduced: "a 1-bit TIFF scan is embedded as 8-bit". ImageIO saves a TIFF at depth 8
+  even when asked for CCITT G4, and embedding that gives a 22 KB PDF from a 43 KB TIFF. Left as is; a real
+  1-bit TIFF from a scanner would be needed to check it.
+- 3:00 Full test run started (every class), after A1–A6, B1–B5 and the three confirmed suspected items.
