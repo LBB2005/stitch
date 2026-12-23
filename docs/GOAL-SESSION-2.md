@@ -648,3 +648,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   (after Homebrew and /usr/local), for installs started by `#!/usr/bin/env node` such as ~/.claude/local/claude.
   Only folders that exist go on the PATH. AINodeInstallTests red (7 failures), green with the runner, analysis and
   status tests (29). Not tried against a real nvm install (this Mac's claude is at ~/.local/bin).
+- 5:38 Review finding 9 (rated plausible; confirmed by a red test): a child the tool leaves running with its output
+  open kept "Writing…" waiting for the child. AIRunnerChildTests red (waited 20.1 s for a `sleep 20 &`), now 2 s
+  after the tool exits the output counts as read to the end. My first version marked the output done before
+  parsing its last line (a race that could lose the answer); caught on rereading and fixed before committing:
+  the end is handled once, the last line is parsed, then the output counts as done. Green with the runner and
+  stop-all tests (8). ai-flow 48 PASS / 1 SKIP / 0 FAIL.

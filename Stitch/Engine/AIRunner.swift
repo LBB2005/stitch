@@ -96,6 +96,8 @@ fileprivate final class AIRun: @unchecked Sendable {
     private var timedOut = false
     private var lastOutput = Date()
     private var outputDone = false
+    /// The end of the output is being handled (it happens once).
+    private var ending = false
     private var exited = false
     private var continuation: CheckedContinuation<String, Error>?
 
@@ -126,6 +128,9 @@ fileprivate final class AIRun: @unchecked Sendable {
                 guard let self else { return }
                 lock.withLock { exited = true }
                 finishIfDone()
+                // Something the tool started may hold its output open after it exits: what it wrote is in by
+                // now, so don't wait for that child.
+                DispatchQueue.global().asyncAfter(deadline: .now() + 2) { [weak self] in self?.endOutput() }
             }
             do {
                 try process.run()
@@ -178,18 +183,27 @@ fileprivate final class AIRun: @unchecked Sendable {
     }
 
     private func received(_ data: Data) {
-        if data.isEmpty {
-            output.fileHandleForReading.readabilityHandler = nil
-            handle(lock.withLock { parser.finish() })
-            lock.withLock { outputDone = true }
-            finishIfDone()
-            return
-        }
+        if data.isEmpty { return endOutput() }
         let events = lock.withLock {
             lastOutput = Date()
             return parser.feed(data)
         }
         handle(events)
+    }
+
+    /// The output is read to the end (or no more is waited for): once only.
+    private func endOutput() {
+        let first = lock.withLock { () -> Bool in
+            guard !ending else { return false }
+            ending = true
+            return true
+        }
+        guard first else { return }
+        output.fileHandleForReading.readabilityHandler = nil
+        // The last line is parsed before the output counts as done, so finishing never misses the answer.
+        handle(lock.withLock { parser.finish() })
+        lock.withLock { outputDone = true }
+        finishIfDone()
     }
 
     private func handle(_ events: [AIAnalysis.Event]) {
