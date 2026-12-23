@@ -17,6 +17,9 @@ final class DocumentController {
     /// Stitch windows (or tabs) with nothing open.
     private(set) var starts: [StartWindowController] = []
     private(set) var recents: [URL] = []
+    /// Each recent file's bookmark, in `recents` order (nil when macOS wouldn't make one): kept as made, and
+    /// resolved again, so a file renamed or moved in Finder stays in the list.
+    @ObservationIgnored private var recentBookmarks: [Data?] = []
     /// The frontmost document tab, for the menus.
     var current: DocumentWindowController? {
         didSet { commandsTick += 1 }
@@ -34,7 +37,9 @@ final class DocumentController {
 
     init(model: AppModel) {
         self.model = model
-        recents = Self.resolve(model.prefs.recentBookmarks)
+        let found = Self.resolve(model.prefs.recentBookmarks)
+        recents = found.map(\.url)
+        recentBookmarks = found.map(\.bookmark)
         observers.append(NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 // After the window is gone.
@@ -308,44 +313,62 @@ final class DocumentController {
 
     // MARK: recents
 
+    private var recentEntries: [(url: URL, bookmark: Data?)] {
+        Array(zip(recents, recentBookmarks)).map { (url: $0.0, bookmark: $0.1) }
+    }
+
+    private func setRecents(_ entries: [(url: URL, bookmark: Data?)]) {
+        recents = entries.map(\.url)
+        recentBookmarks = entries.map(\.bookmark)
+        prefs.recentBookmarks = entries.compactMap(\.bookmark)
+    }
+
     func noteRecent(_ url: URL) {
         let std = url.standardizedFileURL
-        var list = recents.filter { $0.standardizedFileURL != std }
-        list.insert(std, at: 0)
-        recents = Array(list.prefix(10))
-        prefs.recentBookmarks = recents.compactMap { try? $0.bookmarkData() }
+        var list = recentEntries.filter { $0.url.standardizedFileURL != std }
+        list.insert((std, try? std.bookmarkData()), at: 0)
+        setRecents(Array(list.prefix(10)))
         NSDocumentController.shared.noteNewRecentDocumentURL(std)
         commandsTick += 1
     }
 
     func clearRecents() {
-        recents = []
-        prefs.recentBookmarks = []
+        setRecents([])
         NSDocumentController.shared.clearRecentDocuments(nil)
         commandsTick += 1
     }
 
-    /// Bookmarks follow renames and moves; files that are gone drop off.
-    private static func resolve(_ bookmarks: [Data]) -> [URL] {
+    /// Bookmarks follow renames and moves; files that are gone drop off. A stale bookmark is made again from
+    /// where the file is now. Never mounts a disk to look (a file on an unplugged share would stall launch).
+    static func resolve(_ bookmarks: [Data]) -> [(url: URL, bookmark: Data?)] {
         bookmarks.compactMap { data in
             var stale = false
-            guard let url = try? URL(resolvingBookmarkData: data, options: [.withoutUI], bookmarkDataIsStale: &stale),
+            guard let url = try? URL(resolvingBookmarkData: data, options: [.withoutUI, .withoutMounting],
+                                     bookmarkDataIsStale: &stale),
                   FileManager.default.fileExists(atPath: url.path) else { return nil }
-            return url
+            return (url.standardizedFileURL, stale ? ((try? url.bookmarkData()) ?? data) : data)
         }
     }
 
     /// A document was renamed from its title: Recent follows it.
     func renamed(from old: URL, to new: URL) {
         let before = old.standardizedFileURL
-        recents = recents.map { $0.standardizedFileURL == before ? new.standardizedFileURL : $0 }
-        prefs.recentBookmarks = recents.compactMap { try? $0.bookmarkData() }
+        setRecents(recentEntries.map { entry in
+            entry.url.standardizedFileURL == before ? (new.standardizedFileURL, try? new.bookmarkData()) : entry
+        })
         NSDocumentController.shared.noteNewRecentDocumentURL(new)
         commandsTick += 1
     }
 
+    /// Follows recent files renamed or moved since (their bookmarks know where), and drops the ones that are gone.
     func refreshRecents() {
-        recents = recents.filter { FileManager.default.fileExists(atPath: $0.path) }
+        let entries: [(url: URL, bookmark: Data?)] = recentEntries.compactMap { entry in
+            if let mark = entry.bookmark, let found = Self.resolve([mark]).first { return found }
+            return FileManager.default.fileExists(atPath: entry.url.path) ? entry : nil
+        }
+        guard entries.map(\.url) != recents || entries.map(\.bookmark) != recentBookmarks else { return }
+        setRecents(entries)
+        commandsTick += 1
     }
 
     // MARK: Dock icon and menus

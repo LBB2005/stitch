@@ -61,3 +61,6 @@ Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using
   from the icon's screen, like its top. Test pins the frame math.
 - 1:57 L17: History quotes a change inside a word as that word on both sides ("hours" → "hour" reads Changed,
   not Removed). Red: 3 wrong summaries; the existing summary tests still pass.
+- 2:00 L3: Recent keeps each file's bookmark and resolves it again (renamed/moved files stay; stale bookmarks
+  are remade; never mounts a disk to look). Red: the renamed file dropped out, also after relaunch.
+  UI backlog done: L2 L3 L4 L6 L9 L10 L11 L12 L17 L19 L20 L21 L22.
