@@ -44,3 +44,5 @@ Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using
   same query, and a waiting Spotlight search is cancelled on stop. Red: highlight jumped "tab" → "settings".
 - 1:30 L19 (was SUSPECTED, now proven): a second Merge/Split click during the slide made Working the return
   screen, so Cancel stayed on Working. A job can't start while one is running. Red: "working" ≠ "arrange".
+- 1:33 L11: Combine says, on the panel, when "Add this PDF" would leave out unsaved changes (also after an
+  earlier save, which added the older copy silently). Red: the note didn't exist.

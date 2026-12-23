@@ -62,6 +62,14 @@ extension DocumentWindowController {
 /// ⌘6: merge or convert files without leaving the PDF you're in. Drop files (or this PDF) on the list,
 /// reorder, Merge. A merged PDF opens in a new tab beside this one.
 struct CombinePanel: View {
+    /// What "Add This PDF" leaves out when the tab has changes it hasn't saved: it adds the file as it is on
+    /// disk (the last saved copy, or the original). Nil when there's nothing it would miss.
+    static func unsavedNote(savedCopy: Bool, dirty: Bool) -> String? {
+        guard dirty else { return nil }
+        return savedCopy ? "Adds the copy you saved last, without your newer changes. Save Copy first to include them."
+            : "Adds the original, without your changes. Save Copy first to include them."
+    }
+
     let controller: DocumentWindowController
     @Bindable var job: MergeJob
     @State private var targeted = false
@@ -222,9 +230,15 @@ struct CombinePanel: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(SecondaryButtonStyle(height: 28, fullWidth: true))
-                    .help(controller.session.savedCopy == nil && controller.ui.isDirty
-                          ? "Adds the original. Save Copy first to merge your changes."
-                          : "Adds this PDF to the list")
+                    .help(Self.unsavedNote(savedCopy: controller.session.savedCopy != nil, dirty: controller.ui.isDirty)
+                          ?? "Adds this PDF to the list")
+                    if let note = Self.unsavedNote(savedCopy: controller.session.savedCopy != nil,
+                                                   dirty: controller.ui.isDirty) {
+                        Text(note)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }
