@@ -264,3 +264,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   even when asked for CCITT G4, and embedding that gives a 22 KB PDF from a 43 KB TIFF. Left as is; a real
   1-bit TIFF from a scanner would be needed to check it.
 - 3:00 Full test run started (every class), after A1–A6, B1–B5 and the three confirmed suspected items.
+- 3:02 Full test run: 408 tests, 0 failures (TEST SUCCEEDED, exit 0).
+- 3:02 While that ran (about 3 minutes, no builds possible), I checked the claude CLI's flags for Phase 3 with
+  one tiny prompt (tools [] and MCP [] with `--setting-sources ""`) and drafted `Engine/AIAnalysis.swift`. It
+  stays uncommitted until Phase 3; back-end work goes on until 4:00.
