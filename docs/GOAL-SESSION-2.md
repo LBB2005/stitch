@@ -379,3 +379,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 3:48 Swept the app for D1's kind of crash (Int(...) on a number read from a PDF): page rotation comes from a
   32-bit value, OCR bitmap sizes are capped at 4000 px, text box sizes are clamped to 4–144 pt. No other trap.
 - 3:51 App-flow demo after the reviewer D fixes: 24 PASS / 0 FAIL. Phase 2 (back end) ends here.
+- 3:51 Welcome-flow demo: 10 PASS / 0 FAIL. Checked reviewer D's side note on MuPDF's capped field values (511
+  bytes) and on-states (63): Stitch reads only names from that list (now with the full-name fallback), and a
+  cut UTF-8 tail decodes to a replacement character, not a crash. Nothing to fix.
