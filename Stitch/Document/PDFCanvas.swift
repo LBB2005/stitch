@@ -765,6 +765,7 @@ final class StitchPDFView: PDFView {
     /// Opens the editor over text already in the PDF.
     private func beginEditing(_ block: TextBlock, edit: TextEdit?, offset: CGSize, page: Int, info: MuPDFDocument.PageInfo) {
         guard let session else { return }
+        guard !block.sideways else { return onMessage?(TextBlock.sidewaysMessage) ?? () }
         selectedItem = nil
         let laid = edit.map { TextLayout.layout($0) }
         let display = (laid?.rect ?? block.rect).offsetBy(dx: offset.width, dy: offset.height)

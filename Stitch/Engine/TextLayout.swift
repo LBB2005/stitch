@@ -22,6 +22,9 @@ struct TextBlock: Equatable, Sendable {
     var exactFont: Bool
     var fontSize: CGFloat
     var argb: UInt32
+    /// Its lines run up or down the screen, not across (a page whose /Rotate turns upright text on its
+    /// side). Lines, bands and layout here all assume left to right, so such text isn't edited in place.
+    var sideways = false
 
     var text: String { lines.map(\.text).joined(separator: "\n") }
 
@@ -32,6 +35,8 @@ struct TextBlock: Equatable, Sendable {
     }
 
     var firstBaselineOffset: CGFloat { (lines.first?.baseline ?? rect.maxY) - rect.minY }
+
+    static let sidewaysMessage = "This text runs sideways on the page, so it can't be edited in place. Cover it with a text box with a white background and type over it."
 
     var color: CGColor {
         CGColor(red: CGFloat((argb >> 16) & 0xFF) / 255, green: CGFloat((argb >> 8) & 0xFF) / 255,
@@ -92,13 +97,19 @@ enum TextLayout {
                 let rect = visible.dropFirst().reduce(first.box) { $0.union($1.box) }
                 return TextLine(text: text, rect: rect, baseline: first.origin.y, size: mostCommon(visible.map(\.size)))
             }
+            // A line's letters step down (or up) the screen instead of across it.
+            let sideways = lineOrder.contains { lineID in
+                let visible = (byLine[lineID] ?? []).filter { !$0.scalar.properties.isWhitespace }
+                guard let first = visible.first, let last = visible.last, visible.count >= 2 else { return false }
+                return abs(last.origin.y - first.origin.y) > abs(last.origin.x - first.origin.x)
+            }
             guard let firstLine = lines.first,
                   let styleChar = chars.first(where: { !$0.scalar.properties.isWhitespace }) else { return nil }
             let rect = lines.dropFirst().reduce(firstLine.rect) { $0.union($1.rect) }
             let match = FontMatcher.match(pdfFontName: styleChar.fontName, bold: styleChar.bold, italic: styleChar.italic,
                                           serif: styleChar.serif, mono: styleChar.mono)
             return TextBlock(page: page, rect: rect, lines: lines, fontName: match.postScriptName, exactFont: match.exact,
-                             fontSize: mostCommon(lines.map(\.size)), argb: styleChar.argb)
+                             fontSize: mostCommon(lines.map(\.size)), argb: styleChar.argb, sideways: sideways)
         }
     }
 

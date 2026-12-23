@@ -784,6 +784,7 @@ extension DocumentWindowController {
                 ? "This page is a scan, so its text can't be replaced. Cover it with a white text box instead."
                 : "Couldn't find that text in the PDF to replace it")
         }
+        guard !t.block.sideways else { return showToast(TextBlock.sidewaysMessage) }
         let siblings = f.results.filter { $0.page == result.page && target(of: $0)?.block.rect == t.block.rect }
         let k = siblings.firstIndex { $0.id == result.id } ?? 0
         let text = t.edit?.text ?? t.block.text
@@ -810,9 +811,10 @@ extension DocumentWindowController {
         guard !refusedWhilePagesPending() else { return }
         var seen = Set<String>()
         var changes: [(text: String, block: TextBlock, existing: TextEdit?)] = []
-        var count = 0, skipped = 0
+        var count = 0, skipped = 0, sideways = 0
         for r in f.results {
             guard let t = target(of: r) else { skipped += 1; continue }
+            guard !t.block.sideways else { sideways += 1; continue }
             let key = "\(t.block.page)-\(t.block.rect.debugDescription)"
             guard seen.insert(key).inserted else { continue }
             let (text, n) = FindReplace.replaceAll(f.query, with: f.replacement, in: t.edit?.text ?? t.block.text,
@@ -821,10 +823,15 @@ extension DocumentWindowController {
             count += n
             changes.append((text, t.block, t.edit))
         }
-        guard !changes.isEmpty else { return showToast("Couldn't find that text in the PDF to replace it") }
+        let leftSideways = sideways == 0 ? "" : "\(sideways) in sideways text left as \(sideways == 1 ? "it is" : "they are")"
+        guard !changes.isEmpty else {
+            return showToast(sideways > 0 ? "Nothing replaced: " + leftSideways + " (it can't be edited in place)"
+                             : "Couldn't find that text in the PDF to replace it")
+        }
         session.commitTexts(changes, actionName: "Replace All",
                             summary: "Replaced \(count) × \(HistoryLog.quote(f.query, max: 16)) with \(HistoryLog.quote(f.replacement, max: 16))")
-        showToast("Replaced \(count) match\(count == 1 ? "" : "es")" + (skipped > 0 ? "; \(skipped) on scanned pages left as they are" : ""))
+        let notes = [skipped > 0 ? "\(skipped) on scanned pages left as they are" : "", leftSideways].filter { !$0.isEmpty }
+        showToast("Replaced \(count) match\(count == 1 ? "" : "es")" + (notes.isEmpty ? "" : "; " + notes.joined(separator: "; ")))
     }
 }
 

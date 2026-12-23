@@ -95,3 +95,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   /Rotate 90 over upright text): `TextLine` assumes horizontal lines, so the removal band covers one letter
   and the new text is laid across a one-line column. F2: the font is `.SFNS-Regular` (the system font), not
   found by name, and MuPDF marks fonts serif unless the font's OS/2 table says sans, so it falls back to Times.
+- 1:49 UI phase closed (full suite 316/0 at 1:46). F1 (first item worked after it, found by Replace All): text
+  that runs sideways on screen is marked (`TextBlock.sideways`, from the letters' origins) and isn't edited
+  in place: Edit Text says why, Replace says why, Replace All counts it ("…; 1 in sideways text left as it
+  is"). Red: "Replaced 1 match" and a half edit on a /Rotate 90 page of upright text. In-app check blocked:
+  background typing can't put letters into SwiftUI fields (only raw keys reach the binding).
