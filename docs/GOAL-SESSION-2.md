@@ -365,3 +365,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   empty in the saved copy: MuPDF's field list cuts names at 255 bytes, so the name matched nothing. When the
   list doesn't match, Save now sets the field by its full name, and still skips a field that isn't there. Red:
   both long fields empty; green, plus form, save, signing and security tests (47).
+- 3:44 D4: Edit PDF grouped a page's pieces by comparing every pair on the main thread (8,000 small drawings
+  about 5 s, 20,000 about 30 s, window frozen). It now sweeps left to right, checking each piece only against
+  pieces that start before it ends; the groups are identical (checked against every-pair grouping on 400
+  random boxes). Red: 5.55 s for 8,000; green, plus move and edit-session tests (63). All 4 of reviewer D's
+  findings are fixed.

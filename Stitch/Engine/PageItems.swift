@@ -87,8 +87,15 @@ enum PageItems {
         let probes = parts.map { part -> CGRect in
             part.kind == .text ? part.rect.insetBy(dx: 0, dy: part.rect.height * 0.12) : part.rect.insetBy(dx: -0.5, dy: -0.5)
         }
-        for i in parts.indices {
-            for j in parts.indices where j > i && probes[i].intersects(probes[j]) {
+        // Sweep from left to right: each part is checked only against the parts that start before it ends, not
+        // every other part (thousands of small drawings on a page froze the window). The groups are the same.
+        let byX = parts.indices.sorted { probes[$0].minX < probes[$1].minX }
+        for (k, i) in byX.enumerated() {
+            var m = k + 1
+            while m < byX.count, probes[byX[m]].minX <= probes[i].maxX {
+                let j = byX[m]
+                m += 1
+                guard probes[i].intersects(probes[j]) else { continue }
                 // Two plain text runs only join through their paragraph (`textRuns`), not by grazing.
                 if parts[i].kind == .text, parts[j].kind == .text { continue }
                 let a = find(i), b = find(j)
