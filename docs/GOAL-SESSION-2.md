@@ -694,3 +694,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   Foundation doesn't resolve a missing file's path), green with the kept, earlier, compare and stale tests (39).
   ai-flow 49 PASS / 1 SKIP / 0 FAIL. Not fixed (lower risk): a character PDFKit gives no bounds for (the 2nd
   letter of a ligature) is kept even under a box; output arriving more than 2 s after the tool exits is lost.
+- 5:57 Ask AI: text under a white box is left out even where PDFKit gives a character no box. Found while checking
+  the second review's lower-risk note, with a scratch PDF: after Hoefler Text's "ffi" ligature, later letters have
+  (0,0,0,0) bounds, and Times gives some letters a box with no height, so they were kept under a box. Now such a
+  character uses its one-character selection's bounds, and one with no position at all is left out (that page
+  has a box). AILigatureCoverTests red ("eow" and "ellow" leaked from under the box), green with the cover tests
+  (10); its third test checks a line beside the box is still sent whole.

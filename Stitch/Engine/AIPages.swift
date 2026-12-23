@@ -76,9 +76,16 @@ enum AIPages {
                 kept += piece
                 return
             }
-            let box = page.characterBounds(at: at.location)
+            // PDFKit gives some characters no box (the rest of a line after a ligature) or a flat one (some
+            // Times letters): their one-character selection has the right one. Where neither says where a
+            // character is, it's left out: this page has a white box, and it might be under it.
+            var box = page.characterBounds(at: at.location)
+            if box.width <= 0 || box.height <= 0 {
+                box = page.selection(for: NSRange(location: at.location, length: at.length))?.bounds(for: page) ?? .null
+            }
+            guard !box.isNull, box.width > 0 || box.height > 0 else { return }
             let middle = CGPoint(x: box.midX, y: box.midY)
-            if box.isEmpty || !covers.contains(where: { $0.contains(middle) }) { kept += piece }
+            if !covers.contains(where: { $0.contains(middle) }) { kept += piece }
         }
         return kept
     }
