@@ -210,6 +210,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     required init?(coder: NSCoder) { nil }
 
     private func wireCallbacks() {
+        // Undo and redo move History after the change itself is made: "Edited" is judged again once they have.
+        session.onHistoryChanged = { [weak self] in self?.refreshDirty() }
         session.onOverlaysChanged = { [weak self] in
             guard let self else { return }
             refreshSelection()

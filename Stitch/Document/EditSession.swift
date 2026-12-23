@@ -44,11 +44,14 @@ final class EditSession {
     private var savedCopyID: SaveCopy.FileID?
     private(set) var isRebuilding = false
     /// Every change, for the History panel; its cursor follows undo and redo.
-    private(set) var history = HistoryLog()
+    private(set) var history = HistoryLog() {
+        didSet { onHistoryChanged?() }
+    }
 
     @ObservationIgnored let undoManager = UndoManager()
-    @ObservationIgnored private var changeCount = 0
-    @ObservationIgnored private var savedChangeCount = 0
+    /// The last History entry the saved copy holds (before any save, the original: nil, no entry). Unsaved means
+    /// History's cursor is somewhere else, so undoing back to what was saved isn't "Edited" any more.
+    @ObservationIgnored private var savedEntry: Int?
     @ObservationIgnored private var savedFormValues: [String: String] = [:]
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var rebuild: Task<Void, Never>?
@@ -72,6 +75,8 @@ final class EditSession {
     /// Counts `UndoManager`'s top-level groups, so History knows which changes undo together.
     @ObservationIgnored private var undoGroup = 0
 
+    /// Called after History changes: a change recorded, or its cursor moved by undo or redo.
+    @ObservationIgnored var onHistoryChanged: (() -> Void)?
     /// Called after `overlays` change (the viewer redraws them).
     @ObservationIgnored var onOverlaysChanged: (() -> Void)?
     /// Called with a new working copy and the display pages that changed (every copy of an edited page).
@@ -147,18 +152,17 @@ final class EditSession {
     // MARK: unsaved changes
 
     func hasUnsavedChanges(currentForm: [String: String]) -> Bool {
-        changeCount != savedChangeCount || currentForm != savedFormValues
+        history.applied.last?.id != savedEntry || currentForm != savedFormValues
     }
 
     func setFormValues(_ values: [String: String]) {
         formValues = values
     }
 
-    /// Every change goes through here: counts it for "unsaved" and adds its History entry (not while
-    /// undoing or redoing, which move History's cursor instead).
+    /// Every change goes through here: adds its History entry (not while undoing or redoing, which move History's
+    /// cursor instead), which is also what "unsaved" is judged by.
     private func changed(_ action: String, _ summary: @autoclosure () -> String, kind: HistoryEntry.Kind, page: Int?,
                          overlayID: UUID? = nil, textRect: CGRect? = nil) {
-        changeCount += 1
         guard !undoManager.isUndoing, !undoManager.isRedoing else { return }
         if batching != nil { batchChanged = true; return }
         history.record(action, summary: summary(), kind: kind, page: page, overlayID: overlayID, textRect: textRect,
@@ -638,14 +642,13 @@ final class EditSession {
     /// What a save request is built from. Saving runs in the background and the person can keep editing, so
     /// take this with the request and hand it to `didSave`: only what the copy holds counts as saved.
     struct SavePoint {
-        fileprivate let changeCount: Int
         fileprivate let formValues: [String: String]
         /// The last applied History entry (nil: none), where History's "Saved" marker goes.
         fileprivate let historyEntry: Int?
     }
 
     var savePoint: SavePoint {
-        SavePoint(changeCount: changeCount, formValues: formValues, historyEntry: history.applied.last?.id)
+        SavePoint(formValues: formValues, historyEntry: history.applied.last?.id)
     }
 
     /// `point` is the `savePoint` taken with the request; nil means the copy holds everything as it is now.
@@ -653,7 +656,7 @@ final class EditSession {
         let point = point ?? savePoint
         savedCopy = url
         savedCopyID = fileID
-        savedChangeCount = point.changeCount
+        savedEntry = point.historyEntry
         savedFormValues = point.formValues
         history.saved(url.lastPathComponent, afterEntry: point.historyEntry)
     }

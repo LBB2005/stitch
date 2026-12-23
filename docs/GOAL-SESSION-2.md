@@ -35,3 +35,5 @@ Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using
   placement after the pad; signatures fit short blanks; To-Do labels use the last clause; pad note wraps. 1e85532
 - 1:12 Debug runs start with empty test Keychain entries: each rebuild is signed afresh, so reading an entry an
   earlier build saved put a Keychain prompt on screen (it did, after the 1:05 rebuild). Deleting never asks.
+- 1:15 L2: "Edited" follows History's position (the last applied entry vs. the saved one), so undoing back to
+  the original or the saved copy clears it; seen in the app via History → Opened the original. Red: 2 of 4 failed.
