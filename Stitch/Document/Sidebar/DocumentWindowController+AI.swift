@@ -94,7 +94,7 @@ extension DocumentWindowController {
             case .failure(let error) where error is CancellationError:
                 ui.ai.phase = .stopped
             case .failure(let error):
-                ui.ai.phase = .failed(error.localizedDescription)
+                ui.ai.phase = .failed(AIAnalysis.plainFailure(error.localizedDescription))
             }
         }
     }

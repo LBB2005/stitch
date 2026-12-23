@@ -410,3 +410,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   readable links. Fixed from what I saw: the panel moved 2 pt when Stop came and went (fixed height); wrapped
   bullet lines ran back to the margin (the answer is now drawn paragraph by paragraph with hanging bullets and
   numbers; AIAnswerParagraphTests red, then green); "What was sent" said "your question" after a quick button.
+- 4:05 Ask AI when Claude Code can't answer: captured what claude -p really prints when not signed in (an empty
+  CLAUDE_CONFIG_DIR): a made-up "assistant" message carrying the error, then an error result. The parser showed
+  "Not logged in · Please run /login" as the answer, and the panel showed it raw. Error messages are no longer
+  taken as answers, and failures are said in plain words (not signed in → open Terminal, run claude, sign in;
+  too old → claude update; usage limit; busy); anything else is shown as Claude Code said it. AIFailureTests red
+  (against a pass-through stub), then green, plus AIAnalysis and AIRunner (24).

@@ -181,6 +181,29 @@ enum AIAnalysis {
     }
 
     /// Turns the CLI's stream-json output (one JSON object per line) into events. Lines can arrive split.
+    /// What Claude Code said when it couldn't answer, in words that make sense in Stitch: its own messages talk
+    /// about slash commands and flags. Anything not recognised is shown as it said it.
+    static func plainFailure(_ message: String) -> String {
+        let said = message.lowercased()
+        if said.contains("not logged in") || said.contains("/login") || said.contains("invalid api key")
+            || said.contains("authentication") || said.contains("oauth token") {
+            return "Claude Code isn't signed in on this Mac. Open Terminal, type claude and press Return, sign in, then ask again."
+        }
+        if said.contains("unknown option") || said.contains("unexpected argument") || said.contains("unknown argument") {
+            return "This copy of Claude Code is too old for Ask AI. Open Terminal, run claude update, then ask again."
+        }
+        if said.contains("usage limit") || said.contains("hit your limit") || said.contains("rate limit")
+            || said.contains("credit balance") {
+            // Older versions add "|<time it resets>" for their own use.
+            let shown = message.split(separator: "|").first.map(String.init) ?? message
+            return "Your Claude usage limit has been reached (\(shown.trimmingCharacters(in: .whitespaces))). Try again later."
+        }
+        if said.contains("overloaded") || said.contains(" 529") || said.contains(" 503") {
+            return "Claude is busy right now. Try again in a minute."
+        }
+        return message
+    }
+
     struct StreamParser: Sendable {
         private var buffer = Data()
         private var streamed = ""
@@ -215,7 +238,10 @@ enum AIAnalysis {
                 return [.text(text)]
             case "assistant":
                 // The whole message: only needed when no deltas came (an older CLI without partial messages).
-                guard streamed.isEmpty, let message = object["message"] as? [String: Any],
+                // A message Claude Code makes up to carry an error (not signed in, a limit) isn't an answer: the
+                // error comes again in the result.
+                guard streamed.isEmpty, object["error"] == nil, object["is_api_error_message"] as? Bool != true,
+                      let message = object["message"] as? [String: Any], message["model"] as? String != "<synthetic>",
                       let content = message["content"] as? [[String: Any]] else { return [] }
                 let text = content.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }.joined()
                 guard !text.isEmpty else { return [] }
