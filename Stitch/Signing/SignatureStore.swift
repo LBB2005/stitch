@@ -101,14 +101,20 @@ final class SignatureStore {
 
     /// Debug builds never touch the installed app's entries: they're signed differently, so reading them would stop
     /// at a Keychain prompt, and a test run must never save over your real signature. The test host, demo runs
-    /// (`-StitchDemo`, `scripts/winshot.sh`) and other Debug runs each get their own.
+    /// (`-StitchDemo`, `scripts/winshot.sh`) and other Debug runs each get their own, and start empty: every
+    /// Debug build is signed afresh, so reading what an earlier build saved would put a Keychain prompt on screen.
+    /// (Deleting never asks.) Nothing in them is ever a real signature.
     private static var defaultKeychain: KeychainStore {
         #if DEBUG
-        if AppDelegate.isTesting { return KeychainStore(service: "com.liamblackshawbrown.Stitch.testhost") }
-        if UserDefaults.standard.string(forKey: "StitchDemo") != nil {
-            return KeychainStore(service: "com.liamblackshawbrown.Stitch.demo")
+        let service = AppDelegate.isTesting ? "com.liamblackshawbrown.Stitch.testhost"
+            : UserDefaults.standard.string(forKey: "StitchDemo") != nil ? "com.liamblackshawbrown.Stitch.demo"
+            : "com.liamblackshawbrown.Stitch.debug"
+        let store = KeychainStore(service: service)
+        for account in accounts {
+            store.delete(account: account)
+            store.delete(account: KeychainStore.backupAccount(account))
         }
-        return KeychainStore(service: "com.liamblackshawbrown.Stitch.debug")
+        return store
         #else
         return KeychainStore()
         #endif

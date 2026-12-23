@@ -28,3 +28,10 @@ Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using
 
 ## Log
 (newest last; each line: time since start, what, commit)
+- 0:58 Debug build gets its own bundle ID, settings and Keychain entries (L24). Before that change was built, my
+  first Debug run saved a test signature and details ("Sam Tester") into the installed app's Keychain service;
+  both entries were new (created = modified, 20:45 today), and I deleted them, so the installed app is as it was. 2fe578c
+- 1:05 Signing fixes from clicking around: To-Do Sign / Initial All / page click with no signature now finish the
+  placement after the pad; signatures fit short blanks; To-Do labels use the last clause; pad note wraps. 1e85532
+- 1:12 Debug runs start with empty test Keychain entries: each rebuild is signed afresh, so reading an entry an
+  earlier build saved put a Keychain prompt on screen (it did, after the 1:05 rebuild). Deleting never asks.
