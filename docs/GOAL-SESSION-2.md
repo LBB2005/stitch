@@ -740,3 +740,10 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   returning nothing → "text under a white box isn't sent" and "…nor when a selection explained runs across it"
   FAIL. Restored and rebuilt.
 - 6:13 CLAUDE.md: kept answers (never comparison follow-ups, dropped on a new white box), What to do's <filled_in>, symlink matching. winshot document-ai still renders (Compare full width; it draws no button icons, as before).
+- 6:16 Third review (read-only agent, on 68fb9f9..HEAD): 1 confirmed, 2 plausible, 3 minor. Checked each by reading.
+  Fixed here:
+  1. (confirmed) What to do is never kept: it depends on fields filled in and signatures placed since, which no
+     hook clears kept answers for, so a second click showed the old list ("Sign on p. 2" after signing).
+  3. (plausible, real) A white box added in the other PDF's tab now reaches a comparison with it in this tab
+     (otherCoversChanged): the comparison shown isn't sent back with a follow-up, as for this tab's own boxes.
+  AIReview3StateTests red (3 failures), green with the state tests (35). ai-flow 52 PASS / 1 SKIP / 0 FAIL.

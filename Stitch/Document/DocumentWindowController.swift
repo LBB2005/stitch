@@ -229,6 +229,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             if covers != aiCovers {
                 aiCovers = covers
                 ui.ai.coversChanged()
+                // A comparison with this PDF in another tab may quote what's now covered too.
+                for tab in documents?.windows ?? [] where tab !== self { tab.ui.ai.otherCoversChanged(session.original) }
             }
             // After a page action the overlays already sit on their new pages, but the viewer still shows the
             // old ones: drawing them now would put them on the wrong page. The swap draws them.

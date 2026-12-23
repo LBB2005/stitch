@@ -112,8 +112,10 @@ struct AIState {
     /// Keeps the finished answer for `document`.
     mutating func keep(document: AnyObject) {
         // Never a comparison or a follow-up on one: the other PDF can change unseen, or another be compared since.
-        // Nor an answer asked before a white box was added: it may quote what's now covered.
-        guard phase == .done, !stale, comparedWith == nil, !answerBeforeCovers, let request, !answer.isEmpty else { return }
+        // Nor an answer asked before a white box was added: it may quote what's now covered. Nor What to do: it
+        // depends on what's filled in and signed since, which the page text doesn't show.
+        guard phase == .done, !stale, comparedWith == nil, !answerBeforeCovers, let request, request != .toDo,
+              !answer.isEmpty else { return }
         kept = kept.filter { $0.value.document === document }
         keptCount += 1
         kept[KeptKey(request: request, scope: answerScope)] = Kept(answer: answer, model: model, sent: sent,
@@ -214,6 +216,12 @@ struct AIState {
     mutating func coversChanged() {
         kept.removeAll()
         if request != nil, phase != .idle { answerBeforeCovers = true }
+    }
+
+    /// The PDF at `url` (another tab's original) changed its white boxes.
+    mutating func otherCoversChanged(_ url: URL) {
+        guard phase != .idle, request != nil, let comparedWith, Self.sameFile(comparedWith, url) else { return }
+        answerBeforeCovers = true
     }
 
     /// The answer shown is from before the white boxes changed: it isn't sent back with a follow-up.
