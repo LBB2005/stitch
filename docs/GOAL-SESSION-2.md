@@ -716,3 +716,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   may quote what's now covered. keep() now refuses it, while answers asked after the box are kept as usual.
   AICoverWhileAskingTests red (2 failures), green with the kept and review tests (24). (I first appended this test
   to the committed AIReview2StateTests, then put it in its own new file: committed tests stay as they are.)
+- 6:05 ai-flow: What to do on a form, in a real tab. The demo form's "First Name" is filled with a marker value and a
+  signature placed; the prompt Claude Code got lists “First Name” (p. 1) and signature (p. 1), not the unfilled
+  “Last Name”, and never the marker. Passed on its first run; mutation-checked: with whatsDone sending the value
+  beside the label, the check FAILs. ai-flow 50 PASS / 1 SKIP (focus, window not key) / 0 FAIL. CLAUDE.md's
+  ai-flow note lists it.

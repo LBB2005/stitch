@@ -353,6 +353,34 @@ extension DocumentDemo {
 
             check("the original was never written to", (try? Data(contentsOf: url)) == original)
 
+            // What to do on a form: it's told which fields are filled in (their labels, never what's in them) and
+            // where a signature is placed. Its own folder: the form is made from a fresh lease.
+            let formFolder = dir.appendingPathComponent("form", isDirectory: true)
+            try? fm.createDirectory(at: formFolder, withIntermediateDirectories: true)
+            let windowsBefore = documents.windows.count
+            documents.open(form(formFolder))
+            let formOpened = Date().addingTimeInterval(10)
+            while documents.windows.count <= windowsBefore, Date() < formOpened { try? await Task.sleep(for: .milliseconds(50)) }
+            if let formTab = documents.windows.last, formTab !== doc,
+               let field = formTab.pdfView.document?.page(at: 0)?.annotations.first(where: { $0.fieldName == "First Name" }),
+               let sig = Signature.typed("Liam Blackshaw-Brown", fontName: "SnellRoundhand") {
+                field.widgetStringValue = "ZEDVALUE"
+                formTab.session.add(Overlay(page: 0, rect: CGRect(x: 80, y: 150, width: 200, height: 200 / sig.aspect),
+                                            rotation: 0, kind: .signature(sig)), actionName: "Signature")
+                formTab.showPanel(.ai)
+                formTab.askAI(.toDo, fresh: true)
+                try? await Task.sleep(for: .milliseconds(100))
+                let asked = Date().addingTimeInterval(10)
+                while formTab.ui.ai.isRunning, Date() < asked { try? await Task.sleep(for: .milliseconds(50)) }
+                let prompt = lastPrompt(dir)
+                check("What to do is told which fields are filled in and where you signed, never what's in them",
+                      called().last == "todo" && prompt.contains("“First Name” (p. 1)") && prompt.contains("signature (p. 1)")
+                      && !prompt.contains("“Last Name”") && !prompt.contains("ZEDVALUE"),
+                      "\(called().suffix(1)) " + String(prompt.suffix(300)))
+            } else {
+                check("the form opens with its fields", false, "\(documents.windows.count) windows")
+            }
+
             // Quitting while Claude Code is still answering stops it (last: it clears the work folder).
             forgetSlowRun(cli)
             doc.askAI(.ask("SLOWTEST, still answering at quit"))

@@ -541,7 +541,7 @@ enum DocumentDemo {
         return url
     }
 
-    private static func form(_ dir: URL) -> URL {
+    static func form(_ dir: URL) -> URL {
         let blank = lease(dir)
         let doc = PDFDocument(url: blank)!
         let page = doc.page(at: 0)!
