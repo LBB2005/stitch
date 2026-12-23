@@ -483,3 +483,10 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   AIFailureWordingTests red (8 failures), then green, plus the earlier failure, runner and analysis tests (27).
 - 4:30 Guard (not a fix: green on first run): AIPasswordTests. A password-protected PDF is read with its password,
   a locked scan is read with OCR, and without the password nothing is read or sent.
+- 4:35 Ask AI "Name it": Claude suggests a file name that says what the PDF is ("Tenancy Agreement – $1,200 Monthly
+  Rent – 2027" for a scan called scan0001.pdf), with a "Rename to …" button that does the same rename as clicking
+  the title (only the file moves). Whatever Claude replies is cleaned before it can become a name: lead-in lines,
+  quotes, a "Name:" label, citations, ".pdf", control characters, slashes, colons and leading dots go, at most 80
+  characters cut at a word, nil without a letter or number. AISuggestNameTests red (no such request), then green.
+  Explain moved into the button grid (three rows of two). Checked in the app on the scanned lease: renamed, SHA-1
+  unchanged. Found there: a long name pushed the zoom and Edit Text tools into the toolbar's overflow (next fix).

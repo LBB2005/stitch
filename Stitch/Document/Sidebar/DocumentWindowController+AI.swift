@@ -238,6 +238,11 @@ extension DocumentWindowController {
         goToPage(number - 1)
     }
 
+    /// "Rename to …" under a suggested name: the same rename as clicking the title (only the file moves).
+    func renameFromSuggestion(_ name: String) {
+        if rename(to: name) { showToast("Renamed to “\(session.name)”") }
+    }
+
     func copyAIAnswer() {
         guard !ui.ai.answer.isEmpty else { return }
         NSPasteboard.general.clearContents()

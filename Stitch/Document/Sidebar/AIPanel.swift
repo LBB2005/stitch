@@ -43,12 +43,19 @@ struct AIPanel: View {
                         }
                         .help(request.instruction)
                     }
+                    Button { controller.explainSelection() } label: {
+                        Label("Explain", systemImage: "text.quote")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .lineLimit(1)
+                    }
+                    .help("Select text in the PDF, then click to have it explained in plain English")
+                    Button { controller.askAI(.suggestName) } label: {
+                        Label("Name it", systemImage: "character.cursor.ibeam")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .lineLimit(1)
+                    }
+                    .help("Suggest a file name that says what this PDF is, with a button to rename it")
                 }
-                Button { controller.explainSelection() } label: {
-                    Label("Explain the selected text", systemImage: "text.quote")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .help("Select text in the PDF, then click to have it explained in plain English")
                 HStack(spacing: 4) {
                     TextField(ai.phase == .done && !ai.answer.isEmpty ? "Ask a follow-up" : "Ask about this PDF",
                               text: $ui.ai.question)
@@ -76,7 +83,9 @@ struct AIPanel: View {
                                   symbol: "sparkles")
                     } else if let request = ai.request {
                         AnswerView(ai: ai, request: request, goToPage: { controller.goToCitedPage($0) },
-                                   askAgain: { controller.askAI(request, fresh: true) })
+                                   askAgain: { controller.askAI(request, fresh: true) },
+                                   currentName: controller.session.original.deletingPathExtension().lastPathComponent,
+                                   rename: { controller.renameFromSuggestion($0) })
                     } else {
                         PanelNote(text: "Ask about this PDF: a summary, its dates, what you need to do, or anything else. Answers come from Claude Code on this Mac, which sends the PDF's text to Anthropic with your Claude account. Nothing is sent until you ask.",
                                   symbol: "sparkles")
@@ -94,6 +103,8 @@ private struct AnswerView: View {
     let request: AIAnalysis.Request
     let goToPage: (Int) -> Void
     let askAgain: () -> Void
+    let currentName: String
+    let rename: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -138,6 +149,12 @@ private struct AnswerView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             case .done:
+                if request == .suggestName, let name = AIAnalysis.suggestedName(ai.answer), name != currentName {
+                    Button("Rename to “\(name)”") { rename(name) }
+                        .controlSize(.small)
+                        .lineLimit(2)
+                        .help("Renames the file; nothing else about it changes")
+                }
                 if ai.stale {
                     Label("The pages have changed since this answer, so its page numbers may be off.",
                           systemImage: "exclamationmark.arrow.triangle.2.circlepath")

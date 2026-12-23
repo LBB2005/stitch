@@ -16,6 +16,8 @@ enum AIAnalysis {
         case explain(String)
         /// Their own question.
         case ask(String)
+        /// A file name for the document, offered with a Rename button.
+        case suggestName
         /// A question asked while an answer was shown ("when is that due?"): that answer goes along with it.
         case followUp(String, asked: String, answer: String)
 
@@ -26,6 +28,7 @@ enum AIAnalysis {
             case .toDo: "What you need to do"
             case .risks: "Clauses to check"
             case .explain: "Plain English"
+            case .suggestName: "Suggested name"
             case .ask(let question), .followUp(let question, _, _): question
             }
         }
@@ -40,6 +43,8 @@ enum AIAnalysis {
                 "What does the reader need to do with this document: sign, initial, fill in, attach, pay or send? List each one with where it is. If nothing, say so."
             case .risks:
                 "Point out the clauses a careful reader should look at twice before signing: unusual obligations, fees and penalties, automatic renewals, liability, termination, or rights given away. Explain each in a sentence. If nothing stands out, say so."
+            case .suggestName:
+                "Suggest a file name for this document that says what it is, who or what it's about, and its date if it has one, like “Lease – 1200 Figueroa St – 2027”. At most 60 characters, no file extension, no slashes or colons. Reply with the name only, on one line, with no page citation."
             case .explain(let passage):
                 "Explain this passage from the document in plain English, and what it means for the reader:\n<passage>\n\(AIAnalysis.neutralized(passage))\n</passage>"
             case .ask(let question):
@@ -149,6 +154,34 @@ enum AIAnalysis {
             out = out.replacingOccurrences(of: "</\(tag)", with: "‹/\(tag)", options: .caseInsensitive)
         }
         return out
+    }
+
+    /// The file name in a reply to `.suggestName`, cleaned: its first line that isn't a lead-in ("Here's a
+    /// name:"), without quotes, a "Name:" label, a page citation or ".pdf", control characters, slashes or
+    /// colons; at most 80 characters, cut at a word. Nil when no letter or number is left.
+    static func suggestedName(_ reply: String) -> String? {
+        let lines = reply.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard var name = lines.first(where: { !$0.hasSuffix(":") }) else { return nil }
+        for marker in ["- ", "* ", "• "] where name.hasPrefix(marker) { name.removeFirst(marker.count) }
+        if let colon = name.firstIndex(of: ":"),
+           ["name", "file name", "filename", "suggested name"].contains(name[..<colon].lowercased().trimmingCharacters(in: .whitespaces)) {
+            name = String(name[name.index(after: colon)...])
+        }
+        name = name.replacingOccurrences(of: #"\s*\(pp?\.\s*[0-9][0-9–\-, ]*\)\.?$"#, with: "", options: .regularExpression)
+        name = name.trimmingCharacters(in: CharacterSet(charactersIn: " \"'`“”‘’*"))
+        if name.lowercased().hasSuffix(".pdf") { name = String(name.dropLast(4)) }
+        while name.hasSuffix(".") || name.hasSuffix(" ") { name.removeLast() }
+        name = String(String.UnicodeScalarView(name.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }))
+        name = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        name = name.split(separator: " ").joined(separator: " ")
+        while name.hasPrefix(".") || name.hasPrefix("-") { name.removeFirst() }
+        guard name.contains(where: { $0.isLetter || $0.isNumber }) else { return nil }
+        if name.count > 80 {
+            let cut = name.prefix(80)
+            name = String(cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut)
+        }
+        return name.trimmingCharacters(in: .whitespaces)
     }
 
     /// The earlier answer sent with a follow-up, at most this long.
