@@ -100,6 +100,14 @@ struct GeneralSettings: View {
                 Toggle("Don't ask for Touch ID again for 5 minutes", isOn: $prefs.touchIDGrace)
                     .onChange(of: prefs.touchIDGrace) { _, on in BiometricGate.graceSeconds = on ? 300 : 0 }
             }
+            Section {
+                Picker("Ask AI model", selection: $prefs.aiModel) {
+                    ForEach(Preferences.aiModels, id: \.alias) { Text($0.name).tag($0.alias) }
+                }
+                Text("Ask AI uses your own Claude Code and its sign-in. Nothing is sent until you ask.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             YourDataSection()
             Section {
                 Text("Saving always makes a new file next to the original (Lease_signed.pdf or Lease_edited.pdf). The original is never written to. If that folder can't be written, copies go to \(FileManager.default.displayName(atPath: prefs.saveFolder.path)).")

@@ -29,6 +29,12 @@ final class Preferences {
     /// Touch ID: don't ask again for 5 minutes after a success.
     var touchIDGrace: Bool { didSet { defaults.set(touchIDGrace, forKey: Key.touchIDGrace) } }
 
+    /// Ask AI's model: one of `aiModels`' aliases, or "" for Claude Code's own default.
+    var aiModel: String { didSet { defaults.set(aiModel, forKey: Key.aiModel) } }
+    static let aiModels: [(alias: String, name: String)] = [
+        ("", "Claude Code's default"), ("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"),
+    ]
+
     /// Where first-launch setup is (`Onboarding.Step`), or `Onboarding.done`. Nil until the first launch decides.
     var onboardingStep: String? { didSet { defaults.set(onboardingStep, forKey: Key.onboardingStep) } }
 
@@ -71,10 +77,14 @@ final class Preferences {
         dateFormat = defaults.string(forKey: Key.dateFormat) ?? "MM/dd/yyyy"
         touchIDGrace = defaults.bool(forKey: Key.touchIDGrace)
         onboardingStep = defaults.string(forKey: Key.onboardingStep)
+        // Only a listed alias is ever passed to the CLI.
+        let model = defaults.string(forKey: Key.aiModel) ?? ""
+        aiModel = Self.aiModels.contains { $0.alias == model } ? model : ""
     }
 
     private enum Key {
         static let saveFolder = "saveFolder"
+        static let aiModel = "aiModel"
         static let targetMB = "targetMB"
         static let ocr = "ocr"
         static let shrink = "shrink"

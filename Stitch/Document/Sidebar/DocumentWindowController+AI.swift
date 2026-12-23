@@ -143,6 +143,7 @@ extension DocumentWindowController {
         let password = session.password
         let title = session.original.deletingPathExtension().lastPathComponent
         let folder = Self.aiFolder
+        let model = prefs.aiModel
         let environment = AIRunner.environment(base: ProcessInfo.processInfo.environment, cli: cli,
                                                home: FileManager.default.homeDirectoryForCurrentUser)
         let showScanProgress: @Sendable (Int, Int) -> Void = { [weak self] done, total in
@@ -174,8 +175,8 @@ extension DocumentWindowController {
                 return
             }
             let (stream, events) = AsyncStream.makeStream(of: AIAnalysis.Event.self)
-            async let outcome = Self.runAI(cli: cli, prompt: prepared.prompt, folder: folder, environment: environment,
-                                           events: events)
+            async let outcome = Self.runAI(cli: cli, model: model, prompt: prepared.prompt, folder: folder,
+                                           environment: environment, events: events)
             for await event in stream {
                 guard !Task.isCancelled, ui.ai.runID == run else { break }
                 if case .text(let piece) = event { ui.ai.answer += piece }
@@ -234,11 +235,11 @@ extension DocumentWindowController {
         showToast("Copied")
     }
 
-    nonisolated private static func runAI(cli: URL, prompt: String, folder: URL, environment: [String: String],
+    nonisolated private static func runAI(cli: URL, model: String, prompt: String, folder: URL, environment: [String: String],
                                           events: AsyncStream<AIAnalysis.Event>.Continuation) async -> Result<String, Error> {
         defer { events.finish() }
         do {
-            let answer = try await AIRunner.run(cli: cli, arguments: AIAnalysis.arguments(), prompt: prompt, in: folder,
+            let answer = try await AIRunner.run(cli: cli, arguments: AIAnalysis.arguments(model: model), prompt: prompt, in: folder,
                                                 environment: environment) { events.yield($0) }
             return .success(answer)
         } catch {

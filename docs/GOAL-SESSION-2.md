@@ -462,3 +462,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   real window) red (the menu had only PDFKit's zoom and display items), then green (2). Not right-clicked in the
   real app: a context menu would take the screen from Liam (background control can't open one), so this one is
   covered by the test only. The panel's Explain button, which this calls, was checked in the app earlier.
+- 4:25 Settings → General → Ask AI model: Claude Code's default (nothing passed), Fable, Opus, Sonnet or Haiku
+  (the CLI's aliases, passed as --model); saved like the other settings, and a saved value that isn't one of
+  those aliases falls back to the default, so nothing else is ever passed to the CLI. AIModelSettingTests red
+  (no setting), then green (4), plus AIAnalysis and AIRunner (26). The real CLI with the app's flags and
+  --model haiku answered from claude-haiku-5-5. Settings drawn with winshot: the picker sits under Touch ID with
+  "Ask AI uses your own Claude Code and its sign-in. Nothing is sent until you ask."
