@@ -437,8 +437,10 @@ private struct RecentRow: View {
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 14) {
-                        ForEach(documents.recents.prefix(8), id: \.self) { url in
-                            RecentTile(url: url) { documents.open(url) }
+                        let shown = Array(documents.recents.prefix(8))
+                        let names = RecentTile.names(for: shown)
+                        ForEach(Array(zip(shown, names)), id: \.0) { url, name in
+                            RecentTile(url: url, name: name) { documents.open(url) }
                         }
                     }
                     .padding(.vertical, 3)
@@ -449,9 +451,20 @@ private struct RecentRow: View {
     }
 }
 
-private struct RecentTile: View {
+struct RecentTile: View {
     let url: URL
+    let name: String
     let open: () -> Void
+
+    /// Each file's name without its extension; two with the same name get their folder too ("Lease · Taxes"),
+    /// or the cards look the same.
+    static func names(for urls: [URL]) -> [String] {
+        let bare = urls.map { $0.deletingPathExtension().lastPathComponent }
+        return zip(urls, bare).map { url, name in
+            bare.filter { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }.count > 1
+                ? "\(name) · \(url.deletingLastPathComponent().lastPathComponent)" : name
+        }
+    }
     @State private var hovering = false
 
     var body: some View {
@@ -463,7 +476,7 @@ private struct RecentTile: View {
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .strokeBorder(hovering ? Color.accentColor : Theme.hairline, lineWidth: hovering ? 1.5 : 0.5))
                     .scaleEffect(hovering ? 1.03 : 1)
-                Text(url.deletingPathExtension().lastPathComponent)
+                Text(name)
                     .font(.system(size: 11))
                     .lineLimit(2)
                     .multilineTextAlignment(.center)

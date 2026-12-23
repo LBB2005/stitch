@@ -88,3 +88,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   again within 5 minutes), and so did the Sign panel's right-click Delete. Both now ask "Delete this
   signature? It can't be brought back…". Seen in the app: Cancel keeps it, Delete removes it. Red: the Sign
   panel's Delete showed no question.
+- 1:45 Found in the app: two recent "Lease.pdf"s from different folders showed as identical "Lease" cards on
+  the start window; same names now add the folder ("Lease · samples", "Lease · Pages"), seen in the app.
+  Red: the names function didn't exist (the old card always showed the bare name).
