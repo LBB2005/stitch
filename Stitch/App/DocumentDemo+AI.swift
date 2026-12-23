@@ -344,6 +344,37 @@ extension DocumentDemo {
                 }
             }
 
+            // Explain from the right-click menu on selected text, as a person would.
+            if let page = doc.pdfView.document?.page(at: 0), let window = doc.pdfView.window {
+                let text = (page.string ?? "") as NSString
+                let range = text.range(of: "Late payments")
+                if range.location != NSNotFound, let selection = page.selection(for: range) {
+                    doc.pdfView.setCurrentSelection(selection, animate: false)
+                    let box = doc.pdfView.convert(selection.bounds(for: page), from: page)
+                    let point = doc.pdfView.convert(NSPoint(x: box.midX, y: box.midY), to: nil)
+                    let menu = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [],
+                                                  timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                                                  clickCount: 1, pressure: 1).flatMap { doc.pdfView.menu(for: $0) }
+                    let index = menu?.indexOfItem(withTitle: "Explain with Ask AI") ?? -1
+                    if let menu, index >= 0 {
+                        let before = called().count
+                        menu.performActionForItem(at: index)
+                        try? await Task.sleep(for: .milliseconds(100))
+                        await settle()
+                        check("Explain with Ask AI in the right-click menu explains the selection",
+                              called().count == before + 1 && called().last == "other" && lastPrompt(dir).contains("Late payments"),
+                              called().suffix(2).description)
+                    } else {
+                        check("the right-click menu on selected text has Explain with Ask AI", false,
+                              menu?.items.map(\.title).description ?? "no menu")
+                    }
+                    doc.pdfView.clearSelection()
+                } else {
+                    check("the lease has “Late payments”", false, String((text as String).prefix(120)))
+                }
+            }
+
             doc.askAI(.keyDates, fresh: true)
             await settle()
             doc.rotateFromMenu(by: 90)

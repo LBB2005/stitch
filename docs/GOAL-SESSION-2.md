@@ -721,3 +721,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   “Last Name”, and never the marker. Passed on its first run; mutation-checked: with whatsDone sending the value
   beside the label, the check FAILs. ai-flow 50 PASS / 1 SKIP (focus, window not key) / 0 FAIL. CLAUDE.md's
   ai-flow note lists it.
+- 6:07 ai-flow: Explain from the right-click menu, in the real window (it was unit-tested only). With "Late payments"
+  selected, the PDF view's menu for a right-click at the selection has "Explain with Ask AI" first; choosing it
+  asks once, about that passage. Passed first run; mutation-checked: with the item renamed, it FAILs (and lists
+  the menu: Look Up, Translate, Copy…). ai-flow 51 PASS / 1 SKIP / 0 FAIL. CLAUDE.md's ai-flow note lists it.
