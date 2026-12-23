@@ -159,3 +159,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   they're drawn, and a table still too wide is drawn in bands of columns, each with its header and a
   "columns 1–21" footer. Red: 480 of 480 cells cut at 160 columns, 180 numbers broken at 60; green, plus the
   CSV and pipeline suites; checked a rendered 60-column page by eye.
+- 2:14 Suspicion `resolveFieldName` (ambiguous short name): checked with a nested-field PDF. PDFKit reports full
+  names ("Buyer.Name", "Seller.Name") and duplicated pages share one field, so the short-name fallback never
+  meets two matches in practice. Closed, no change. The scan's list is now done; new reviewers started on the
+  engine code it covered lightly.
