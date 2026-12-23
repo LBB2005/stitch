@@ -700,3 +700,10 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   character uses its one-character selection's bounds, and one with no position at all is left out (that page
   has a box). AILigatureCoverTests red ("eow" and "ellow" leaked from under the box), green with the cover tests
   (10); its third test checks a line beside the box is still sent whole.
+- 6:00 Second review's other lower-risk note (output arriving more than 2 s after Claude Code exits): checked, no
+  code change. The continuation resumes once only (cleared under the lock); after a result line the parser ignores
+  everything (ended); and AIRunnerLateOutputTests (a streamed answer, then a child writing 4 s later) sees no
+  event after the answer is in. It passed on its first run, and it still passed with the line that detaches the
+  output handler removed: the mutant survived, so something else also stops late output (likely the runner
+  being freed once the run returns, which closes the pipe; not verified). It guards the behaviour, not that line.
+  Left: a read already in flight at the instant the 2 s grace ends, which no test can arrange.
