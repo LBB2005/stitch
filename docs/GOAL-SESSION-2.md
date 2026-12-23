@@ -725,3 +725,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   selected, the PDF view's menu for a right-click at the selection has "Explain with Ask AI" first; choosing it
   asks once, about that passage. Passed first run; mutation-checked: with the item renamed, it FAILs (and lists
   the menu: Look Up, Translate, Copy…). ai-flow 51 PASS / 1 SKIP / 0 FAIL. CLAUDE.md's ai-flow note lists it.
+- 6:09 Full suite: 611 tests, 0 failures (74 s). Rereading this stretch's diff turned up one slip of mine: splitting
+  comparisonSource left its doc comment above comparisonURL, run together with that one's own. Moved back
+  (comment only; builds).

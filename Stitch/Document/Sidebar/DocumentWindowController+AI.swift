@@ -432,8 +432,6 @@ extension DocumentWindowController {
         }?.goToCitedPage(number)
     }
 
-    /// The other PDF to send with `request`: the one it compares with, or, for a follow-up on a comparison, the
-    /// one that compared with. An open tab is read as its viewer shows it (with its password); a file otherwise.
     /// The other PDF a request compares with (nil for one that doesn't).
     private func comparisonURL(for request: AIAnalysis.Request) -> URL? {
         switch request {
@@ -449,6 +447,8 @@ extension DocumentWindowController {
         return documents?.windows.first { $0 !== self && AIState.sameFile($0.session.original, url) }
     }
 
+    /// The other PDF to send with `request`: the one it compares with, or, for a follow-up on a comparison, the
+    /// one that compared with. An open tab is read as its viewer shows it (with its password); a file otherwise.
     private func comparisonSource(for request: AIAnalysis.Request) -> ComparisonSource? {
         guard let url = comparisonURL(for: request) else { return nil }
         let title = url.deletingPathExtension().lastPathComponent
