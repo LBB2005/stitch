@@ -840,3 +840,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   a white box, so Ask AI won't send it" (and still asks for a selection when there's none). AIExplainCoveredTests
   red against a stub (1 failure), green with the Explain and analysis tests (21); ai-flow PASS 53 / SKIP 1 / FAIL 0.
 - 6:51 Final checks on f227172: full suite 630 tests, 0 failures (77 s); app-flow 24 PASS / 0 FAIL; ai-flow 53 PASS / 1 SKIP / 0 FAIL. Result numbers updated.
+- 6:52 Release rebuild on a800a17 (into build/DerivedData only): BUILD SUCCEEDED, hardened, only the two deprecated toolTip warnings from before the session.
