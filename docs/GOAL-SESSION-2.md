@@ -747,3 +747,15 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   3. (plausible, real) A white box added in the other PDF's tab now reaches a comparison with it in this tab
      (otherCoversChanged): the comparison shown isn't sent back with a follow-up, as for this tab's own boxes.
   AIReview3StateTests red (3 failures), green with the state tests (35). ai-flow 52 PASS / 1 SKIP / 0 FAIL.
+- 6:18 Third review, continued:
+  2. (plausible, real) A ticked box was listed by its label, and on many forms each option is its own box
+     ("Tobacco use: Yes"), so the label is the answer. Ticked boxes now go by page only ("a ticked box (p. 1)").
+  4. (minor) Fields and signatures on pages not being sent (chosen pages) were still listed, and a filled field
+     under a white box was named. Both left out now.
+  The list is built by AIPages.done (moved from the controller so a test reaches it). AIFilledInPagesTests red
+  against a stub (6 failures), green with the analysis tests (22); mutation-checked (boxes listed by label →
+  FAILs, "Tobacco" in the prompt). ai-flow 52 PASS / 1 SKIP / 0 FAIL, its form check now through AIPages.done.
+  Not fixed (minor): the list is built on the main thread by walking every page's annotations; comparing paths
+  now asks the disk (fileExists) on the main thread, which a compared file on an unmounted share could slow.
+  The reviewer also noted the ai-flow form check sets the value only in the viewer, so it can't catch a value
+  reaching the prompt through page text; true, it checks the <filled_in> list.

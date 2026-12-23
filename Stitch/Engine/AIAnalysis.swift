@@ -108,9 +108,11 @@ enum AIAnalysis {
             let page: Int
         }
         var fields: [Field] = []
+        /// Pages with ticked boxes: a box's label can be its answer ("Tobacco use: Yes"), so only where.
+        var ticked: [Int] = []
         var signatures: [Int] = []
         var initials: [Int] = []
-        var isEmpty: Bool { fields.isEmpty && signatures.isEmpty && initials.isEmpty }
+        var isEmpty: Bool { fields.isEmpty && ticked.isEmpty && signatures.isEmpty && initials.isEmpty }
     }
 
     /// The other PDF in a comparison.
@@ -183,6 +185,7 @@ enum AIAnalysis {
         let tellDone = request == .toDo && !done.isEmpty
         if tellDone {
             let lines = done.fields.map { "- “\(attribute($0.label))” (p. \($0.page))" }
+                + done.ticked.sorted().map { "- a ticked box (p. \($0))" }
                 + done.signatures.sorted().map { "- signature (p. \($0))" }
                 + done.initials.sorted().map { "- initials (p. \($0))" }
             prompt += """
@@ -191,7 +194,7 @@ enum AIAnalysis {
                 </filled_in>
 
                 """
-            notes.append("<filled_in> lists form fields the reader has already filled in on this copy and where they have already signed or initialed: treat those as already done, not as things left to do.")
+            notes.append("<filled_in> lists form fields the reader has already filled in on this copy, pages where they ticked boxes, and where they have already signed or initialed: treat those as already done, not as things left to do.")
         }
         prompt += """
             \(notes.isEmpty ? "" : notes.joined(separator: "\n") + "\n")

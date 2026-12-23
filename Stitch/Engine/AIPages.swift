@@ -90,6 +90,44 @@ enum AIPages {
         return kept
     }
 
+    /// What's done on this copy, for What to do: the labels of text and choice fields filled in (never their
+    /// values), the pages with ticked boxes (a box's label can be its answer, "Tobacco use: Yes"), and the pages
+    /// with a signature or initials placed. Only the pages being sent (`only`: display numbers from 1, nil for
+    /// all), and nothing under a white box. Pages as the viewer numbers them.
+    static func done(in document: PDFDocument, overlays: [Overlay], covers: [Int: [CGRect]], only: Set<Int>?) -> AIAnalysis.Done {
+        var done = AIAnalysis.Done()
+        var ticked = Set<Int>()
+        for i in 0..<document.pageCount where only?.contains(i + 1) ?? true {
+            guard let page = document.page(at: i) else { continue }
+            let hidden = covers[i] ?? []
+            var seen = Set<String>()
+            for a in page.annotations where FormBridge.isWidget(a) {
+                guard !hidden.contains(where: { $0.contains(CGPoint(x: a.bounds.midX, y: a.bounds.midY)) }) else { continue }
+                switch a.widgetFieldType {
+                case .text, .choice:
+                    guard !(a.widgetStringValue ?? "").isEmpty else { continue }
+                    let tip = a.toolTip ?? ""
+                    let label = (tip.isEmpty ? (a.fieldName ?? "").replacingOccurrences(of: "_", with: " ") : tip)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !label.isEmpty, done.fields.count < 200, seen.insert(label).inserted else { continue }
+                    done.fields.append(AIAnalysis.Done.Field(label: String(label.prefix(80)), page: i + 1))
+                case .button:
+                    if a.buttonWidgetState == .onState,
+                       a.widgetControlType == .checkBoxControl || a.widgetControlType == .radioButtonControl {
+                        ticked.insert(i + 1)
+                    }
+                default:
+                    break
+                }
+            }
+        }
+        done.ticked = ticked.sorted()
+        let sent = { (page: Int) in only?.contains(page + 1) ?? true }
+        done.signatures = Set(overlays.compactMap { if case .signature = $0.kind, sent($0.page) { $0.page + 1 } else { nil } }).sorted()
+        done.initials = Set(overlays.compactMap { if case .initials = $0.kind, sent($0.page) { $0.page + 1 } else { nil } }).sorted()
+        return done
+    }
+
     /// The white text boxes on each page (0-based, as the viewer numbers them): Save redacts what's under them.
     nonisolated static func covers(in overlays: [Overlay]) -> [Int: [CGRect]] {
         overlays.reduce(into: [:]) { covers, overlay in
