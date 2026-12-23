@@ -389,3 +389,16 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 3:54 Full test run at the end of the back-end phase: 452 tests, 0 failures (64 s).
 - 3:55 Release build (the configuration install.sh ships) built into build/DerivedData only, /Applications not
   touched: BUILD SUCCEEDED with no warnings in Stitch's own files.
+
+## Phase 3: Ask AI (uses the person's own Claude Code CLI), 3:56 to 7:00
+
+- 3:56 Back-end work ended at 3:55 (Release build check); 3:55 on is counted here (rereading the AI code). Found
+  in that reread: Stop then the same button again let the first run's late finish mark the new run Stopped.
+  Fixing with a per-run id before the code goes in.
+- 3:58 Ask AI wired in: the sidebar's ⌘7 panel (sparkles), with AIAnalysis (prompt, page budget, stream parsing,
+  page citations), AIRunner (runs claude -p with no tools, MCP, settings, slash commands or saved session, in
+  one empty folder, prompt on stdin; timeout, idle timeout, Stop), the panel (Summarize, Key dates, What to
+  do, Fine print, Explain the selected text, a question box; "(p. N)" goes to that page; "What was sent"),
+  and the document-ai demo screen. Tests are new with the feature (fake CLIs for the runner): AIAnalysis 16,
+  AIRunner 7, answer text 4. Fixed while wiring: a Swift 6 isolation error in the cancel test; bullets show
+  as • (red, then green); "Clauses to check" cut off in the 2-column grid, now "Fine print". 69 + 4 green.

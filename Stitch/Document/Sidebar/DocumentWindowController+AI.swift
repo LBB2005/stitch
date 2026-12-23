@@ -1,0 +1,151 @@
+import AppKit
+import PDFKit
+
+/// The Ask AI panel's state: what was asked, the answer as it streams in, and what was sent.
+struct AIState {
+    enum Phase: Equatable {
+        case idle
+        /// Reading the pages, then waiting for the first words.
+        case running
+        case done
+        /// Stopped with Stop: whatever had come in stays.
+        case stopped
+        case failed(String)
+    }
+
+    var phase: Phase = .idle
+    var request: AIAnalysis.Request?
+    var answer = ""
+    var question = ""
+    var sent: AIAnalysis.Prepared?
+    /// Claude Code isn't installed where Stitch looks.
+    var cliMissing = false
+    /// Pages in the document when the answer was asked for, so citations past the end aren't links.
+    var pageCount = 0
+    /// Which run the panel is showing. A run that was stopped or replaced may still be finishing; it only
+    /// touches the panel while this is still its id (asking the same thing again must not be undone by it).
+    var runID = UUID()
+
+    var isRunning: Bool { phase == .running }
+}
+
+/// Ask AI: the PDF's text goes to the person's own Claude Code (the `claude` tool), only when they ask.
+extension DocumentWindowController {
+    /// An empty folder the tool runs in, the same one every time: no project's files or settings are near it,
+    /// and Claude Code keeps no per-folder state for a new folder each run.
+    nonisolated static var aiFolder: URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("StitchAI", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    func askAI(_ request: AIAnalysis.Request) {
+        guard !ui.ai.isRunning || ui.ai.request != request else { return }
+        guard !refusedWhilePagesPending() else { return }
+        guard let cli = AIAnalysis.findCLI() else {
+            ui.ai.cliMissing = true
+            return
+        }
+        guard let document = pdfView.document else { return }
+        // The viewer's own file, read again off the main thread; a document with no file is read here.
+        let url = document.documentURL
+        let inMemory = url == nil ? (0..<document.pageCount).map {
+            AIAnalysis.Page(number: $0 + 1, text: document.page(at: $0)?.string ?? "")
+        } : nil
+        ui.ai.cliMissing = false
+        aiTask?.cancel()
+        let run = UUID()
+        ui.ai.runID = run
+        ui.ai.request = request
+        ui.ai.answer = ""
+        ui.ai.sent = nil
+        ui.ai.phase = .running
+        ui.ai.pageCount = document.pageCount
+        let password = session.password
+        let title = session.original.deletingPathExtension().lastPathComponent
+        let folder = Self.aiFolder
+        let environment = AIRunner.environment(base: ProcessInfo.processInfo.environment, cli: cli,
+                                               home: FileManager.default.homeDirectoryForCurrentUser)
+        aiTask = Task { [weak self] in
+            // The pages as the viewer shows them (rearranged, edited), read off the main thread.
+            let prepared = await Task.detached(priority: .userInitiated) {
+                AIAnalysis.prepare(request, title: title,
+                                   pages: inMemory ?? url.map { Self.aiPages(url: $0, password: password) } ?? [])
+            }.value
+            guard let self, !Task.isCancelled, ui.ai.runID == run else { return }
+            ui.ai.sent = prepared
+            guard !prepared.sentPages.isEmpty else {
+                ui.ai.phase = .failed("This PDF has no text to read. If it's a scan, turn on “Make scans searchable” and combine it again, then ask.")
+                return
+            }
+            let (stream, events) = AsyncStream.makeStream(of: AIAnalysis.Event.self)
+            async let outcome = Self.runAI(cli: cli, prompt: prepared.prompt, folder: folder, environment: environment,
+                                           events: events)
+            for await event in stream {
+                guard !Task.isCancelled, ui.ai.runID == run else { break }
+                if case .text(let piece) = event { ui.ai.answer += piece }
+            }
+            let result = await outcome
+            guard ui.ai.runID == run, ui.ai.phase == .running else { return }
+            switch result {
+            case .success(let whole):
+                if !whole.isEmpty { ui.ai.answer = whole }
+                ui.ai.phase = .done
+            case .failure(let error) where error is CancellationError:
+                ui.ai.phase = .stopped
+            case .failure(let error):
+                ui.ai.phase = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    func stopAI() {
+        guard ui.ai.isRunning else { return }
+        aiTask?.cancel()
+        ui.ai.phase = .stopped
+    }
+
+    /// Explains the text selected in the PDF.
+    func explainSelection() {
+        let text = (pdfView.currentSelection?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return showToast("Select some text in the PDF first, then click Explain") }
+        askAI(.explain(String(text.prefix(4_000))))
+    }
+
+    func askAIQuestion() {
+        let question = ui.ai.question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty else { return }
+        askAI(.ask(question))
+    }
+
+    /// A "(p. N)" in the answer: N is a page as the viewer numbers them.
+    func goToCitedPage(_ number: Int) {
+        guard number >= 1, number <= (pdfView.document?.pageCount ?? 0) else { return }
+        goToPage(number - 1)
+    }
+
+    func copyAIAnswer() {
+        guard !ui.ai.answer.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(ui.ai.answer, forType: .string)
+        showToast("Copied")
+    }
+
+    nonisolated static func aiPages(url: URL, password: String?) -> [AIAnalysis.Page] {
+        guard let doc = PDFDocument(url: url) else { return [] }
+        if doc.isLocked, let password { doc.unlock(withPassword: password) }
+        return (0..<doc.pageCount).map { i in AIAnalysis.Page(number: i + 1, text: doc.page(at: i)?.string ?? "") }
+    }
+
+    nonisolated private static func runAI(cli: URL, prompt: String, folder: URL, environment: [String: String],
+                                          events: AsyncStream<AIAnalysis.Event>.Continuation) async -> Result<String, Error> {
+        defer { events.finish() }
+        do {
+            let answer = try await AIRunner.run(cli: cli, arguments: AIAnalysis.arguments(), prompt: prompt, in: folder,
+                                                environment: environment) { events.yield($0) }
+            return .success(answer)
+        } catch {
+            return .failure(error)
+        }
+    }
+}

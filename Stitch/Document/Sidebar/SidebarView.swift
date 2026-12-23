@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The sidebar's panels, in rail order.
 enum SidebarPanel: String, CaseIterable, Identifiable {
-    case pages, todo, sign, myInfo, history, find, combine
+    case pages, todo, sign, myInfo, history, find, combine, ai
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum SidebarPanel: String, CaseIterable, Identifiable {
         case .history: "History"
         case .find: "Find"
         case .combine: "Combine"
+        case .ai: "Ask AI"
         }
     }
 
@@ -27,10 +28,11 @@ enum SidebarPanel: String, CaseIterable, Identifiable {
         case .history: "clock.arrow.circlepath"
         case .find: "magnifyingglass"
         case .combine: "arrow.triangle.merge"
+        case .ai: "sparkles"
         }
     }
 
-    /// ⌘1…⌘5, ⌘F, ⌘6.
+    /// ⌘1…⌘5, ⌘F, ⌘6, ⌘7.
     var key: KeyEquivalent {
         switch self {
         case .pages: "1"
@@ -40,6 +42,7 @@ enum SidebarPanel: String, CaseIterable, Identifiable {
         case .history: "5"
         case .find: "f"
         case .combine: "6"
+        case .ai: "7"
         }
     }
 
@@ -85,6 +88,7 @@ struct SidebarView: View {
         case .history: HistoryPanel(controller: controller)
         case .find: FindPanel(controller: controller)
         case .combine: CombinePanel(controller: controller, job: controller.combine)
+        case .ai: AIPanel(controller: controller)
         }
     }
 }

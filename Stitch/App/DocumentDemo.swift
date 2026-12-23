@@ -11,7 +11,7 @@ import PDFKit
 @MainActor
 enum DocumentDemo {
     static let screens: Set<String> = ["app", "app-merge", "app-search", "app-flow", "document-rename", "document", "document-pages-wide", "document-pages-edit", "document-todo", "document-sign", "document-myinfo", "document-history", "document-combine",
-                                       "document-find", "document-folded", "form", "appsettings",
+                                       "document-find", "document-ai", "document-folded", "form", "appsettings",
                                        "appsettings-signatures", "appsettings-yourinfo",
                                        "welcome", "welcome-flow", "welcome-defaultApp", "welcome-info", "welcome-signature", "welcome-menuBar"]
 
@@ -211,6 +211,22 @@ enum DocumentDemo {
                 doc.showPanel(.find)
                 doc.ui.find.query = "notice"
                 doc.findChanged()
+            case "document-ai":
+                doc.showPanel(.ai)
+                let pages = doc.pdfView.document?.pageCount ?? 1
+                doc.ui.ai.request = .keyDates
+                doc.ui.ai.pageCount = pages
+                doc.ui.ai.answer = """
+                    Here are the dates in this document, in order:
+
+                    - March 1, 2027: the lease starts (p. 1).
+                    - The 1st of each month: rent of $1,200 is due; a $75 late fee applies after the 5th (p. 1).
+                    - December 31, 2027: last day to give 60 days' written notice if you don't want it to renew (p. \(min(2, pages))).
+                    - February 29, 2028: the lease ends, then renews month to month unless notice was given (p. \(min(2, pages))).
+                    """
+                doc.ui.ai.sent = AIAnalysis.Prepared(prompt: "", sentPages: Array(1...pages), emptyPages: [], cutPages: [],
+                                                     characters: 18_204)
+                doc.ui.ai.phase = .done
             case "document-pages-edit":
                 doc.showPanel(.pages)
                 doc.setEditingPages(true)

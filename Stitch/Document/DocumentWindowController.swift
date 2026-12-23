@@ -60,6 +60,8 @@ final class DocumentUI {
     /// Locks the panels again when the grace period ends.
     @ObservationIgnored var relock: Task<Void, Never>?
     var find = FindState()
+    /// The Ask AI panel.
+    var ai = AIState()
     /// Form fields typed into directly (PDFKit's own editing; not undo steps).
     var typedFields = 0
     var hasFormFields = false
@@ -127,6 +129,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     /// The overlays as the thumbnails last saw them, to redraw only pages that changed.
     var thumbnailOverlays: [Overlay] = []
     var findTask: Task<Void, Never>?
+    /// The Ask AI request in progress.
+    var aiTask: Task<Void, Never>?
     /// Form fields Fill My Info (or a dropped detail) set, so History doesn't count them as typed.
     var filledFields: Set<String> = []
     /// The Combine panel's merge or convert, made when first used.
@@ -850,6 +854,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         if let formObserver { NotificationCenter.default.removeObserver(formObserver) }
         if let pageObserver { NotificationCenter.default.removeObserver(pageObserver) }
         findTask?.cancel()
+        aiTask?.cancel()
         // The SwiftUI content and toolbar hold this controller; let go of them so the tab is freed.
         toolbarDelegate?.invalidate()
         window?.toolbar = nil
