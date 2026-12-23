@@ -88,8 +88,12 @@ enum SaveCopy {
         if !r.formValues.isEmpty {
             let names = (try? doc.fields().map(\.name)) ?? []
             for (name, value) in r.formValues.sorted(by: { $0.key < $1.key }) {
-                guard let target = resolveFieldName(name, in: names) else { continue }
-                try doc.setField(target, to: value)
+                if let target = resolveFieldName(name, in: names) {
+                    try doc.setField(target, to: value)
+                } else {
+                    // MuPDF's list cuts names at 255 bytes; set by the full name, and skip a field that isn't there.
+                    do { try doc.setField(name, to: value) } catch MuPDFDocument.Failure.fieldNotFound {}
+                }
             }
         }
         try StampRenderer.apply(r.overlays, to: doc, workDir: r.workDir)

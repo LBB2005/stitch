@@ -361,3 +361,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   pieces) in PDFKit, Preview and the saved copy; MuPDF ignored it, so Stitch's own reads looked right. The shim
   now counts those Q's and puts a q in front for each. Red: signature drawn exactly (200, 300) away (0 dark
   pixels in place, 189 there); green for one, two and mixed stray Q's, plus 22 stamp/move/save classes (112).
+- 3:43 D2: a form field whose name is over 255 bytes (deeply nested, or a 90-character CJK name) was silently left
+  empty in the saved copy: MuPDF's field list cuts names at 255 bytes, so the name matched nothing. When the
+  list doesn't match, Save now sets the field by its full name, and still skips a field that isn't there. Red:
+  both long fields empty; green, plus form, save, signing and security tests (47).
