@@ -44,6 +44,25 @@ enum OutputNaming {
         return candidate(n)
     }
 
+    /// Moves a finished file from the work folder into `folder` under the first free name (`Photo`, `Photo (2)`…).
+    /// The move itself refuses to replace a file, so a name another job took after it looked free is skipped.
+    static func moveIntoPlace(_ file: URL, in folder: URL, base: String, ext: String,
+                              taken: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) throws -> URL {
+        var lastError: Error?
+        for n in 1...10_000 {
+            let name = n == 1 ? base : "\(base) (\(n))"
+            let dest = folder.appendingPathComponent("\(name).\(ext)")
+            if taken(dest) { continue }
+            do {
+                try FileManager.default.moveItem(at: file, to: dest)
+                return dest
+            } catch let error as CocoaError where error.code == .fileWriteFileExists {
+                lastError = error
+            }
+        }
+        throw lastError ?? CocoaError(.fileWriteFileExists)
+    }
+
     /// The name of an extract: `Lease (page 3)`, `Lease (pages 3–5)` for a run, `Lease (2 pages)` otherwise.
     /// `displayPages` are 0-based.
     static func extractBaseName(original: URL, displayPages: [Int]) -> String {

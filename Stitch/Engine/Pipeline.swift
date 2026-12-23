@@ -99,9 +99,8 @@ enum Pipeline {
         let merged = workDir.appendingPathComponent("merged-\(UUID().uuidString).pdf")
         let outline = try PDFTools.assemble(pages, sources: sources, to: merged)
         let final = try finalizePDF(merged, outline: outline, options: options, workDir: workDir, progress: progress)
-        let dest = OutputNaming.uniqueURL(in: options.folder, base: options.baseName, ext: "pdf")
         try Task.checkCancellation()
-        try FileManager.default.moveItem(at: final.url, to: dest)
+        let dest = try OutputNaming.moveIntoPlace(final.url, in: options.folder, base: options.baseName, ext: "pdf")
 
         let fileCount = Set(pages.map(\.fileID)).count
         var result = JobResult(title: fileCount == 1 ? "Saved 1 file as PDF" : "Merged \(fileCount) files",
@@ -124,10 +123,13 @@ enum Pipeline {
                 try Task.checkCancellation()
                 progress(JobProgress(message: "Converting \(file.name)…", fraction: Double(n) / Double(images.count)))
                 let base = images.count == 1 ? options.baseName : file.baseName
-                let dest = OutputNaming.uniqueURL(in: folder, base: base, ext: "jpg")
+                // Written aside and moved into place: writing straight to the chosen name would replace a file
+                // another job (the menu bar and Combine can run at once) put there in the meantime.
+                let temp = FileManager.default.temporaryDirectory.appendingPathComponent("stitch-\(UUID().uuidString).jpg")
+                defer { try? FileManager.default.removeItem(at: temp) }
+                try ImageConverter.writeJPEG(from: file.url, to: temp, stripLocation: options.stripLocation)
                 try Task.checkCancellation()
-                try ImageConverter.writeJPEG(from: file.url, to: dest, stripLocation: options.stripLocation)
-                outputs.append(dest)
+                outputs.append(try OutputNaming.moveIntoPlace(temp, in: folder, base: base, ext: "jpg"))
             }
         } catch is CancellationError {
             discard(outputs, folder: folder, options: options)
@@ -151,9 +153,8 @@ enum Pipeline {
             let temp = workDir.appendingPathComponent("images-\(UUID().uuidString).pdf")
             try ImageConverter.writePDF(images: images.map(\.url), to: temp)
             let final = try finalizePDF(temp, outline: [], options: options, workDir: workDir, progress: progress)
-            let dest = OutputNaming.uniqueURL(in: options.folder, base: options.baseName, ext: "pdf")
             try Task.checkCancellation()
-            try FileManager.default.moveItem(at: final.url, to: dest)
+            let dest = try OutputNaming.moveIntoPlace(final.url, in: options.folder, base: options.baseName, ext: "pdf")
             var result = JobResult(title: images.count == 1 ? "Converted 1 image" : "Combined \(images.count) images",
                                    outputs: [dest], pageCount: final.pages, bytes: PDFTools.size(dest))
             result.searchable = final.searchable
@@ -173,10 +174,8 @@ enum Pipeline {
                 try ImageConverter.writePDF(images: [file.url], to: temp)
                 let final = try finalizePDF(temp, outline: [], options: options, workDir: workDir) { _ in }
                 searchable = searchable && final.searchable
-                let dest = OutputNaming.uniqueURL(in: folder, base: file.baseName, ext: "pdf")
                 try Task.checkCancellation()
-                try FileManager.default.moveItem(at: final.url, to: dest)
-                outputs.append(dest)
+                outputs.append(try OutputNaming.moveIntoPlace(final.url, in: folder, base: file.baseName, ext: "pdf"))
             }
         } catch is CancellationError {
             discard(outputs, folder: folder, options: options)

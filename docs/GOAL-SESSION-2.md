@@ -129,3 +129,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   the tab down under the save (deleting the work folder it reads). A close during a save now waits for it,
   then closes, or asks if something is still unsaved; Don't Save chosen during a save waits too. Red: the
   question sheet appeared mid-save and the tab stayed open; green in 0.3 s, copy written, tab closed.
+- 2:01 L18: JPEG output was written straight to the name `uniqueURL` chose (ImageIO replaces a file), so two jobs
+  at once could overwrite one output. JPEGs are now written aside, and every output (JPEG and PDF) goes in via
+  `OutputNaming.moveIntoPlace`, whose move refuses to replace and moves on to "(2)". Red by reading (the race
+  needs the new seam); 33 engine/pipeline tests pass, including a name taken after it looked free.
+- 2:01 Suspicion "TextLayout pitch can be 0 or negative": closed by F3 (only gaps over half the font size count).
