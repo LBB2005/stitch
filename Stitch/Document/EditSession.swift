@@ -101,9 +101,14 @@ final class EditSession {
         original = url
     }
 
+    /// The original file's identity when it was opened: Save never replaces it, even after Finder moves it and
+    /// `original` still names its old place.
+    private(set) var originalID: SaveCopy.FileID?
+
     /// Opens `url` for editing. Throws `MuPDFDocument.Failure.needsPassword` / `.wrongPassword`.
     init(original: URL, password: String?) throws {
         self.original = original
+        self.originalID = SaveCopy.FileID.of(original.resolvingSymlinksInPath())
         self.password = password
         let dir = try Workspace.makeJobDir()
         // An APFS clone: instant, and neither the viewer nor MuPDF (which reads lazily) holds the original open,
@@ -626,22 +631,23 @@ final class EditSession {
     // MARK: saving
 
     func saveRequest(fallbackFolder: URL, exactDestination: URL? = nil, flatten: Bool = false,
-                     protected: [URL] = []) -> SaveCopy.Request {
+                     protected: [URL] = [], protectedIDs: [SaveCopy.FileID] = []) -> SaveCopy.Request {
         SaveCopy.Request(original: original, source: snapshot, password: password, textEdits: textEdits, moves: moves, plan: plan,
                          formValues: formValues,
                          overlays: overlays, flatten: flatten, previousCopy: exactDestination == nil ? savedCopy : nil,
                          previousCopyID: exactDestination == nil ? savedCopyID : nil,
-                         exactDestination: exactDestination, protected: protected, fallbackFolder: fallbackFolder,
+                         exactDestination: exactDestination, protected: protected,
+                         protectedIDs: [originalID].compactMap { $0 } + protectedIDs, fallbackFolder: fallbackFolder,
                          workDir: workDir)
     }
 
     /// A request that writes only these pages (slot ids, in display order) to `destination`: the text edits, moves,
     /// form values and password carry over, and so do the overlays on those pages, remapped to the new page numbers.
     func extractRequest(_ ids: Set<UUID>, formValues values: [String: String], to destination: URL,
-                        protected: [URL] = []) -> SaveCopy.Request {
+                        protected: [URL] = [], protectedIDs: [SaveCopy.FileID] = []) -> SaveCopy.Request {
         let subset = plan.subset(ids)
         var request = saveRequest(fallbackFolder: destination.deletingLastPathComponent(), exactDestination: destination,
-                                  protected: protected)
+                                  protected: protected, protectedIDs: protectedIDs)
         request.plan = subset
         request.neverReplace = true
         request.formValues = values

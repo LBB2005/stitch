@@ -33,6 +33,9 @@ enum SaveCopy {
         var neverReplace = false
         /// Files that must never be written either: the originals of other open tabs.
         var protected: [URL] = []
+        /// The identities of the original and those files, taken when they were opened: they still match after
+        /// Finder moves a file and its path above goes stale.
+        var protectedIDs: [FileID] = []
         var fallbackFolder: URL
         var workDir: URL
     }
@@ -100,7 +103,11 @@ enum SaveCopy {
         let built = try render(r)
         defer { try? FileManager.default.removeItem(at: built) }
         let untouchable = [r.original] + r.protected
-        func isOriginal(_ url: URL) -> Bool { untouchable.contains { sameFile($0, url) } }
+        func isOriginal(_ url: URL) -> Bool {
+            if untouchable.contains(where: { sameFile($0, url) }) { return true }
+            guard let id = FileID.of(url.standardizedFileURL.resolvingSymlinksInPath()) else { return false }
+            return r.protectedIDs.contains(id)
+        }
 
         if let exact = r.exactDestination {
             guard !isOriginal(exact) else { throw Failure.wouldReplaceOriginal }

@@ -660,8 +660,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         pdfView.commitEditing()
         captureForm()
         ui.isSaving = true
-        let others = documents?.windows.filter { $0 !== self }.map(\.session.original) ?? []
-        let request = session.saveRequest(fallbackFolder: prefs.saveFolder, exactDestination: exact, protected: others)
+        let others = documents?.windows.filter { $0 !== self }.map(\.session) ?? []
+        let request = session.saveRequest(fallbackFolder: prefs.saveFolder, exactDestination: exact,
+                                          protected: others.map(\.original), protectedIDs: others.compactMap(\.originalID))
         // Editing goes on while the copy is written: only what the request holds is saved.
         let point = session.savePoint
         Task {
@@ -701,9 +702,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         let folder = prefs.saveFolder
         let base = OutputNaming.extractBaseName(original: session.original, displayPages: chosen)
         let destination = OutputNaming.uniqueURL(in: folder, base: base, ext: "pdf")
-        let others = documents?.windows.filter { $0 !== self }.map(\.session.original) ?? []
+        let others = documents?.windows.filter { $0 !== self }.map(\.session) ?? []
         let request = session.extractRequest(Set(chosen.map { session.plan.slots[$0].id }), formValues: values,
-                                             to: destination, protected: others)
+                                             to: destination, protected: others.map(\.original),
+                                             protectedIDs: others.compactMap(\.originalID))
         Task {
             let result = await Task.detached(priority: .userInitiated) { Result { try SaveCopy.run(request) } }.value
             isExtracting = false

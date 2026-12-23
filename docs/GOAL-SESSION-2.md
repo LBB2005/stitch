@@ -314,3 +314,11 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 3:15 Found by reading AutoFill: a form with one "Address" box and no City, State, ZIP or line-2 boxes got only
   your street from Fill My Info. With none of those boxes on the form, the address box now gets the whole
   one-line address. Red: street only; green, plus AutoFill, SignEdit and sidebar tests (39).
+- 3:20 Reviewer C (fresh hunt over SaveCopy, OutputNaming, SmartOrder, TextLayout, FontMatcher, PagePlan,
+  FindReplace, HistoryLog, CSV, Office and FormBridge) found 7, each reproduced. Report:
+  /private/tmp/claude-501/s/215752541522/scratchpad/hunt-c/REPORT.md. Nothing found in OutputNaming, SmartOrder,
+  PagePlan, HistoryLog or OfficeConverter.
+- 3:20 C4: Save Copy As could replace the original once Finder had moved it while its tab was open: the guard
+  compared paths against the place the tab opened. The original's file identity is now taken at open (and
+  other tabs' too), and a save onto a file with that identity is refused. Red: no error, original overwritten
+  (16820 vs 10630 bytes); green, plus 15 saving-related classes (116 tests).
