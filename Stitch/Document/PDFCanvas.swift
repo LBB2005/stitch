@@ -64,6 +64,8 @@ final class StitchPDFView: PDFView {
     var editsHeld: () -> Bool = { false }
     /// Something was refused because of `editsHeld`.
     var onHeld: (() -> Void)?
+    /// "Explain with Ask AI" in the right-click menu on selected text.
+    var onExplainSelection: (() -> Void)?
 
     /// Where the person last clicked on a page, for placing signatures "where you last clicked".
     private(set) var lastClick: (page: Int, point: CGPoint, time: Date)?
@@ -390,6 +392,21 @@ final class StitchPDFView: PDFView {
     }
 
     // MARK: mouse
+
+    /// PDFKit's menu, with "Explain with Ask AI" first when text is selected.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event) ?? NSMenu()
+        let selected = (currentSelection?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !selected.isEmpty, onExplainSelection != nil else { return menu }
+        let item = NSMenuItem(title: "Explain with Ask AI", action: #selector(explainFromMenu(_:)), keyEquivalent: "")
+        item.target = self
+        item.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+        menu.insertItem(item, at: 0)
+        menu.insertItem(.separator(), at: 1)
+        return menu
+    }
+
+    @objc private func explainFromMenu(_ sender: Any?) { onExplainSelection?() }
 
     override func mouseDown(with event: NSEvent) {
         if let editor { editor.commit() }

@@ -457,3 +457,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   latest working copy (display order), and an edit makes the answer shown stale and drops kept answers; a stale
   answer is never kept. AIEditedTextTests (a real window, a real text edit) red for both reasons ("Rent page 1"
   read after editing to "Rent is 1500 dollars"; the kept answer reused), then green, plus the AI suites (20).
+- 4:24 Right-click selected text in the PDF: "Explain with Ask AI" comes first in PDFKit's menu, opens the panel
+  and explains that text; with nothing selected it isn't offered. ExplainMenuTests (PDFKit's own menu, built in a
+  real window) red (the menu had only PDFKit's zoom and display items), then green (2). Not right-clicked in the
+  real app: a context menu would take the screen from Liam (background control can't open one), so this one is
+  covered by the test only. The panel's Explain button, which this calls, was checked in the app earlier.
