@@ -313,15 +313,21 @@ private struct YourInfoSettings: View {
                 }
                 .formStyle(.grouped)
                 .onChange(of: draft) { _, _ in saved = false }
-                .safeAreaInset(edge: .bottom) {
-                    HStack {
-                        Spacer()
-                        if !saved { Text("Saves when you close Settings").font(.caption).foregroundStyle(.secondary) }
-                        Button("Save") { save() }
-                        .keyboardShortcut("s")
-                        .disabled(saved)
+                // A bar of its own: without one the form's text scrolled visibly behind the Save button.
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    VStack(spacing: 0) {
+                        Divider()
+                        HStack {
+                            Spacer()
+                            if !saved { Text("Saves when you close Settings").font(.caption).foregroundStyle(.secondary) }
+                            Button("Save") { save() }
+                            .keyboardShortcut("s")
+                            .disabled(saved)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 10)
                     }
-                    .padding(.top, 8)
+                    .background(.bar)
                 }
             } else {
                 VStack(spacing: 12) {

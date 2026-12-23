@@ -81,3 +81,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   Rows now have the fill as a VoiceOver action and a right-click menu (Sign/Date, Show on Page). Checked by
   build only: SwiftUI builds its accessibility tree only for a running assistive app, so neither a unit test
   nor the background tools can read it, and a background right-click isn't allowed. Liam can try a right-click.
+- 1:40 Found in the app: Settings → Your Info's Save button sat over the scrolling form with nothing behind
+  it, so the form's text ran under it. It has its own bar now (divider + bar material), like Pages' action
+  bar. Checked with `scripts/winshot.sh appsettings-yourinfo` light and dark (layout only; no unit test).
