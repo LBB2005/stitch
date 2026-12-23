@@ -54,6 +54,8 @@ final class AppModel {
     /// completion are ignored and can't touch the screen of the job that runs now.
     @ObservationIgnored private var jobID: UUID?
     @ObservationIgnored private var workDir: URL?
+    /// The last run's folder, kept while its over-limit result can still be split.
+    @ObservationIgnored private var keptRunDir: URL?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
 
     init(prefs: Preferences) {
@@ -324,13 +326,18 @@ final class AppModel {
 
     func merge() {
         let pages = arrangement.pages
-        guard !pages.isEmpty, let work = ensureWorkDir() else { return }
+        guard !pages.isEmpty, let work = makeRunDir() else { return }
         let sources = prepared, options = jobOptions()
         let skippedNames = orderedFiles.compactMap { skipped[$0.id] }
         run(message: "Merging…") { progress in
-            try Pipeline.merge(pages: pages, sources: sources, options: options, workDir: work,
-                               skipped: skippedNames, progress: progress)
-        } done: { [weak self] in self?.finish($0) }
+            do {
+                return try Pipeline.merge(pages: pages, sources: sources, options: options, workDir: work,
+                                          skipped: skippedNames, progress: progress)
+            } catch {
+                Workspace.remove(work)
+                throw error
+            }
+        } done: { [weak self] in self?.finishRun($0, in: work) }
     }
 
     // MARK: arrange
@@ -393,11 +400,16 @@ final class AppModel {
     }
 
     func convertToPDF() {
-        guard canConvertToPDF, screen == .home, let work = ensureWorkDir() else { return }
+        guard canConvertToPDF, screen == .home, let work = makeRunDir() else { return }
         let files = orderedFiles, options = jobOptions(), combine = prefs.combineImages
         run(message: "Converting…") { progress in
-            try Pipeline.convertToPDF(files, combine: combine, options: options, workDir: work, progress: progress)
-        } done: { [weak self] in self?.finish($0) }
+            do {
+                return try Pipeline.convertToPDF(files, combine: combine, options: options, workDir: work, progress: progress)
+            } catch {
+                Workspace.remove(work)
+                throw error
+            }
+        } done: { [weak self] in self?.finishRun($0, in: work) }
     }
 
     func splitIntoParts() {
@@ -407,6 +419,9 @@ final class AppModel {
         } done: { [weak self] value in
             var value = value
             value.note = [value.note, "Full-quality copy kept as \(original.lastPathComponent)"].compactMap { $0 }.joined(separator: "\n")
+            // Split was what the over-limit copy was kept for.
+            Workspace.remove(self?.keptRunDir)
+            self?.keptRunDir = nil
             self?.finish(value)
         }
     }
@@ -417,6 +432,32 @@ final class AppModel {
         JobOptions(ocr: prefs.ocr, shrink: prefs.shrink, targetBytes: prefs.targetBytes,
                    stripLocation: prefs.stripLocation, folder: destination,
                    baseName: OutputNaming.baseName(of: outputName))
+    }
+
+    /// The session's work folder, where prepared files stay until Start Over.
+    var workFolder: URL? { workDir }
+
+    /// A folder of its own for one run's in-between files (merged, OCR'd, shrunk copies), so they go when the run
+    /// is over instead of piling up in the work folder until Start Over. Nil while a job is running (it wouldn't start).
+    private func makeRunDir() -> URL? {
+        guard screen != .working, let work = ensureWorkDir() else { return nil }
+        Workspace.remove(keptRunDir)
+        keptRunDir = nil
+        let dir = work.appendingPathComponent("run-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            return dir
+        } catch {
+            fail(message: "Couldn't create a temporary folder: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// The run is over and its output is in place: its folder goes, unless the result is over the size limit,
+    /// since Split reads the best copy from there.
+    private func finishRun(_ value: JobResult, in dir: URL) {
+        if value.overLimit != nil { keptRunDir = dir } else { Workspace.remove(dir) }
+        finish(value)
     }
 
     private func ensureWorkDir() -> URL? {
@@ -514,6 +555,7 @@ final class AppModel {
         oneOffFolder = nil
         Workspace.remove(workDir)
         workDir = nil
+        keptRunDir = nil
         Task { await ThumbnailStore.shared.reset() }
         go(.home, forward: false)
     }

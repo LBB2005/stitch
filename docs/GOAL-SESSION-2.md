@@ -134,3 +134,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   `OutputNaming.moveIntoPlace`, whose move refuses to replace and moves on to "(2)". Red by reading (the race
   needs the new seam); 33 engine/pipeline tests pass, including a name taken after it looked free.
 - 2:01 Suspicion "TextLayout pitch can be 0 or negative": closed by F3 (only gaps over half the font size count).
+- 2:04 L23 (part 1): every menu bar run's merged/OCR'd/shrunk/bookmarked copies stayed in one work folder until
+  Start Over or Quit. Merge and Convert to PDF now get a run folder each, removed when the run ends (or fails);
+  an over-limit result keeps its folder until Split uses it or the next run starts. Red: three merges left three
+  `merged-…` copies; green, and a model-level over-limit → Split test passes. 11 menu bar model tests pass.
