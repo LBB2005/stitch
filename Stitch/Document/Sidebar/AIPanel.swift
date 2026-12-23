@@ -168,7 +168,7 @@ private struct AnswerView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(Array(AIAnswerText.paragraphs(ai.answer).enumerated()), id: \.offset) { _, paragraph in
                         ParagraphView(paragraph: paragraph, pageCount: ai.linkedPageCount,
-                                      otherPages: ai.sent?.otherSentPages ?? [])
+                                      otherPages: ai.otherStale ? [] : ai.sent?.otherSentPages ?? [])
                     }
                 }
                 .font(.system(size: 12))
@@ -212,6 +212,12 @@ private struct AnswerView: View {
                 }
                 if ai.stale {
                     Label("The pages have changed since this answer, so its page numbers may be off.",
+                          systemImage: "exclamationmark.arrow.triangle.2.circlepath")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                if ai.otherStale, let other = ai.sent?.otherTitle {
+                    Label("“\(other)” has changed since this answer. Ask again to compare it as it is now.",
                           systemImage: "exclamationmark.arrow.triangle.2.circlepath")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)

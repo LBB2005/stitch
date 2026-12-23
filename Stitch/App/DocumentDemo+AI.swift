@@ -212,6 +212,14 @@ extension DocumentDemo {
                 await settle()
                 check("a follow-up on the comparison sends the other PDF too", called().last == "followup"
                       && lastPrompt(dir).contains("<other_document"), called().description)
+                // Turning a page of the other PDF, in its tab: the comparison says it's out of date and its
+                // "(other p. N)" links stop; this PDF's own page links still work.
+                check("the comparison isn't out of date before", !doc.ui.ai.otherStale)
+                v2Tab?.rotateFromMenu(by: 90)
+                let turned = Date().addingTimeInterval(10)
+                while !doc.ui.ai.otherStale, Date() < turned { try? await Task.sleep(for: .milliseconds(50)) }
+                check("turning a page of the other PDF makes the comparison out of date", doc.ui.ai.otherStale
+                      && !doc.ui.ai.stale && doc.ui.ai.linkedPageCount > 0)
             }
             check("the other PDF was never written to", (try? Data(contentsOf: v2)) == v2Bytes)
 

@@ -236,6 +236,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             let form = currentForm()
             pdfView.replacePages(pages, from: doc, form: form)
             ui.ai.pagesEdited()
+            tellComparisonsPagesChanged()
             refreshDirty()
             thumbnails.invalidate(slots: Set(pages.compactMap { ui.shownPlan.slot(at: $0)?.id }))
             refreshTodo()
@@ -340,6 +341,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         shownPosition = session.history.cursor
         pdfView.show(doc, keepPosition: true, onPage: target)
         ui.ai.viewerShows(doc)
+        tellComparisonsPagesChanged()
         pdfView.remapLastClick { Self.page(following: old.slot(at: $0)?.id, exactly: true, from: old, to: next) }
         thumbnailOverlays = session.overlays
         thumbnails.invalidateAll()

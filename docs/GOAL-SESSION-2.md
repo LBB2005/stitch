@@ -603,3 +603,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   Run /model …", or the API's not_found_error for a model) now says to choose another in Stitch's Settings → Ask AI
   model (or Claude Code's default), not to run /model. AIModelFailureTests red (4 failures), then green with the
   other wording, sign-in and analysis tests (25).
+- 5:21 Ask AI: a comparison goes out of date when the other PDF's tab is edited or its pages rearranged or turned.
+  The answer says "“Lease v2” has changed since this answer. Ask again to compare it as it is now." and its
+  "(other p. N)" links stop; this PDF's own page links keep working. A follow-up or a new ask reads it again and
+  clears it. AICompareStaleTests red (1 failure on a stub; the other 3 are guards), mutation-checked (matching any
+  file fails the guard), green with the compare, stale and citation tests (20). ai-flow: turning a page in the
+  Lease v2 tab marks the comparison out of date; 43 PASS / 1 SKIP (focus, screen locked) / 0 FAIL.

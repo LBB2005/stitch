@@ -83,6 +83,7 @@ struct AIState {
         default: comparedWith = nil
         }
         stale = false
+        otherStale = false
         self.request = request
         answer = ""
         sent = nil
@@ -128,6 +129,7 @@ struct AIState {
         answerScope = scope
         if case .followUp = request {} else { comparedWith = nil }
         stale = false
+        otherStale = false
         return true
     }
 
@@ -136,6 +138,15 @@ struct AIState {
     mutating func pagesEdited() {
         kept.removeAll()
         if request != nil, phase != .idle { stale = true }
+    }
+
+    /// The other PDF of the comparison shown was edited or rearranged since: its "(other p. N)" may be off.
+    private(set) var otherStale = false
+
+    /// The PDF at `url` (an open tab's original) changed its pages.
+    mutating func otherPDFChanged(_ url: URL) {
+        guard phase != .idle, let comparedWith, request != nil else { return }
+        if comparedWith.standardizedFileURL == url.standardizedFileURL { otherStale = true }
     }
 
     /// The last ask failed because Claude Code isn't signed in.
@@ -359,6 +370,12 @@ extension DocumentWindowController {
         let url: URL?
         let inMemory: [AIAnalysis.Page]?
         let password: String?
+    }
+
+    /// This tab's pages changed: a comparison open in another tab that read them is now out of date.
+    func tellComparisonsPagesChanged() {
+        let url = session.original
+        for tab in documents?.windows ?? [] where tab !== self { tab.ui.ai.otherPDFChanged(url) }
     }
 
     /// The other open PDFs, for "Compare with…".
