@@ -433,3 +433,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   AIScanReadingTests red (no AIPages), then green (4), plus the AI suites (38). In the real app: a 3-page
   image-only lease showed "Reading scanned page 1 of 3…", then a correct summary (rent $1,200 (p. 1), 1 March
   2027 to 28 February 2028 (p. 2), $2,400 deposit (p. 2), no pets (p. 3)); the file's SHA-1 was the same after.
+- 4:15 Ask AI follow-ups: a question typed while a finished answer is shown follows up on it (the field reads
+  "Ask a follow-up"); the earlier answer goes along in <earlier_answer> tags, as data (neutralized, at most
+  6,000 characters, its title can't end the attribute), and the system prompt says to answer from the document.
+  The answer's header says "Following up on “Key dates”"; the field clears once asked. AIFollowUpTests red (no
+  such request), then green (5), plus AIAnalysis, kept answers and scan reading (29). In the real app: Key dates,
+  then "Which day of the week is that?" answered about 9 January 2027 (pp. 1–5) and noticed it's a Saturday.

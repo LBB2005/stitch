@@ -50,7 +50,8 @@ struct AIPanel: View {
                 }
                 .help("Select text in the PDF, then click to have it explained in plain English")
                 HStack(spacing: 4) {
-                    TextField("Ask about this PDF", text: $ui.ai.question)
+                    TextField(ai.phase == .done && !ai.answer.isEmpty ? "Ask a follow-up" : "Ask about this PDF",
+                              text: $ui.ai.question)
                         .textFieldStyle(.roundedBorder)
                         .focused($questionFocused)
                         .onSubmit { controller.askAIQuestion() }
@@ -96,9 +97,17 @@ private struct AnswerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(request.title)
-                .font(.system(size: 12, weight: .semibold))
-                .lineLimit(3)
+            VStack(alignment: .leading, spacing: 1) {
+                if case .followUp(_, let asked, _) = request {
+                    Text("Following up on “\(asked)”")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Text(request.title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(3)
+            }
             if !ai.answer.isEmpty {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(Array(AIAnswerText.paragraphs(ai.answer).enumerated()), id: \.offset) { _, paragraph in

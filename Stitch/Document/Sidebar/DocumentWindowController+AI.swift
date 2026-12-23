@@ -57,6 +57,12 @@ struct AIState {
         return runID
     }
 
+    /// What a typed question asks: a follow-up on the answer shown, once it has finished, or a question of its own.
+    func request(forQuestion question: String) -> AIAnalysis.Request {
+        guard phase == .done, let request, !answer.isEmpty else { return .ask(question) }
+        return .followUp(question, asked: request.title, answer: answer)
+    }
+
     /// Keeps the finished answer for `document`.
     mutating func keep(document: AnyObject) {
         guard phase == .done, let request, !answer.isEmpty else { return }
@@ -181,7 +187,9 @@ extension DocumentWindowController {
     func askAIQuestion() {
         let question = ui.ai.question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty else { return }
-        askAI(.ask(question))
+        askAI(ui.ai.request(forQuestion: question))
+        // It shows as the answer's title; the field is free for the next question.
+        if ui.ai.request?.title == question { ui.ai.question = "" }
     }
 
     /// A "(p. N)" in the answer: N is a page as the viewer numbers them.
