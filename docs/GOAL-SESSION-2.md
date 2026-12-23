@@ -107,3 +107,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   in Times after an edit: CoreText gives Times New Roman for that name. `FontMatcher` maps SF names
   (.SFNS…, .SFUI…, SFPro…) to `.AppleSystemUIFont` (+Bold/Italic), which resolves to SF. Red end to end:
   an edited line saved as `AAAAAB+TimesNewRomanPSMT`; green: saved as SFNS. 34 related tests pass.
+- 1:53 F3: an edited block holding a paragraph gap was redrawn at one average pitch (25 pt for lines 16.8 apart
+  with a 33.2 gap), so every line moved. `lineHeight` is now the lower median of the gaps; each laid line
+  keeps its own baseline (`Laid.baselines`), pushed down one line per wrapped line above it. Red: baselines
+  25/25 apart; green: 16.8 then 33.2, and a wrapped line keeps the gap below it. 68 related tests pass.

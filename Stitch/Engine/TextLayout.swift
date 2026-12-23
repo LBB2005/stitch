@@ -28,10 +28,12 @@ struct TextBlock: Equatable, Sendable {
 
     var text: String { lines.map(\.text).joined(separator: "\n") }
 
-    /// Distance between baselines (one line: 1.2 × the font size).
+    /// Distance between baselines: the lower median of the gaps between lines, so a paragraph gap inside the
+    /// block isn't spread over every line (one line, or no usable gap: 1.2 × the font size).
     var lineHeight: CGFloat {
-        guard lines.count >= 2 else { return fontSize * 1.2 }
-        return (lines[lines.count - 1].baseline - lines[0].baseline) / CGFloat(lines.count - 1)
+        let gaps = zip(lines.dropFirst(), lines).map { $0.baseline - $1.baseline }.filter { $0 > fontSize * 0.5 }.sorted()
+        guard !gaps.isEmpty else { return fontSize * 1.2 }
+        return gaps[(gaps.count - 1) / 2]
     }
 
     var firstBaselineOffset: CGFloat { (lines.first?.baseline ?? rect.maxY) - rect.minY }
@@ -129,12 +131,14 @@ enum TextLayout {
         var firstBaselineOffset: CGFloat
         /// Each drawn line and its x offset from `rect.minX`.
         var lines: [(text: String, x: CGFloat)]
+        /// Each drawn line's baseline, as an offset down from `rect.minY`.
+        var baselines: [CGFloat]
         var shrunk: Bool
         var grew: Bool
 
         static func == (a: Laid, b: Laid) -> Bool {
             a.rect == b.rect && a.fontSize == b.fontSize && a.lines.map(\.text) == b.lines.map(\.text)
-                && a.lines.map(\.x) == b.lines.map(\.x) && a.shrunk == b.shrunk && a.grew == b.grew
+                && a.lines.map(\.x) == b.lines.map(\.x) && a.baselines == b.baselines && a.shrunk == b.shrunk && a.grew == b.grew
         }
     }
 
@@ -163,17 +167,31 @@ enum TextLayout {
         let pitch = block.lineHeight * scale
         let firstOffset = block.firstBaselineOffset * scale   // keeps the top of the text where it was
         var out: [(String, CGFloat)] = []
+        var baselines: [CGFloat] = []
+        // A line that was in the block keeps its own baseline (so gaps between paragraphs stay), moved down by
+        // one line for every line wrapped in above it; wrapped and added lines follow at the line pitch.
+        var shift: CGFloat = 0
         for (i, para) in text.components(separatedBy: "\n").enumerated() {
             let indent = i < block.lines.count ? max(block.lines[i].rect.minX - block.rect.minX, 0) : 0
             let parts = wrap(para, font: font, width: width - indent)
-            for (j, part) in parts.enumerated() { out.append((part, j == 0 ? indent : 0)) }
+            for (j, part) in parts.enumerated() {
+                var y = baselines.last.map { $0 + pitch } ?? firstOffset
+                if j == 0, i < block.lines.count {
+                    let own = (block.lines[i].baseline - block.rect.minY) * scale + shift
+                    if baselines.last.map({ own >= $0 + pitch * 0.5 }) ?? true { y = own } else { shift += y - own }
+                } else if j > 0 {
+                    shift += pitch
+                }
+                out.append((part, j == 0 ? indent : 0))
+                baselines.append(y)
+            }
         }
-        if out.isEmpty { out = [("", 0)] }
+        if out.isEmpty { out = [("", 0)]; baselines = [firstOffset] }
         let descent = CTFontGetDescent(font)
-        let height = firstOffset + CGFloat(out.count - 1) * pitch + descent
+        let height = (baselines.last ?? firstOffset) + descent
         let rect = CGRect(x: block.rect.minX, y: block.rect.minY, width: width, height: max(height, size))
         return Laid(rect: rect, fontSize: size, lineHeight: pitch, firstBaselineOffset: firstOffset,
-                    lines: out, shrunk: false, grew: false)
+                    lines: out, baselines: baselines, shrunk: false, grew: false)
     }
 
     private static func wrap(_ text: String, font: CTFont, width: CGFloat) -> [String] {
@@ -202,7 +220,7 @@ enum TextLayout {
                 NSAttributedString.Key(kCTFontAttributeName as String): font,
                 NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
             ]))
-            let baseline = laid.firstBaselineOffset + CGFloat(i) * laid.lineHeight
+            let baseline = i < laid.baselines.count ? laid.baselines[i] : laid.firstBaselineOffset + CGFloat(i) * laid.lineHeight
             ctx.textPosition = CGPoint(x: line.x, y: laid.rect.height - baseline)
             CTLineDraw(ct, ctx)
         }
