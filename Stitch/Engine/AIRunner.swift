@@ -50,8 +50,13 @@ enum AIRunner {
     /// PATH (an app started from the Dock gets a bare one), and nothing that would tie it to another session.
     static func environment(base: [String: String], cli: URL, home: URL) -> [String: String] {
         var env = base
+        // Node from a version manager, after the usual places, for installs started by `#!/usr/bin/env node`.
+        let node = AIAnalysis.nodeFolders(home: home).map(\.path).filter {
+            var folder: ObjCBool = false
+            return FileManager.default.fileExists(atPath: $0, isDirectory: &folder) && folder.boolValue
+        }
         let extra = [cli.deletingLastPathComponent().path, home.appendingPathComponent(".local/bin").path,
-                     "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+                     "/opt/homebrew/bin", "/usr/local/bin"] + node + ["/usr/bin", "/bin"]
         let current = (env["PATH"] ?? "").split(separator: ":").map(String.init)
         var path: [String] = []
         for p in extra + current where !p.isEmpty && !path.contains(p) { path.append(p) }

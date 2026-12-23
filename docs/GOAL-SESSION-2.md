@@ -643,3 +643,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
      The other tab is now matched by standardized URL (that part went in with the white-box commit). ai-flow
      check "comparing a PDF with itself is refused" was written after the fix, so it was never seen red;
      48 PASS / 1 SKIP / 0 FAIL. Wrong-page links after the other tab changes were fixed at 5:21 (out of date).
+- 5:35 Review finding 6: Claude Code installed with npm under a node version manager is now found (nvm and fnm per
+  node version, newest first; volta, asdf, mise, pnpm), and node from those folders is on the PATH it runs with
+  (after Homebrew and /usr/local), for installs started by `#!/usr/bin/env node` such as ~/.claude/local/claude.
+  Only folders that exist go on the PATH. AINodeInstallTests red (7 failures), green with the runner, analysis and
+  status tests (29). Not tried against a real nvm install (this Mac's claude is at ~/.local/bin).

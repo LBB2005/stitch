@@ -293,6 +293,24 @@ enum AIAnalysis {
          URL(fileURLWithPath: "/usr/local/bin/claude"),
          home.appendingPathComponent(".npm-global/bin/claude"),
          home.appendingPathComponent(".bun/bin/claude")]
+            + nodeFolders(home: home).map { $0.appendingPathComponent("claude") }
+    }
+
+    /// Where node version managers keep node and npm's global tools: nvm and fnm per node version (newest
+    /// first, only those there), volta, asdf, mise and pnpm.
+    static func nodeFolders(home: URL) -> [URL] {
+        func versions(_ folder: String, then sub: String) -> [URL] {
+            let dir = home.appendingPathComponent(folder)
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+            return names.filter { !$0.hasPrefix(".") }
+                .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+                .map { dir.appendingPathComponent($0).appendingPathComponent(sub) }
+        }
+        return versions(".nvm/versions/node", then: "bin")
+            + [".volta/bin", ".asdf/shims", ".local/share/mise/shims"].map { home.appendingPathComponent($0) }
+            + versions(".local/share/fnm/node-versions", then: "installation/bin")
+            + versions("Library/Application Support/fnm/node-versions", then: "installation/bin")
+            + [home.appendingPathComponent("Library/pnpm")]
     }
 
     static let notSignedIn = "Claude Code isn't signed in on this Mac. Open Terminal, type claude and press Return, sign in, then ask again."
