@@ -36,6 +36,8 @@ struct JobResult: Sendable {
         let folder: URL
         /// The image resolution of `best`, or nil when it's the full-quality file itself.
         var dpi: Int? = 150
+        /// The full-quality file that was saved.
+        var saved: URL?
     }
 
     var title: String
@@ -173,6 +175,8 @@ enum Pipeline {
         let folder = try outputFolder(count: images.count, options: options)
         var outputs: [URL] = []
         var searchable = true
+        var overs: [(name: String, over: JobResult.OverLimit)] = []
+        var shrinks: [JobResult.Shrink] = []
         do {
             for (n, file) in images.enumerated() {
                 try Task.checkCancellation()
@@ -182,7 +186,13 @@ enum Pipeline {
                 let final = try finalizePDF(temp, outline: [], options: options, workDir: workDir) { _ in }
                 searchable = searchable && final.searchable
                 try Task.checkCancellation()
-                outputs.append(try OutputNaming.moveIntoPlace(final.url, in: folder, base: file.baseName, ext: "pdf"))
+                let dest = try OutputNaming.moveIntoPlace(final.url, in: folder, base: file.baseName, ext: "pdf")
+                outputs.append(dest)
+                var own = options
+                own.baseName = dest.deletingPathExtension().lastPathComponent
+                own.folder = folder
+                if let over = final.overLimit(own, savedAs: dest) { overs.append((dest.lastPathComponent, over)) }
+                if let shrink = final.shrink { shrinks.append(shrink) }
             }
         } catch is CancellationError {
             discard(outputs, folder: folder, options: options)
@@ -191,6 +201,17 @@ enum Pipeline {
         var result = JobResult(title: "Converted \(images.count) images", outputs: outputs, pageCount: images.count,
                                bytes: outputs.reduce(0) { $0 + PDFTools.size($1) })
         result.searchable = options.ocr && searchable
+        // Each file was shrunk on its own: report what was shrunk, and what's still over the limit (Split takes
+        // one file, so it's offered when one is).
+        if let lowest = shrinks.map(\.dpi).min() {
+            result.shrink = JobResult.Shrink(before: shrinks.reduce(0) { $0 + $1.before },
+                                             after: shrinks.reduce(0) { $0 + $1.after }, dpi: lowest)
+        }
+        if overs.count == 1 {
+            result.overLimit = overs[0].over
+        } else if !overs.isEmpty {
+            result.note = "Still over \(ByteSize.string(options.targetBytes)): " + overs.map(\.name).joined(separator: ", ")
+        }
         return result
     }
 
@@ -224,7 +245,7 @@ enum Pipeline {
             best.map { best in
                 JobResult.OverLimit(best: best.url == url ? dest ?? url : best.url, bestBytes: best.bytes,
                                     target: options.targetBytes, baseName: options.baseName, folder: options.folder,
-                                    dpi: best.dpi)
+                                    dpi: best.dpi, saved: dest)
             }
         }
     }

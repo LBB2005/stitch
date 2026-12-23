@@ -222,3 +222,11 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   Ruling: a turned scan that OCR replaces stays upright with its image drawn turned, so Shrink still can't
   downsample it. Why: the old test `testOCROnRotatedScanIsUpright` pins OCR's output as an upright page, and old
   tests are off limits. Cost if wrong: a turned scan with OCR and Shrink both on stays big, as before.
+- 2:50 A6: Convert to PDF with one PDF per image threw away each file's Shrink result: a file still over the
+  upload limit was saved with plain success (no warning, no Split), and a shrunk file wasn't reported. Now the
+  shrink is reported (summed, at the lowest DPI used), one file over the limit gets the Split offer under its own
+  name, and several are named in the note. `OverLimit.saved` names the full-quality file, so Split's "copy kept
+  as" note names the right one. Red: 3 failures (no over-limit, no note, no shrink); green, plus Pipeline,
+  ShrinkBigger, RunFolder and AppModel tests (15).
+  Ruling: several shrunk files are reported as one total at the lowest DPI used. Why: the Done screen has one
+  shrink line. Cost if wrong: a file kept at 220 DPI is described as 150.

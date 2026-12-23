@@ -413,7 +413,7 @@ final class AppModel {
     }
 
     func splitIntoParts() {
-        guard let over = result?.overLimit, let original = result?.outputs.first else { return }
+        guard let over = result?.overLimit, let original = over.saved ?? result?.outputs.first else { return }
         run(message: "Splitting…") { progress in
             try Pipeline.split(over, progress: progress)
         } done: { [weak self] value in
