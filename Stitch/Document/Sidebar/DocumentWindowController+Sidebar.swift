@@ -815,7 +815,9 @@ extension DocumentWindowController {
         for r in f.results {
             guard let t = target(of: r) else { skipped += 1; continue }
             guard !t.block.sideways else { sideways += 1; continue }
-            let key = "\(t.block.page)-\(t.block.rect.debugDescription)"
+            // Keyed by the original's page: copies of a duplicated page show the same text, replaced once.
+            let source = session.plan.slot(at: t.block.page)?.source ?? t.block.page
+            let key = "\(source)-\(t.block.rect.debugDescription)"
             guard seen.insert(key).inserted else { continue }
             let (text, n) = FindReplace.replaceAll(f.query, with: f.replacement, in: t.edit?.text ?? t.block.text,
                                                    caseSensitive: f.caseSensitive)

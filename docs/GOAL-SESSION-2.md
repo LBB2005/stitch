@@ -247,3 +247,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   tests (25).
   Ruling: a kept bookmark points at the top of its page, not its exact spot. Why: Shrink and OCR redraw pages,
   which moves points; chapters start at a page top. Cost if wrong: a mid-page bookmark lands a little higher.
+- 2:56 B-suspected, now confirmed: Replace All on a duplicated page said "Replaced 6 matches" for 3, because
+  its de-dup key used the display page. Keyed by the original's page now. Red: "Replaced 6 matches"; green,
+  plus sidebar and sideways-text tests (32).
