@@ -179,9 +179,9 @@ enum DocumentDemo {
             let date = TextBox(text: "11/11/2026")
             doc.session.add(Overlay(page: 0, rect: CGRect(origin: CGPoint(x: 360, y: 156), size: date.naturalSize), rotation: 0,
                                     kind: .text(date)), actionName: "Date")
-            var note = TextBox(text: "Unit 4B")
+            var note = TextBox(text: "4B")
             note.ink = .blue
-            let ov = Overlay(page: 0, rect: CGRect(origin: CGPoint(x: 398, y: 618), size: note.naturalSize), rotation: 0, kind: .text(note))
+            let ov = Overlay(page: 0, rect: CGRect(origin: CGPoint(x: 413, y: 618), size: note.naturalSize), rotation: 0, kind: .text(note))
             doc.session.add(ov, actionName: "Text")
             if let window = doc.window, window.frame.width < 1100 {
                 window.setContentSize(NSSize(width: 1100, height: window.frame.height))
