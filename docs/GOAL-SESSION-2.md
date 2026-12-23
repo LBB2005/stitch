@@ -310,3 +310,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   name (the f/l-name rejoin only looked at the first word). Added those people to `otherPeople` (only words that
   can't hide inside others: "son" would catch "person"), and the rejoin works after a prefix and for "m name".
   Red: 12 failures; green, plus AutoFill, SignEdit, to-do kinds and sidebar tests (45).
+- 3:14 Real-app check after the back-end fixes: `-StitchDemo app-flow` on the Debug build gave 24 PASS, 0 FAIL.
