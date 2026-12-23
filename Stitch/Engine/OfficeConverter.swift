@@ -35,10 +35,13 @@ enum OfficeConverter {
     static var isInstalled: Bool { sofficeURL != nil }
 
     /// LibreOffice's own settings for Stitch, kept apart from the person's so a LibreOffice window that is
-    /// already open doesn't block the conversion. Kept in Caches so its first-run setup happens once.
-    private static var profileURL: URL {
+    /// already open doesn't block the conversion. Kept in Caches so its first-run setup happens once, and one per
+    /// app (the gate only spans one process): a Debug build and the installed app converting at the same moment
+    /// would otherwise share one profile, and the second conversion would fail.
+    static var profileURL: URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        return caches.appendingPathComponent("com.liamblackshawbrown.Stitch/LibreOfficeProfile", isDirectory: true)
+        let app = Bundle.main.bundleIdentifier ?? "com.liamblackshawbrown.Stitch"
+        return caches.appendingPathComponent("\(app)/LibreOfficeProfile", isDirectory: true)
     }
 
     /// Converts a copy of the file (LibreOffice can leave lock files next to what it opens, and the

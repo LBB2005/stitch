@@ -277,3 +277,11 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   session's new order against the viewer's old pages (deleting a blank cover put page 2's signature line on the
   deleted cover). refreshTodo now waits while pages are pending; the swap refreshes it. Red: spot listed on the
   cover; green, plus sidebar, to-do kinds and page plan tests (56).
+- 3:06 A-suspected: one LibreOffice profile for every copy of Stitch, while the one-at-a-time gate spans one
+  app, so the Debug build and the installed app converting at once shared it. The profile folder is now named
+  for the app's bundle ID. Red by reading (the old folder was fixed as com.liamblackshawbrown.Stitch; the Debug
+  build's ID ends in .debug, and the old property was private). Green, plus Engine, Security and
+  Office-fallback tests (17). Note: the Debug build sets LibreOffice up once more on its first conversion.
+- 3:06 A-suspected, left as is: MuPDF's bake (used before Shrink and OCR) draws a print-only (NoView) watermark
+  onto the page. Shrink and OCR redraw pages and drop annotations anyway, so the other choice is losing the
+  watermark; both are rare, and changing MuPDF's bake isn't worth the risk.
