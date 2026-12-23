@@ -285,3 +285,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 3:06 A-suspected, left as is: MuPDF's bake (used before Shrink and OCR) draws a print-only (NoView) watermark
   onto the page. Shrink and OCR redraw pages and drop annotations anyway, so the other choice is losing the
   watermark; both are rare, and changing MuPDF's bake isn't worth the risk.
+- 3:07 B-suspected, now confirmed: an original over 200 pages skips the background text read but was marked as
+  read, so after deleting down to under 200 pages, To-Do read every page's text on the main thread at once (M11
+  again). Text counts as read only when every page was. Red: page 101 handed out as already read; green, plus
+  sidebar and to-do tests (31).

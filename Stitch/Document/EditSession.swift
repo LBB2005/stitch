@@ -371,7 +371,9 @@ final class EditSession {
                 if blocksCache[page] == nil { blocksCache[page] = blocks.editable }
                 if readableBlocksCache[page] == nil { readableBlocksCache[page] = blocks.readable }
             }
-            textReadDone = true
+            // Only when every page was read: a document too long to read skips it, and treating its text as read
+            // would have To-Do read every page on the main thread once enough pages are deleted.
+            textReadDone = count == sourcePageCount
             done()
         }
     }
