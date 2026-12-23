@@ -306,11 +306,34 @@ int smu_remove_text(smu_doc *doc, int page, const float *rects, int rect_count, 
     return smu_redact(doc, page, rects, rect_count, 0, err, errlen);
 }
 
+// Puts back the Link and FreeText annotations (and their popups) that were in `before` and redaction took out.
+static void restore_kept_annots(fz_context *ctx, pdf_page *p, pdf_obj *before) {
+    pdf_obj *annots = pdf_dict_get(ctx, p->obj, PDF_NAME(Annots));
+    int n = pdf_array_len(ctx, before);
+    for (int i = 0; i < n; i++) {
+        pdf_obj *annot = pdf_array_get(ctx, before, i);
+        pdf_obj *type = pdf_dict_get(ctx, annot, PDF_NAME(Subtype));
+        int keep = type == PDF_NAME(Link) || type == PDF_NAME(FreeText);
+        if (!keep && type == PDF_NAME(Popup)) {
+            pdf_obj *parent = pdf_dict_get(ctx, annot, PDF_NAME(Parent));
+            keep = pdf_dict_get(ctx, parent, PDF_NAME(Subtype)) == PDF_NAME(FreeText);
+        }
+        if (!keep) continue;
+        if (!pdf_is_array(ctx, annots)) annots = pdf_dict_put_array(ctx, p->obj, PDF_NAME(Annots), n);
+        if (pdf_array_find(ctx, annots, annot) < 0) pdf_array_push(ctx, annots, annot);
+    }
+}
+
 int smu_redact(smu_doc *doc, int page, const float *rects, int rect_count, int flags, char *err, int errlen) {
     fz_context *ctx = doc->ctx;
     pdf_page *volatile p = NULL;
+    pdf_obj *volatile before = NULL;
     fz_try(ctx) {
         p = pdf_load_page(ctx, doc->pdf, page);
+        // Removing an edited line's old text (no images or drawings) must not take the links and comment boxes
+        // touching it, which MuPDF's redaction also deletes. A cover box (which does remove what's under it) can.
+        pdf_obj *annots = pdf_dict_get(ctx, p->obj, PDF_NAME(Annots));
+        if (flags == 0 && pdf_is_array(ctx, annots)) before = pdf_copy_array(ctx, annots);
         for (int i = 0; i < rect_count; i++) {
             pdf_annot *annot = pdf_create_annot(ctx, p, PDF_ANNOT_REDACT);
             fz_rect r = fz_make_rect(rects[i * 4], rects[i * 4 + 1], rects[i * 4 + 2], rects[i * 4 + 3]);
@@ -323,8 +346,12 @@ int smu_redact(smu_doc *doc, int page, const float *rects, int rect_count, int f
         opts.line_art = (flags & SMU_REDACT_LINE_ART) ? PDF_REDACT_LINE_ART_REMOVE_IF_COVERED : PDF_REDACT_LINE_ART_NONE;
         opts.text = PDF_REDACT_TEXT_REMOVE;
         pdf_redact_page(ctx, doc->pdf, p, &opts);
+        if (before) restore_kept_annots(ctx, p, before);
     }
-    fz_always(ctx) fz_drop_page(ctx, (fz_page *)p);
+    fz_always(ctx) {
+        pdf_drop_obj(ctx, before);
+        fz_drop_page(ctx, (fz_page *)p);
+    }
     fz_catch(ctx) return caught(ctx, err, errlen);
     return SMU_OK;
 }

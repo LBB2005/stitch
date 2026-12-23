@@ -150,3 +150,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   longjmp into `fz_catch`); `smu_page_objects` had the same pattern. Both lists now live on the heap behind a
   volatile pointer. By reading (an fz_throw mid-walk can't be forced from a test); a guard test pins the error
   path (failed reads throw, the document still reads) and 16 shim/move tests pass.
+- 2:09 L5: MuPDF's redaction deletes links and FreeText comment boxes touching the area, so editing a paragraph
+  with a hyperlink dropped the link (working copy and saved copy). For plain text removal the shim now copies
+  /Annots first and puts back any Link, FreeText (and its Popup) that went; cover boxes still remove what's
+  under them. Red end to end: the saved page had no link and no comment; green, plus 40 save/security tests.
