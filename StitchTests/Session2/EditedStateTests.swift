@@ -80,3 +80,13 @@ final class EditedStateTests: XCTestCase {
         XCTAssertGreaterThan(calls, afterAdd, "undo moves History, and the window hears of it")
     }
 }
+
+/// History's badge said "Saved" for a PDF just opened (or undone back to the original) that was never saved.
+final class HistoryBadgeTests: XCTestCase {
+    func testBadge() {
+        XCTAssertEqual(HistoryPanel.badge(dirty: false, savedCopy: false), "No changes")
+        XCTAssertEqual(HistoryPanel.badge(dirty: true, savedCopy: false), "Not saved")
+        XCTAssertEqual(HistoryPanel.badge(dirty: false, savedCopy: true), "Saved")
+        XCTAssertEqual(HistoryPanel.badge(dirty: true, savedCopy: true), "Not saved")
+    }
+}

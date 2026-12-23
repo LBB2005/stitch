@@ -5,10 +5,16 @@ struct HistoryPanel: View {
     let controller: DocumentWindowController
     @Environment(DocumentUI.self) private var ui
 
+    /// The badge by the title: changes since the last save, the saved copy holds them all, or (nothing saved
+    /// yet, nothing changed) the original as it was.
+    static func badge(dirty: Bool, savedCopy: Bool) -> String {
+        dirty ? "Not saved" : savedCopy ? "Saved" : "No changes"
+    }
+
     var body: some View {
         let log = controller.session.history
         PanelScaffold(title: "History") {
-            Text(ui.isDirty ? "Not saved" : "Saved")
+            Text(Self.badge(dirty: ui.isDirty, savedCopy: controller.session.savedCopy != nil))
                 .font(.system(size: 10, weight: .semibold))
                 .padding(.horizontal, 7)
                 .padding(.vertical, 2)
