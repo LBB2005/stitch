@@ -801,7 +801,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - Tests: 316 at 1:46, 452 at 3:54, 630 at 6:51, 0 failures (77 s). 126 new test files in StitchTests/Session2, 50 of
   them for Ask AI. No test that existed before the session was changed or weakened.
 - Flows on f227172: app-flow 24 PASS / 0 FAIL; ai-flow 53 PASS / 1 SKIP (focus in the question field: the window
-  can't be key with the screen locked) / 0 FAIL; welcome-flow 10 PASS / 0 FAIL (on 1704e8a: what changed after it is Ask AI only). Release build (6:22, clean): succeeded, hardened, no warnings
+  can't be key with the screen locked) / 0 FAIL; welcome-flow 10 PASS / 0 FAIL. Release build (6:22, clean): succeeded, hardened, no warnings
   from this session.
 - Ask AI was reviewed four times, each by a fresh reviewer that saw only the code. Every finding was fixed, except
   two minor speed notes in the third review, which were partly done: What to do skips the field walk in a PDF with no
@@ -843,3 +843,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 6:52 Release rebuild on a800a17 (into build/DerivedData only): BUILD SUCCEEDED, hardened, only the two deprecated toolTip warnings from before the session.
 - 6:52 CLAUDE.md's Ask AI note: Explain's 4,000-character limit (cut between words, said aloud) and its white-box refusal.
 - 6:52 Open, not changed: a question typed or pasted into Ask AI has no length cap (only the PDF's text has a budget). A huge paste makes Claude Code refuse the prompt, which comes back as the plain "too much text" message, so nothing breaks; capping it with a notice, as Explain now does, is a small follow-up. Left for lack of time to re-run every check before 7:00.
+- 6:53 welcome-flow on 9f5f298 (same code as f227172): 10 PASS / 0 FAIL. All flows in the Result are now on the final code.
