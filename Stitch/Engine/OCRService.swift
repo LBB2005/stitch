@@ -17,8 +17,40 @@ enum OCRService {
     static let minimumTextCharacters = 4
 
     static func needsOCR(_ page: PDFPage) -> Bool {
+        needsOCR(page) { 0 }
+    }
+
+    /// A page needs OCR when it has (almost) no text, or when a scan covers most of it and its text is sparse
+    /// for its size: a Bates number, "Page 1 of 3" or a fax header on a scanned page doesn't make the body
+    /// searchable. `imageCoverage` (0…1 of the page) is only asked for when the text is sparse.
+    static func needsOCR(_ page: PDFPage, imageCoverage: () -> CGFloat) -> Bool {
         let text = page.string ?? ""
-        return text.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.count < minimumTextCharacters
+        let count = text.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }.count
+        if count < minimumTextCharacters { return true }
+        let box = page.bounds(for: .cropBox)
+        // About one character per 1,000 pt²: under 485 on a Letter page. Real text pages have far more.
+        guard CGFloat(count) < box.width * box.height / 1000 else { return false }
+        return imageCoverage() >= 0.5
+    }
+
+    /// The pages of `doc` (read from `url`) that need OCR.
+    static func pagesNeedingOCR(_ doc: PDFDocument, url: URL) -> [Int] {
+        var mu: MuPDFDocument?? = .none
+        return (0..<doc.pageCount).filter { i in
+            guard let page = doc.page(at: i) else { return false }
+            return needsOCR(page) {
+                if case .none = mu { mu = .some(try? MuPDFDocument(url: url)) }
+                guard let m = mu ?? nil, let info = try? m.pageInfo(i), let objects = try? m.objects(onPage: i) else { return 0 }
+                let area = info.displaySize.width * info.displaySize.height
+                guard area > 0 else { return 0 }
+                let pageRect = CGRect(origin: .zero, size: info.displaySize)
+                let covered = objects.filter { $0.kind == .image }.reduce(CGFloat(0)) { sum, o in
+                    let r = o.box.intersection(pageRect)
+                    return r.isNull ? sum : sum + r.width * r.height
+                }
+                return min(1, covered / area)
+            }
+        }
     }
 
     /// Writes `dst` with text added to every page that needs it; returns how many pages were recognised.
@@ -26,7 +58,7 @@ enum OCRService {
     @discardableResult
     static func makeSearchable(_ src: URL, to dst: URL, progress: (Int, Int) -> Void) throws -> Int {
         let doc = try PDFTools.open(src)
-        let targets = (0..<doc.pageCount).filter { doc.page(at: $0).map(needsOCR) ?? false }
+        let targets = pagesNeedingOCR(doc, url: src)
         guard !targets.isEmpty else {
             try FileManager.default.copyItem(at: src, to: dst)
             return 0
@@ -45,7 +77,14 @@ enum OCRService {
             progress(n + 1, targets.count)
             guard let page = doc.page(at: index), let cgPage = flatDoc?.page(at: index + 1) ?? page.pageRef,
                   let image = render(cgPage) else { continue }
-            let lines = try recognize(image)
+            // Lines read off text the page already has (the stamp on a stamped scan) aren't added twice.
+            let existing = textBoxes(on: page, drawnWith: cgPage)
+            let lines = try recognize(image).filter { line in
+                !existing.contains { box in
+                    let overlap = box.intersection(line.box)
+                    return !overlap.isNull && overlap.width * overlap.height > line.box.width * line.box.height * 0.3
+                }
+            }
             guard !lines.isEmpty, let replacement = searchablePage(cgPage, lines: lines) else { continue }
             carried += carryLinks(from: page, to: replacement, drawnWith: PDFTools.drawingTransform(for: cgPage), links: links)
             doc.removePage(at: index)
@@ -59,6 +98,21 @@ enum OCRService {
         PDFTools.retarget(links + carried) { doc.page(at: $0) }
         guard doc.write(to: dst) else { throw PDFTools.Failure.writeFailed }
         return targets.count
+    }
+
+    /// The page's own lines of text, as normalised (0…1) boxes on the upright page, like recognised lines.
+    private static func textBoxes(on page: PDFPage, drawnWith cgPage: CGPDFPage) -> [CGRect] {
+        guard let text = page.string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let all = page.selection(for: page.bounds(for: .mediaBox)) else { return [] }
+        let size = PDFTools.displaySize(of: cgPage)
+        guard size.width > 0, size.height > 0 else { return [] }
+        let transform = PDFTools.drawingTransform(for: cgPage)
+        return all.selectionsByLine().compactMap { line in
+            let r = line.bounds(for: page).applying(transform)
+            guard r.width > 0, r.height > 0 else { return nil }
+            return CGRect(x: r.minX / size.width, y: r.minY / size.height, width: r.width / size.width,
+                          height: r.height / size.height)
+        }
     }
 
     /// Copies the links on a page about to be replaced onto its replacement, moved the way the page was redrawn

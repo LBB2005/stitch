@@ -234,3 +234,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   annotations, and only links *to* replaced pages were fixed. Links on a page now go onto its replacement,
   moved the way the page was redrawn; web links keep their address, links to pages are sent to the final page
   list. Red: the recognised page had no links; green, plus PDFEngine, Pipeline and H2 tests (24).
+- 2:53 A3: "Make scans searchable" skipped scanned pages with a few characters of real text (a Bates number,
+  "Page 1 of 3", a fax header) and the Done screen still said "searchable". A page now also needs OCR when an
+  image covers at least half of it and its text is sparse for its size (under one character per 1,000 pt²);
+  coverage is read with MuPDF only for such sparse pages. Recognised lines that overlap the page's own text are
+  dropped, so the stamp isn't doubled. Red: 4 failures; green, plus OCR-links, PDFEngine, Pipeline and H2
+  tests (27). A text page with a photo on half of it is still left alone (guard test).

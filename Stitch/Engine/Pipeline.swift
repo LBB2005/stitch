@@ -304,7 +304,7 @@ enum Pipeline {
             }
         }
         result.pages = doc.pageCount
-        result.searchable = (0..<doc.pageCount).allSatisfy { doc.page(at: $0).map { !OCRService.needsOCR($0) } ?? false }
+        result.searchable = OCRService.pagesNeedingOCR(doc, url: current).isEmpty
         return result
     }
 
