@@ -22,7 +22,16 @@ struct WorkingView: View {
             Button("Cancel") { model.cancelJob() }
                 .buttonStyle(SecondaryButtonStyle(fullWidth: false))
                 .keyboardShortcut(.cancelAction)
+            // Files dropped on the icon while this runs aren't taken: say so here, as Home would.
+            if let toast = model.toast {
+                Text(toast)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+                    .transition(.opacity)
+            }
         }
+        .animation(.easeOut(duration: 0.15), value: model.toast)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, Theme.padding)
         .padding(.vertical, 32)

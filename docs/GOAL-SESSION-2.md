@@ -52,3 +52,5 @@ Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using
   "Executed 1 test" lines.)
 - 1:41 L9: Keychain problems are kept per account; placing a signature or initials only stops for its own.
   Red: with unreadable details, ⌥⌘I/place(.initials) showed the details' error and no pad.
+- 1:46 L21: drops that add nothing say why (a folder with nothing usable, files already in the list), and a
+  drop during a job is refused (files slide back) with a note on the Working screen. Red: 3 of 3 had no message.

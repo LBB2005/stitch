@@ -116,9 +116,11 @@ final class PanelController: NSObject, NSWindowDelegate, NSDraggingDestination {
         setDropHighlight(false)
         model.dropHover = nil
         guard !urls.isEmpty else { return false }
+        // During a job the files aren't taken: they slide back, and the panel says why.
+        let busy = model.screen == .working
         model.add(urls)
         open()
-        return true
+        return !busy
     }
 
     func concludeDragOperation(_ sender: NSDraggingInfo?) {

@@ -95,13 +95,19 @@ final class AppModel {
     // MARK: files
 
     func add(_ urls: [URL]) {
-        guard screen != .working else { return }
+        guard !urls.isEmpty else { return }
+        guard screen != .working else { return showToast(Self.busyMessage) }
         if screen == .done { startOver() }
         var known = Set(files.map(\.url.standardizedFileURL))
         var unsupported = 0
         var added = 0
-        for url in urls.flatMap(Self.expandingFolders) {
-            guard known.insert(url.standardizedFileURL).inserted else { continue }
+        var duplicates = 0
+        let expanded = urls.flatMap(Self.expandingFolders)
+        for url in expanded {
+            guard known.insert(url.standardizedFileURL).inserted else {
+                duplicates += 1
+                continue
+            }
             guard let file = InputFile.load(url) else {
                 unsupported += 1
                 continue
@@ -109,8 +115,13 @@ final class AppModel {
             files.append(file)
             added += 1
         }
+        // Every drop says something when it adds nothing.
         if unsupported > 0 {
             showToast(unsupported == 1 ? "Skipped 1 file Stitch can't use" : "Skipped \(unsupported) files Stitch can't use")
+        } else if added == 0, expanded.isEmpty {
+            showToast(urls.count == 1 ? "Nothing in that folder Stitch can use" : "Nothing there Stitch can use")
+        } else if added == 0, duplicates > 0 {
+            showToast(duplicates == 1 ? "That file is already in the list" : "Those files are already in the list")
         }
         if files.contains(where: \.kind.isOffice), !OfficeConverter.isInstalled, !prefs.libreOfficeNoticeShown {
             banner = .libreOffice
@@ -532,6 +543,9 @@ final class AppModel {
     }
 
     /// A dropped folder adds the supported files directly inside it, in Finder order.
+    /// Shown when files arrive while a job runs (they aren't added).
+    static let busyMessage = "Stitch is busy. Drop the files again when it's done."
+
     static func expandingFolders(_ url: URL) -> [URL] {
         let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
         guard values?.isDirectory == true, values?.isPackage != true else { return [url] }
