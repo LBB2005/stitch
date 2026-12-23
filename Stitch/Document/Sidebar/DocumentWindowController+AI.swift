@@ -428,8 +428,13 @@ extension DocumentWindowController {
     }
 
     func askAIQuestion() {
-        let question = ui.ai.question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !question.isEmpty else { return }
+        let typed = ui.ai.question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty else { return }
+        let (question, cut) = AIAnalysis.cappedQuestion(typed)
+        // Said first, so a reason the ask can't start (shown by askAI) replaces it.
+        if cut {
+            showToast("That's a long question: Ask AI is sending its first \(AIAnalysis.questionLimit.formatted()) characters")
+        }
         askAI(ui.ai.request(forQuestion: question))
         // It shows as the answer's title; the field is free for the next question.
         if ui.ai.request?.title == question { ui.ai.question = "" }

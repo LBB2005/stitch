@@ -791,16 +791,16 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   the weak capture removed → pass (the detach stops it); only the detach removed → pass (6:00). So the test
   guards the behaviour, and either line alone is enough. No code change; restored, tree clean.
 
-## Result (written at 6:33, numbers brought up to date at 6:53)
+## Result (written at 6:33, numbers brought up to date at 6:56)
 - Working time, sleep left out: Phase 1 (UI bugs) 0:00–1:49, closed early when the app ran out of findings;
   Phase 2 (back end) 1:49–3:55; Phase 3 (Ask AI) 3:55–7:00. Started 2026-12-22 19:47:24 EST; the Mac slept
   10 h 11 min (01:14:09–11:25:45 on 12-23, from `pmset -g log`), which isn't counted. The screen was also locked
   from about 12:16 on 12-23, so the last checks ran in the background only.
-- Commits on goal/session-2, on top of sign-and-edit (e41834c): 180 with this one (Phase 1: 27, Phase 2: 67,
-  Phase 3: 86), each with a line in this ledger. Nothing pushed or merged.
-- Tests: 316 at 1:46, 452 at 3:54, 630 at 6:51, 0 failures (77 s). 126 new test files in StitchTests/Session2, 50 of
+- Commits on goal/session-2, on top of sign-and-edit (e41834c): 181 with this one (Phase 1: 27, Phase 2: 67,
+  Phase 3: 87), each with a line in this ledger. Nothing pushed or merged.
+- Tests: 316 at 1:46, 452 at 3:54, 632 at 6:56, 0 failures (77 s). 126 new test files in StitchTests/Session2, 50 of
   them for Ask AI. No test that existed before the session was changed or weakened.
-- Flows on f227172: app-flow 24 PASS / 0 FAIL; ai-flow 53 PASS / 1 SKIP (focus in the question field: the window
+- Flows on the final code: app-flow 24 PASS / 0 FAIL; ai-flow 53 PASS / 1 SKIP (focus in the question field: the window
   can't be key with the screen locked) / 0 FAIL; welcome-flow 10 PASS / 0 FAIL. Release build (6:22, clean): succeeded, hardened, no warnings
   from this session.
 - Ask AI was reviewed four times, each by a fresh reviewer that saw only the code. Every finding was fixed, except
@@ -808,7 +808,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   fields, and paths written the same way skip the disk.
 - Not verified (each said where it came up above): Ask AI's focus on ⌘7 (always SKIP while locked); Add to
   Calendar and Sign In in Terminal opening the real apps; a real nvm install of Claude Code; the Compare and
-  Earlier menus open on screen; the flash ring change and the long-selection Explain toast (build only); the Phase 1 To-Do right-click/VoiceOver
+  Earlier menus open on screen; the flash ring change and the long-selection and long-question notices (build only); the Phase 1 To-Do right-click/VoiceOver
   change (build only); the reds judged by reading (L15, L8, L18, L23 part 2, L7, late-cancel discard, LibreOffice
   profile). The real `claude` CLI was never run on a document: every Ask AI check used a stand-in script.
 - 6:34 welcome-flow on 1704e8a, first run since Phase 3 changed the document window: 10 PASS / 0 FAIL, as at 1:32. (My
@@ -844,3 +844,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 6:52 CLAUDE.md's Ask AI note: Explain's 4,000-character limit (cut between words, said aloud) and its white-box refusal.
 - 6:52 Open, not changed: a question typed or pasted into Ask AI has no length cap (only the PDF's text has a budget). A huge paste makes Claude Code refuse the prompt, which comes back as the plain "too much text" message, so nothing breaks; capping it with a notice, as Explain now does, is a small follow-up. Left for lack of time to re-run every check before 7:00.
 - 6:53 welcome-flow on 9f5f298 (same code as f227172): 10 PASS / 0 FAIL. All flows in the Result are now on the final code.
+- 6:56 The open item from 6:52, done: a question typed or pasted into Ask AI is sent at most 4,000 characters, cut
+  between words, with "That's a long question: Ask AI is sending its first 4,000 characters" (shown before asking,
+  so a refusal replaces it). Explain and questions share one cut-between-words helper. AIQuestionCapTests red
+  against a stub (3 failures), green with the Explain and analysis tests (23); ai-flow 53 PASS / 1 SKIP / 0 FAIL;
+  full suite 632 tests, 0 failures; app-flow 24 PASS / 0 FAIL. The notice itself is build-checked only.

@@ -133,16 +133,32 @@ enum AIAnalysis {
                                : "The selected text is under a white box, so Ask AI won't send it"
     }
 
+    /// The most of a question Ask AI sends (a huge paste would only make Claude Code refuse the prompt).
+    static let questionLimit = 4_000
+
+    /// The question as sent: whole when it fits, else cut between words, and whether it was cut.
+    static func cappedQuestion(_ text: String) -> (question: String, cut: Bool) {
+        let (kept, cut) = capped(text, limit: questionLimit)
+        return (kept, cut)
+    }
+
     /// The most of a selection Explain sends.
     static let explainLimit = 4_000
 
     /// The selection Explain sends: whole when it fits, else its first `explainLimit` characters cut between
     /// words (a single longer word is cut where it must be), and whether it was cut, so the person can be told.
     static func explainPassage(_ text: String) -> (passage: String, cut: Bool) {
-        guard text.count > explainLimit else { return (text, false) }
-        let head = text.prefix(explainLimit)
+        let (kept, cut) = capped(text, limit: explainLimit)
+        return (kept, cut)
+    }
+
+    /// `text` whole when it's at most `limit` characters, else its first `limit` cut between words (a single
+    /// longer word where it must be), and whether it was cut.
+    private static func capped(_ text: String, limit: Int) -> (String, Bool) {
+        guard text.count > limit else { return (text, false) }
+        let head = text.prefix(limit)
         // The next character after the limit being a space means the head already ends on a whole word.
-        let endsOnWord = text.dropFirst(explainLimit).first?.isWhitespace ?? true
+        let endsOnWord = text.dropFirst(limit).first?.isWhitespace ?? true
         guard !endsOnWord, let space = head.lastIndex(where: \.isWhitespace) else {
             return (String(head).trimmingCharacters(in: .whitespacesAndNewlines), true)
         }
