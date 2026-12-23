@@ -27,52 +27,53 @@ Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using
 - Back end: L1, L5, L7, L8, L13, L14, L15, L16, L18, L23, L24, L25, the two "not proven" suspicions.
 
 ## Log
-(newest last; each line: time since start, what, commit)
-- 0:58 Debug build gets its own bundle ID, settings and Keychain entries (L24). Before that change was built, my
+(newest last; each line: time since start, what, commit. Times are the commit times against the start; the
+first labels I wrote ran ahead of the clock and were corrected at 1:37.)
+- 1:05 Debug build gets its own bundle ID, settings and Keychain entries (L24). Before that change was built, my
   first Debug run saved a test signature and details ("Sam Tester") into the installed app's Keychain service;
   both entries were new (created = modified, 20:45 today), and I deleted them, so the installed app is as it was. 2fe578c
 - 1:05 Signing fixes from clicking around: To-Do Sign / Initial All / page click with no signature now finish the
   placement after the pad; signatures fit short blanks; To-Do labels use the last clause; pad note wraps. 1e85532
-- 1:12 Debug runs start with empty test Keychain entries: each rebuild is signed afresh, so reading an entry an
+- 1:13 Debug runs start with empty test Keychain entries: each rebuild is signed afresh, so reading an entry an
   earlier build saved put a Keychain prompt on screen (it did, after the 1:05 rebuild). Deleting never asks.
-- 1:15 L2: "Edited" follows History's position (the last applied entry vs. the saved one), so undoing back to
+- 1:13 L2: "Edited" follows History's position (the last applied entry vs. the saved one), so undoing back to
   the original or the saved copy clears it; seen in the app via History → Opened the original. Red: 2 of 4 failed.
-- 1:20 L6: a text box clicked on a page turned 90°/270° opens with the click a quarter of the way down (its first
+- 1:15 L6: a text box clicked on a page turned 90°/270° opens with the click a quarter of the way down (its first
   line), not three quarters. Red: 0.75 on 90° and 270°; 0° passed. Also History's badge reads "No changes" (not
   "Saved") for a PDF that was never saved and has nothing applied.
-- 1:25 L12 is the form-thumbnail fix (f3492f0). L4: ⌘K keeps the highlighted row when results update for the
+- 1:17 L12 is the form-thumbnail fix (f3492f0). L4: ⌘K keeps the highlighted row when results update for the
   same query, and a waiting Spotlight search is cancelled on stop. Red: highlight jumped "tab" → "settings".
-- 1:30 L19 (was SUSPECTED, now proven): a second Merge/Split click during the slide made Working the return
+- 1:18 L19 (was SUSPECTED, now proven): a second Merge/Split click during the slide made Working the return
   screen, so Cancel stayed on Working. A job can't start while one is running. Red: "working" ≠ "arrange".
-- 1:33 L11: Combine says, on the panel, when "Add this PDF" would leave out unsaved changes (also after an
+- 1:18 L11: Combine says, on the panel, when "Add this PDF" would leave out unsaved changes (also after an
   earlier save, which added the older copy silently). Red: the note didn't exist.
-- 1:37 L10: the chosen address is kept in range in one place (`Profile.filledAddress(at:)`) for the pills and
+- 1:19 L10: the chosen address is kept in range in one place (`Profile.filledAddress(at:)`) for the pills and
   Fill My Info; a blank address never stands in for "the first"; My Info redoes its field matches when your
   details change. Red: old `value(.street)` with a blank first address gave "". (test.sh now also shows
   "Executed 1 test" lines.)
-- 1:41 L9: Keychain problems are kept per account; placing a signature or initials only stops for its own.
+- 1:21 L9: Keychain problems are kept per account; placing a signature or initials only stops for its own.
   Red: with unreadable details, ⌥⌘I/place(.initials) showed the details' error and no pad.
-- 1:46 L21: drops that add nothing say why (a folder with nothing usable, files already in the list), and a
+- 1:22 L21: drops that add nothing say why (a folder with nothing usable, files already in the list), and a
   drop during a job is refused (files slide back) with a note on the Working screen. Red: 3 of 3 had no message.
-- 1:50 L22: Open at login waiting for approval shows On with a note (it used to flip to Off next time), and a
+- 1:23 L22: Open at login waiting for approval shows On with a note (it used to flip to Off next time), and a
   failure says the real reason unless Stitch isn't in Applications. Settings and setup share `LoginItem.change`.
   Red: the state/note/message functions didn't exist (the old code had no such cases).
-- 1:53 L20 (SUSPECTED; fixed by reading, not reproduced: one display here): the panel's height limit now comes
+- 1:23 L20 (SUSPECTED; fixed by reading, not reproduced: one display here): the panel's height limit now comes
   from the icon's screen, like its top. Test pins the frame math.
-- 1:57 L17: History quotes a change inside a word as that word on both sides ("hours" → "hour" reads Changed,
+- 1:24 L17: History quotes a change inside a word as that word on both sides ("hours" → "hour" reads Changed,
   not Removed). Red: 3 wrong summaries; the existing summary tests still pass.
-- 2:00 L3: Recent keeps each file's bookmark and resolves it again (renamed/moved files stay; stale bookmarks
+- 1:25 L3: Recent keeps each file's bookmark and resolves it again (renamed/moved files stay; stale bookmarks
   are remade; never mounts a disk to look). Red: the renamed file dropped out, also after relaunch.
   UI backlog done: L2 L3 L4 L6 L9 L10 L11 L12 L17 L19 L20 L21 L22.
-- 2:05 Ran `-StitchDemo app-flow` (24 PASS, 0 FAIL) and `welcome-flow` (10 PASS, 0 FAIL). Full suite: 308 tests,
+- 1:32 Ran `-StitchDemo app-flow` (24 PASS, 0 FAIL) and `welcome-flow` (10 PASS, 0 FAIL). Full suite: 308 tests,
   0 failures. Found in the app: VoiceOver read the toolbar icons by symbol name ("Left and right arrows" for Fit
   Width); they now carry their labels. Red: no descriptions.
-- 2:13 Found with Find → Replace All ("tenant" → "renter") on Report.pdf, for Phase 2:
+- 1:34 Found with Find → Replace All ("tenant" → "renter") on Report.pdf, for Phase 2:
   F1. "Replaced 5 matches", but page 3 (turned 90°) still says "tenant" in its original font.
   F2. Each edited page is redrawn in Times, though the text was a sans font, untouched lines included.
   F3. The edited block's lines come out evenly spaced: the gap between paragraphs is gone (the line-pitch
       suspicion in TextLayout, now seen).
-- 2:20 Found in the app: Combine's row for this tab's own file now says "without unsaved changes" (the note by
+- 1:36 Found in the app: Combine's row for this tab's own file now says "without unsaved changes" (the note by
   "Add" vanished once the file was in the list). And Find: typing past a match ("Outlook" → "Outlook ") said
   "No matches" but left the old match selected on the page; now cleared (a person's own selection is kept).
   Red: the selection stayed.
