@@ -42,6 +42,17 @@ struct Profile: Codable, Equatable, Sendable {
 
     var fullName: String { [firstName, lastName].filter { !$0.isEmpty }.joined(separator: " ") }
 
+    /// The addresses with something in them: what My Info shows and `index` counts in.
+    var filledAddresses: [Address] { addresses.filter { !$0.isEmpty } }
+
+    /// The filled address at `index`, kept in range (an address deleted while it was chosen leaves the last one
+    /// chosen), so the panel's pills and Fill My Info always use the same one. Nil when there are none.
+    func filledAddress(at index: Int?) -> Address? {
+        let filled = filledAddresses
+        guard let index, !filled.isEmpty else { return nil }
+        return filled[min(max(index, 0), filled.count - 1)]
+    }
+
     /// The emails with something in them, default first.
     var filledEmails: [Email] { emails.filter { !$0.isEmpty } }
     /// The default email ("" when none).
@@ -61,7 +72,7 @@ struct Profile: Codable, Equatable, Sendable {
     /// The text for a profile item: address items from `address` (or the first address), the email from
     /// `email` (an index into `filledEmails`; the default when nil).
     func value(_ item: ProfileItem, address: Address? = nil, email emailIndex: Int? = nil) -> String {
-        let a = address ?? addresses.first ?? Address()
+        let a = address ?? filledAddresses.first ?? Address()
         switch item {
         case .fullName: return fullName
         case .firstName: return firstName

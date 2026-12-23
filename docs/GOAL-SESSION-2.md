@@ -46,3 +46,7 @@ Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using
   screen, so Cancel stayed on Working. A job can't start while one is running. Red: "working" ≠ "arrange".
 - 1:33 L11: Combine says, on the panel, when "Add this PDF" would leave out unsaved changes (also after an
   earlier save, which added the older copy silently). Red: the note didn't exist.
+- 1:37 L10: the chosen address is kept in range in one place (`Profile.filledAddress(at:)`) for the pills and
+  Fill My Info; a blank address never stands in for "the first"; My Info redoes its field matches when your
+  details change. Red: old `value(.street)` with a blank first address gave "". (test.sh now also shows
+  "Executed 1 test" lines.)

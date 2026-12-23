@@ -425,9 +425,7 @@ extension DocumentWindowController {
     }
 
     func address(at index: Int?) -> Profile.Address? {
-        let addresses = SignatureStore.shared.profile.addresses.filter { !$0.isEmpty }
-        guard let index, addresses.indices.contains(index) else { return nil }
-        return addresses[index]
+        SignatureStore.shared.profile.filledAddress(at: index)
     }
 
     /// The one way anything gets put on a page: toolbar, menus, shortcuts, To-Do, drops and armed clicks.

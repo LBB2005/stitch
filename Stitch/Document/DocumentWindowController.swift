@@ -605,7 +605,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func insertProfileItem(_ item: ProfileItem, address: Profile.Address?) {
-        let addresses = SignatureStore.shared.profile.addresses.filter { !$0.isEmpty }
+        let addresses = SignatureStore.shared.profile.filledAddresses
         let index = item.isAddress ? address.flatMap { a in addresses.firstIndex { $0.id == a.id } } : nil
         place(.profile(item, index: index))
     }

@@ -9,7 +9,7 @@ struct MyInfoPanel: View {
 
     var body: some View {
         let profile = store.profile
-        let addresses = profile.addresses.filter { !$0.isEmpty }
+        let addresses = profile.filledAddresses
         PanelScaffold(title: "My Info") {
             Button("Edit…") { SettingsOpener.open(tab: .yourInfo) }
                 .buttonStyle(.link)
@@ -54,6 +54,8 @@ struct MyInfoPanel: View {
             }
         }
         .onAppear { controller.refreshFieldMatches() }
+        // Details changed in Settings while the panel is open: what Fill My Info would fill changes too.
+        .onChange(of: store.profile) { controller.refreshFieldMatches() }
     }
 
     private struct Pill: Identifiable {
@@ -65,7 +67,7 @@ struct MyInfoPanel: View {
 
     /// Your filled-in details in panel order: every email (default first), the chosen address's parts.
     private func pills(_ profile: Profile, address index: Int?) -> [Pill] {
-        let address = index.map { profile.addresses.filter { !$0.isEmpty }[$0] }
+        let address = profile.filledAddress(at: index)
         var out: [Pill] = []
         func add(_ item: ProfileItem) {
             let value = profile.value(item, address: address)
