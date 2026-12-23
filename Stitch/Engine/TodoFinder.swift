@@ -15,10 +15,17 @@ struct TodoItem: Identifiable, Equatable, Sendable {
     var fieldName: String?
 
     var id: String {
-        "\(kind.rawValue)-\(page)-\(Int(rect.minX.rounded()))-\(Int(rect.minY.rounded()))-\(fieldName ?? "")"
+        "\(kind.rawValue)-\(page)-\(positionKey(rect.minX))-\(positionKey(rect.minY))-\(fieldName ?? "")"
     }
 
     var isSigning: Bool { kind != .field }
+}
+
+/// A position as a whole number for an id. A field can be placed anywhere, even 1e20 points off the page, and
+/// `Int(_:)` traps for a value that doesn't fit, so those are written out as they are.
+func positionKey(_ value: CGFloat) -> String {
+    guard value.isFinite, abs(value) < 1e9 else { return "\(value)" }
+    return "\(Int(value.rounded()))"
 }
 
 /// Finds the to-dos on a document's pages. Conservative on purpose: a spot is a signature, initials or

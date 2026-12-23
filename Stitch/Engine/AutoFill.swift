@@ -162,7 +162,7 @@ extension AutoFill {
         var item: ProfileItem
         var value: String
         var alreadyFilled: Bool
-        var id: String { "\(field.page)-\(field.name)-\(Int(field.rect.minX))-\(Int(field.rect.minY))" }
+        var id: String { "\(field.page)-\(field.name)-\(positionKey(field.rect.minX.rounded(.towardZero)))-\(positionKey(field.rect.minY.rounded(.towardZero)))" }
     }
 
     /// What Fill My Info will do: each field one of your details matches (and that detail isn't empty),

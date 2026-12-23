@@ -351,3 +351,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   classes (39). All 7 of reviewer C's findings are fixed.
 - 3:31 Ledger note: after the GPS fix (54cdcf8), a CMYK JPEG probe confirmed the lossless copy keeps the Adobe
   APP14 marker and identical pixels, so stripping metadata doesn't change colours.
+- 3:40 Reviewer D (MuPDF shim, stamps, page moves, To-Do, AutoFill, thumbnails, signing, OCR) found 4, each
+  reproduced. Report: /private/tmp/claude-501/s/215752541522/scratchpad/hunt-d/REPORT.md.
+- 3:40 D1: a form field placed far off the page (/Rect [1e20 …]) crashed To-Do and My Info: their ids turned the
+  position into an Int, which traps (in Release too). Positions now go into ids through `positionKey`, which
+  writes out values that don't fit. Red: the test host crashed; green, plus To-Do and AutoFill tests (39).
