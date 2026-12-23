@@ -590,3 +590,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   the one-line test passes vacuously on the stub), then green with it restored, along with AICitationWrapTests,
   AICompareTests and AIAnalysisTests (32). ai-flow: the stand-in's comparison cites "(other p. 2)"; the link is
   there and following it puts the Lease v2 tab on page 2: 41 PASS / 1 SKIP / 0 FAIL.
+- 5:14 Settings → Ask AI says where Stitch found Claude Code ("Uses Claude Code at ~/.local/bin/claude.") or, if it
+  isn't found, how to get it. A file check only: nothing is run. AICLIStatusTests red (5 failures on a stub),
+  then green with AIAnalysisTests (19). winshot appsettings (light) shows the line.

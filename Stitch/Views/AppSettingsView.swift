@@ -104,9 +104,10 @@ struct GeneralSettings: View {
                 Picker("Ask AI model", selection: $prefs.aiModel) {
                     ForEach(Preferences.aiModels, id: \.alias) { Text($0.name).tag($0.alias) }
                 }
-                Text("Ask AI uses your own Claude Code and its sign-in. Nothing is sent until you ask.")
+                Text("Ask AI uses your own Claude Code and its sign-in. Nothing is sent until you ask. \(AIAnalysis.cliStatus(AIAnalysis.findCLI()))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             YourDataSection()
             Section {

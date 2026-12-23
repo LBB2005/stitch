@@ -305,6 +305,16 @@ enum AIAnalysis {
             """
     }
 
+    /// Settings' line on Claude Code: where Ask AI found it (home shown as ~), or how to get it.
+    static func cliStatus(_ found: URL?, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String {
+        guard let found else {
+            return "Claude Code isn't installed where Stitch looks. Install it from claude.com/code, then sign in once by running “claude” in Terminal."
+        }
+        let path = found.path, homePath = home.path.hasSuffix("/") ? String(home.path.dropLast()) : home.path
+        let shown = path.hasPrefix(homePath + "/") ? "~" + path.dropFirst(homePath.count) : path
+        return "Uses Claude Code at \(shown)."
+    }
+
     static func findCLI(home: URL = FileManager.default.homeDirectoryForCurrentUser,
                         isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }) -> URL? {
         cliCandidates(home: home).first { isExecutable($0.path) }
