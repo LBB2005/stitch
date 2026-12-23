@@ -128,7 +128,12 @@ extension DocumentWindowController {
             aiTask?.cancel()
             return
         }
-        guard let cli = AIAnalysis.findCLI() else {
+        #if DEBUG
+        let found = Self.aiCLIOverride ?? AIAnalysis.findCLI()
+        #else
+        let found = AIAnalysis.findCLI()
+        #endif
+        guard let cli = found else {
             ui.ai.cliMissing = true
             return
         }
@@ -195,6 +200,11 @@ extension DocumentWindowController {
             }
         }
     }
+
+    #if DEBUG
+    /// `-StitchDemo ai-flow`'s stand-in for `claude`.
+    static var aiCLIOverride: URL?
+    #endif
 
     /// The file Ask AI reads the viewer's pages from: the latest working copy, in display order. Not the viewer
     /// document's own URL: a text edit replaces pages inside that document, and the edited ones come from a

@@ -10,7 +10,7 @@ import PDFKit
 /// fillable form, `welcome` first-launch setup (`welcome-info` and so on, one per `Onboarding.Step`), `appsettings` the Settings window (`-signatures`, `-yourinfo` those tabs, shown unlocked).
 @MainActor
 enum DocumentDemo {
-    static let screens: Set<String> = ["app", "app-merge", "app-search", "app-flow", "document-rename", "document", "document-pages-wide", "document-pages-edit", "document-todo", "document-sign", "document-myinfo", "document-history", "document-combine",
+    static let screens: Set<String> = ["app", "app-merge", "app-search", "app-flow", "ai-flow", "document-rename", "document", "document-pages-wide", "document-pages-edit", "document-todo", "document-sign", "document-myinfo", "document-history", "document-combine",
                                        "document-find", "document-ai", "document-folded", "form", "appsettings",
                                        "appsettings-signatures", "appsettings-yourinfo",
                                        "welcome", "welcome-flow", "welcome-defaultApp", "welcome-info", "welcome-signature", "welcome-menuBar"]
@@ -123,6 +123,7 @@ enum DocumentDemo {
 
     static func run(_ screen: String, documents: DocumentController) {
         if screen == "app-flow" { return flow(documents) }
+        if screen == "ai-flow" { return aiFlow(documents) }
         if screen == "welcome-flow" { return welcomeFlow(report: documents.prefs.saveFolder) }
         defer { snapshotIfAsked() }
         if let style = UserDefaults.standard.string(forKey: "StitchDemoAppearance") {
@@ -477,7 +478,7 @@ enum DocumentDemo {
         }
     }
 
-    private static func lease(_ dir: URL) -> URL {
+    static func lease(_ dir: URL) -> URL {
         let url = dir.appendingPathComponent("Lease.pdf")
         var box = CGRect(x: 0, y: 0, width: 612, height: 792)
         guard let ctx = CGContext(url as CFURL, mediaBox: &box, nil) else { return url }

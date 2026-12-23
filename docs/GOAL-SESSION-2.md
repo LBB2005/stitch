@@ -468,3 +468,11 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   (no setting), then green (4), plus AIAnalysis and AIRunner (26). The real CLI with the app's flags and
   --model haiku answered from claude-haiku-5-5. Settings drawn with winshot: the picker sits under Touch ID with
   "Ask AI uses your own Claude Code and its sign-in. Nothing is sent until you ask."
+- 4:28 `-StitchDemo ai-flow -saveFolder <dir>` (Debug): drives the Ask AI panel in a real window against a
+  stand-in script for claude that streams canned answers and logs each call (so a kept answer can be shown
+  not to run it again), answers as the real CLI does when not signed in, or never answers (for Stop). 18 checks:
+  streaming, what was sent, one call per ask, kept answer without a call, Ask again, follow-up carries the earlier
+  answer, field cleared, Stop leaves no process, not signed in said plainly and not shown as an answer, an edit
+  makes the answer stale and the next ask reads the edited text, a turned page unlinks citations, the original
+  untouched. First run 17/18: my own check expected 1 page but the demo lease has 3; checked against the real
+  page count, 18 PASS / 0 FAIL. Debug only: the stand-in is set through a #if DEBUG override.

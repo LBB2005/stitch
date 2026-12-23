@@ -1,0 +1,162 @@
+#if DEBUG
+import AppKit
+import PDFKit
+
+/// `-StitchDemo ai-flow -saveFolder <dir>`: drives the Ask AI panel in a real window against a stand-in for
+/// `claude` (a script that streams canned answers and logs each call), so the whole path is checked with no
+/// network and no Claude account: streaming, kept answers, Ask again, follow-ups, Stop, a not-signed-in
+/// failure, answers going stale after an edit or a turned page, and the original never written to. Writes
+/// PASS/FAIL lines to `<saveFolder>/flow.txt`, then quits.
+extension DocumentDemo {
+    /// The stand-in. It reads the prompt from stdin like `claude -p`, logs what kind of request it was, and
+    /// answers in the CLI's stream-json lines; "FAILTEST" answers as the real CLI does when not signed in,
+    /// "SLOWTEST" never answers (for Stop).
+    private static let fakeCLI = #"""
+        #!/bin/bash
+        prompt=$(cat)
+        log="$(dirname "$0")/calls.txt"
+        kind=other
+        case "$prompt" in
+          *"<earlier_answer"*) kind=followup ;;
+          *"Summarize this document"*) kind=summarize ;;
+          *"List every date"*) kind=keydates ;;
+          *"What does the reader need to do"*) kind=todo ;;
+        esac
+        case "$prompt" in *FAILTEST*) kind=fail ;; *SLOWTEST*) kind=slow ;; esac
+        case "$prompt" in *EDITEDMARK*) kind="$kind+edited" ;; esac
+        echo "$kind" >> "$log"
+        if [ "$kind" = fail ]; then
+          echo '{"type":"assistant","error":"authentication_failed","is_api_error_message":true,"message":{"model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"Not logged in · Please run /login"}]}}'
+          echo '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}'
+          exit 1
+        fi
+        if [ "$kind" = slow ]; then exec sleep 30; fi
+        echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Fake "}}}'
+        echo "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"$kind (p. 1).\"}}}"
+        echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Fake $kind (p. 1).\"}"
+        """#
+
+    static func aiFlow(_ documents: DocumentController) {
+        Task { @MainActor in
+            let fm = FileManager.default
+            let dir = fm.temporaryDirectory.appendingPathComponent("StitchAIFlow", isDirectory: true)
+            try? fm.removeItem(at: dir)
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            var log: [String] = []
+            func check(_ name: String, _ ok: Bool, _ detail: String = "") {
+                log.append((ok ? "PASS " : "FAIL ") + name + (ok ? "" : " — " + detail))
+            }
+            let cli = dir.appendingPathComponent("claude")
+            try? fakeCLI.write(to: cli, atomically: true, encoding: .utf8)
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cli.path)
+            DocumentWindowController.aiCLIOverride = cli
+            let calls = dir.appendingPathComponent("calls.txt")
+            func called() -> [String] {
+                ((try? String(contentsOf: calls, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+            }
+
+            let url = lease(dir)
+            let original = try? Data(contentsOf: url)
+            documents.open(url)
+            guard let doc = documents.windows.first else {
+                check("the lease opens", false, "no window")
+                return finish(log, documents)
+            }
+            doc.showPanel(.ai)
+            check("⌘7's panel is Ask AI", doc.ui.panel == .ai)
+
+            @MainActor func settle(_ seconds: Double = 10) async {
+                let deadline = Date().addingTimeInterval(seconds)
+                while doc.ui.ai.isRunning, Date() < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+            }
+
+            doc.askAI(.summarize)
+            check("asking shows it's working at once", doc.ui.ai.phase == .running)
+            await settle()
+            check("the answer streams in", doc.ui.ai.phase == .done && doc.ui.ai.answer == "Fake summarize (p. 1).",
+                  "\(doc.ui.ai.phase) \(doc.ui.ai.answer)")
+            check("what was sent: every page", doc.ui.ai.sent?.sentPages == Array(1...max(doc.session.pageCount, 1)),
+                  "\(String(describing: doc.ui.ai.sent?.sentPages)) of \(doc.session.pageCount)")
+            check("one call to Claude Code", called() == ["summarize"], called().description)
+
+            doc.askAI(.keyDates)
+            await settle()
+            doc.askAI(.summarize)
+            check("asking again shows the kept answer at once", doc.ui.ai.phase == .done && doc.ui.ai.fromEarlier
+                  && doc.ui.ai.answer == "Fake summarize (p. 1).", "\(doc.ui.ai.phase) \(doc.ui.ai.answer)")
+            check("…without running Claude Code again", called() == ["summarize", "keydates"], called().description)
+            doc.askAI(.summarize, fresh: true)
+            await settle()
+            check("Ask again runs it again", called().last == "summarize" && called().count == 3 && !doc.ui.ai.fromEarlier,
+                  called().description)
+
+            doc.ui.ai.question = "When is it due?"
+            doc.askAIQuestion()
+            await settle()
+            check("a question under an answer follows up on it", called().last == "followup"
+                  && doc.ui.ai.answer == "Fake followup (p. 1).", called().description)
+            check("the field is cleared for the next question", doc.ui.ai.question.isEmpty)
+
+            doc.askAI(.ask("SLOWTEST, never answers"))
+            try? await Task.sleep(for: .milliseconds(600))
+            doc.stopAI()
+            check("Stop stops it", doc.ui.ai.phase == .stopped, "\(doc.ui.ai.phase)")
+            try? await Task.sleep(for: .milliseconds(800))
+            check("…and no Claude Code is left running", !running(cli))
+
+            doc.askAI(.ask("FAILTEST"))
+            await settle()
+            if case .failed(let message) = doc.ui.ai.phase {
+                check("not signed in is said plainly", message.contains("isn't signed in") && !message.contains("/login"), message)
+            } else {
+                check("not signed in is said plainly", false, "\(doc.ui.ai.phase)")
+            }
+            check("…and the error isn't shown as an answer", doc.ui.ai.answer.isEmpty, doc.ui.ai.answer)
+
+            doc.askAI(.toDo)
+            await settle()
+            if let block = doc.session.blocks(onPage: 0).first {
+                let before = doc.session.workingCopy
+                doc.session.commitText("EDITEDMARK Residential Lease", for: block, editing: nil)
+                let deadline = Date().addingTimeInterval(15)
+                while doc.session.workingCopy == before, Date() < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+                try? await Task.sleep(for: .milliseconds(200))
+                check("an edit makes the answer shown stale", doc.ui.ai.stale)
+                doc.askAI(.toDo)
+                await settle()
+                check("after an edit, the same question asks afresh, about the edited text", called().last == "todo+edited",
+                      called().description)
+            } else {
+                check("the lease has text to edit", false, "no blocks")
+            }
+
+            doc.askAI(.keyDates, fresh: true)
+            await settle()
+            doc.rotateFromMenu(by: 90)
+            let deadline = Date().addingTimeInterval(15)
+            while !doc.ui.ai.stale, Date() < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+            check("a turned page makes the answer stale, its page links off", doc.ui.ai.stale && doc.ui.ai.linkedPageCount == 0)
+
+            check("the original was never written to", (try? Data(contentsOf: url)) == original)
+            DocumentWindowController.aiCLIOverride = nil
+            finish(log, documents)
+        }
+    }
+
+    private static func running(_ cli: URL) -> Bool {
+        let pgrep = Process()
+        pgrep.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        pgrep.arguments = ["-f", cli.deletingLastPathComponent().path]
+        pgrep.standardOutput = FileHandle.nullDevice
+        try? pgrep.run()
+        pgrep.waitUntilExit()
+        return pgrep.terminationStatus == 0
+    }
+
+    private static func finish(_ log: [String], _ documents: DocumentController) {
+        let out = documents.prefs.saveFolder.appendingPathComponent("flow.txt")
+        try? log.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+        exit(0)
+    }
+}
+#endif
