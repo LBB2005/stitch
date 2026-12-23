@@ -811,3 +811,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   Earlier menus open on screen; the flash ring change (build only); the Phase 1 To-Do right-click/VoiceOver
   change (build only); the reds judged by reading (L15, L8, L18, L23 part 2, L7, late-cancel discard, LibreOffice
   profile). The real `claude` CLI was never run on a document: every Ask AI check used a stand-in script.
+- 6:34 welcome-flow on 1704e8a, first run since Phase 3 changed the document window: 10 PASS / 0 FAIL, as at 1:32. (My
+  first read showed 1 PASS: this flow rewrites flow.txt after every check, so it has to be read once the app has
+  quit, not as soon as the file appears.)
