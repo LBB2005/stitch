@@ -445,11 +445,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         box.fontSize = 12
         let rotation = pdfPage.rotation
         let size = PageGeometry.userSize(ofUpright: box.naturalSize, rotation: rotation)
-        // The click is where the first line starts: the box's top-left as the page is shown.
+        // The click is where the first line starts: the box's left edge as the page is shown, a quarter of the way
+        // down. Shown turned 90°, the box's top is its user-space left (minX); turned 270°, its right (maxX).
         let rect: CGRect = switch PageGeometry.normalized(rotation) {
-        case 90: CGRect(x: point.x - size.width * 0.75, y: point.y, width: size.width, height: size.height)
+        case 90: CGRect(x: point.x - size.width * 0.25, y: point.y, width: size.width, height: size.height)
         case 180: CGRect(x: point.x - size.width, y: point.y - size.height * 0.25, width: size.width, height: size.height)
-        case 270: CGRect(x: point.x - size.width * 0.25, y: point.y - size.height, width: size.width, height: size.height)
+        case 270: CGRect(x: point.x - size.width * 0.75, y: point.y - size.height, width: size.width, height: size.height)
         default: CGRect(x: point.x, y: point.y - size.height * 0.75, width: size.width, height: size.height)
         }
         let overlay = Overlay(page: page, rect: rect, rotation: rotation, kind: .text(box))

@@ -37,3 +37,6 @@ Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using
   earlier build saved put a Keychain prompt on screen (it did, after the 1:05 rebuild). Deleting never asks.
 - 1:15 L2: "Edited" follows History's position (the last applied entry vs. the saved one), so undoing back to
   the original or the saved copy clears it; seen in the app via History → Opened the original. Red: 2 of 4 failed.
+- 1:20 L6: a text box clicked on a page turned 90°/270° opens with the click a quarter of the way down (its first
+  line), not three quarters. Red: 0.75 on 90° and 270°; 0° passed. Also History's badge reads "No changes" (not
+  "Saved") for a PDF that was never saved and has nothing applied.
