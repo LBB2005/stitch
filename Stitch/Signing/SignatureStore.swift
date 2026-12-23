@@ -88,8 +88,15 @@ struct KeychainStore: Sendable {
         }
     }
 
-    func delete(account: String) {
+    /// Removes the item and returns the Keychain's answer; see `checkDelete`.
+    @discardableResult
+    func delete(account: String) -> OSStatus {
         SecItemDelete(query(account) as CFDictionary)
+    }
+
+    /// An item that's already gone counts as removed.
+    static func checkDelete(_ status: OSStatus) throws {
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.status(status) }
     }
 }
 
@@ -236,7 +243,7 @@ final class SignatureStore {
         let account = Self.account(initials: isInitials)
         try guardWritable(account)
         if list.isEmpty {
-            keychain.delete(account: account)
+            try KeychainStore.checkDelete(keychain.delete(account: account))
         } else {
             try keychain.save(SavedSignatures(items: list), account: account)
         }
@@ -250,16 +257,26 @@ final class SignatureStore {
     }
 
     /// Removes the signature, initials, details and any unreadable copies from this Mac's Keychain.
-    func deleteAll() {
+    /// Every item is tried. If the Keychain refuses any delete, what's still saved is read back and the first
+    /// error is returned (nil: everything is gone).
+    @discardableResult
+    func deleteAll() -> (any Error)? {
+        var failure: Error?
         for account in Self.accounts {
-            keychain.delete(account: account)
-            keychain.delete(account: KeychainStore.backupAccount(account))
+            for name in [account, KeychainStore.backupAccount(account)] {
+                do { try KeychainStore.checkDelete(keychain.delete(account: name)) } catch { failure = failure ?? error }
+            }
+        }
+        if let failure {
+            reload()
+            return failure
         }
         signatures = []
         allInitials = []
         profile = Profile()
         unreadable = []
         problems = [:]
+        return nil
     }
 }
 

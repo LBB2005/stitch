@@ -392,6 +392,7 @@ private struct YourDataSection: View {
     @Environment(SignatureStore.self) private var store
     @State private var confirming = false
     @State private var done = false
+    @State private var error: String?
 
     var body: some View {
         Section("Your Data") {
@@ -400,6 +401,10 @@ private struct YourDataSection: View {
                 .foregroundStyle(.secondary)
             HStack {
                 if done { Label("Removed", systemImage: "checkmark.circle.fill").foregroundStyle(.secondary) }
+                if let error {
+                    Label("Not all of it was removed: \(error)", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button("Delete My Signature, Info and Recents…", role: .destructive) { confirming = true }
             }
@@ -407,9 +412,9 @@ private struct YourDataSection: View {
         .confirmationDialog("Delete your saved signature, initials, details and recent files list?",
                             isPresented: $confirming) {
             Button("Delete", role: .destructive) {
-                store.deleteAll()
                 SettingsOpener.documents?.clearRecents()
-                done = true
+                error = store.deleteAll()?.localizedDescription
+                done = error == nil
             }
         } message: {
             Text("This can't be undone. PDFs you saved stay where they are.")

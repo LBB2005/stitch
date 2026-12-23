@@ -120,3 +120,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 1:56 L15: a timed-out (or unstartable) Excel fit step threw straight out of `convert`, skipping the plain
   conversion. `OfficeConverter.attemptFit` now turns any failure but Cancel into "fall back". Red is by
   reading only (the old code had no seam to test; the new test wouldn't compile against it); 4 tests green.
+- 1:58 L8: `SecItemDelete`'s status was thrown away, so Settings → Delete My Signature… said "Removed" even when the
+  Keychain refused. Deletes now check it (`checkDelete`: not-found counts as removed); `deleteAll` tries every
+  item, reads back what's left and returns the error, and Settings says "Not all of it was removed: …".
+  Emptying a signature list throws instead of pretending. Red by reading (no seam); 4 new + 46 signing/storage
+  tests pass, and a fresh store finds nothing after a delete.
