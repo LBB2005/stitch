@@ -828,3 +828,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   never what it says. Everything else it checked (page numbering, pages pending, isolation, the capture change,
   the flash ring, sameFile) it found sound.
 - 6:43 Release rebuild on 3f3c3fe (into build/DerivedData; /Applications/Stitch.app untouched, its binary still dated Nov 16): BUILD SUCCEEDED, hardened (no get-task-allow); Stitch's own files show only the two deprecated toolTip reads from before the session.
+- 6:46 Explain sent at most 4,000 characters of a selection without saying so, and could cut mid-word: select a
+  long passage and the answer covered only its start, with no sign the rest wasn't read. AIAnalysis.explainPassage
+  cuts between words (a single longer word where it must) and says whether it cut; Explain then shows "That's a
+  long selection: Ask AI is explaining its first 4,000 characters", before asking, so a reason the ask can't
+  start replaces it. AIExplainCapTests red against a stub (3 failures), green with the analysis tests (18);
+  ai-flow PASS 53 / SKIP 1 / FAIL 0 (its Explain checks included). The toast itself is build-checked only.

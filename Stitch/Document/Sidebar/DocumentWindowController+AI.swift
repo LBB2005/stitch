@@ -417,7 +417,12 @@ extension DocumentWindowController {
         }
         let text = (selected ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return showToast("Select some text in the PDF first, then click Explain") }
-        askAI(.explain(String(text.prefix(4_000))))
+        let (passage, cut) = AIAnalysis.explainPassage(text)
+        // Said first, so a reason the ask can't start (shown by askAI) replaces it.
+        if cut {
+            showToast("That's a long selection: Ask AI is explaining its first \(AIAnalysis.explainLimit.formatted()) characters")
+        }
+        askAI(.explain(passage))
     }
 
     func askAIQuestion() {

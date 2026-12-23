@@ -124,6 +124,22 @@ enum AIAnalysis {
     /// About 90,000 tokens of document text: room for a long contract, well inside the model's window.
     static let maxCharacters = 350_000
 
+    /// The most of a selection Explain sends.
+    static let explainLimit = 4_000
+
+    /// The selection Explain sends: whole when it fits, else its first `explainLimit` characters cut between
+    /// words (a single longer word is cut where it must be), and whether it was cut, so the person can be told.
+    static func explainPassage(_ text: String) -> (passage: String, cut: Bool) {
+        guard text.count > explainLimit else { return (text, false) }
+        let head = text.prefix(explainLimit)
+        // The next character after the limit being a space means the head already ends on a whole word.
+        let endsOnWord = text.dropFirst(explainLimit).first?.isWhitespace ?? true
+        guard !endsOnWord, let space = head.lastIndex(where: \.isWhitespace) else {
+            return (String(head).trimmingCharacters(in: .whitespacesAndNewlines), true)
+        }
+        return (String(head[..<space]).trimmingCharacters(in: .whitespacesAndNewlines), true)
+    }
+
     static let systemPrompt = """
         You help a person understand a document they have open in Stitch, a PDF app on their Mac. The document's \
         text is given between <document> tags, page by page, each page in <page number="N"> tags.
