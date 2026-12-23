@@ -89,18 +89,19 @@ struct AIPanel: View {
                     }
                     .help("Suggest a file name that says what this PDF is, with a button to rename it")
                 }
-                Menu {
-                    let others = controller.comparisonCandidates()
-                    ForEach(others, id: \.url) { other in
-                        Button(other.name) { controller.compareAI(with: other.url) }
+                // A button the width of the grid that opens the menu (SwiftUI's Menu only sizes to its title).
+                Button { controller.showCompareMenu() } label: {
+                    HStack(spacing: 4) {
+                        Label("Compare with…", systemImage: "arrow.left.arrow.right")
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.down")
+                            .imageScale(.small)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
                     }
-                    if !others.isEmpty { Divider() }
-                    Button("Choose a PDF…") { controller.chooseComparisonPDF() }
-                } label: {
-                    Label("Compare with…", systemImage: "arrow.left.arrow.right")
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity)
                 .help("What's different between this PDF and another: two versions of a lease, say")
                 if let scope = ai.scope {
                     HStack(spacing: 4) {

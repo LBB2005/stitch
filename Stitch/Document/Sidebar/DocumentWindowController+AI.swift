@@ -538,6 +538,23 @@ extension DocumentWindowController {
         askAI(.compare(url))
     }
 
+    /// "Compare with…"'s menu: the other open PDFs, then "Choose a PDF…".
+    func compareMenu() -> NSMenu {
+        let menu = NSMenu()
+        for other in comparisonCandidates() {
+            menu.addItem(ClosureMenuItem(other.name) { [weak self] in self?.compareAI(with: other.url) })
+        }
+        if menu.numberOfItems > 0 { menu.addItem(.separator()) }
+        menu.addItem(ClosureMenuItem("Choose a PDF…") { [weak self] in self?.chooseComparisonPDF() })
+        return menu
+    }
+
+    /// Shows "Compare with…"'s menu under the pointer (a full-width button in the panel, as SwiftUI's Menu only
+    /// sizes to its title).
+    func showCompareMenu() {
+        compareMenu().popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
     /// "Compare with…" → "Choose a PDF…": any PDF on the Mac; it's only read.
     func chooseComparisonPDF() {
         guard let window else { return }
@@ -657,4 +674,19 @@ extension DocumentWindowController {
             return .failure(error)
         }
     }
+}
+
+/// A menu item that runs a closure, for menus built in code.
+final class ClosureMenuItem: NSMenuItem {
+    private let run: () -> Void
+
+    init(_ title: String, run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(runClosure), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func runClosure() { run() }
 }

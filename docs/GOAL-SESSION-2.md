@@ -728,3 +728,10 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 6:09 Full suite: 611 tests, 0 failures (74 s). Rereading this stretch's diff turned up one slip of mine: splitting
   comparisonSource left its doc comment above comparisonURL, run together with that one's own. Moved back
   (comment only; builds).
+- 6:12 Ask AI: "Compare with…" is now as wide as the button grid above it. SwiftUI's Menu only sizes to its title
+  (the style fixes tried earlier didn't widen it), so it's a full-width button in the grid's style, with a
+  chevron, that opens a native menu (compareMenu: the other open tabs, then Choose a PDF…) under the pointer.
+  Live window, dark and light: 197 pt wide, like the two 96 pt columns and their gap. ai-flow: the menu lists
+  Lease v2 and Choose a PDF…, and choosing Lease v2 compares. Passed first run; mutation-checked (an item that
+  does nothing FAILs). ai-flow 52 PASS / 1 SKIP / 0 FAIL. Not seen: the menu itself popping up (a background
+  pop-up would take the keyboard).

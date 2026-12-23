@@ -344,6 +344,21 @@ extension DocumentDemo {
                 }
             }
 
+            // "Compare with…"'s menu (a full-width button opens it): the other open tab, then Choose a PDF…;
+            // choosing the tab compares with it.
+            let compareMenu = doc.compareMenu()
+            let titles = compareMenu.items.map(\.title)
+            if let v2Index = titles.firstIndex(where: { $0.contains("Lease v2") }), titles.last == "Choose a PDF…" {
+                let before = called().count
+                compareMenu.performActionForItem(at: v2Index)
+                try? await Task.sleep(for: .milliseconds(100))
+                await settle()
+                check("Compare with… lists the other tab and Choose a PDF…, and choosing the tab compares",
+                      called().count == before + 1 && called().last == "compare", called().suffix(2).description)
+            } else {
+                check("Compare with…'s menu lists the other tab, then Choose a PDF…", false, titles.description)
+            }
+
             // Explain from the right-click menu on selected text, as a person would.
             if let page = doc.pdfView.document?.page(at: 0), let window = doc.pdfView.window {
                 let text = (page.string ?? "") as NSString
