@@ -23,14 +23,15 @@ extension DocumentDemo {
           *"What does the reader need to do"*) kind=todo ;;
         esac
         case "$prompt" in *FAILTEST*) kind=fail ;; *SLOWTEST*) kind=slow ;; esac
+        base=$kind
         case "$prompt" in *EDITEDMARK*) kind="$kind+edited" ;; esac
         echo "$kind" >> "$log"
-        if [ "$kind" = fail ]; then
+        if [ "$base" = fail ]; then
           echo '{"type":"assistant","error":"authentication_failed","is_api_error_message":true,"message":{"model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"Not logged in · Please run /login"}]}}'
           echo '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}'
           exit 1
         fi
-        if [ "$kind" = slow ]; then exec sleep 30; fi
+        if [ "$base" = slow ]; then echo $$ > "$(dirname "$0")/slow.pid"; exec sleep 30; fi
         echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Fake "}}}'
         echo "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"$kind (p. 1).\"}}}"
         echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Fake $kind (p. 1).\"}"
@@ -112,8 +113,10 @@ extension DocumentDemo {
                 check("the question field is found", false, "no field")
             }
 
+            forgetSlowRun(cli)
             doc.askAI(.ask("SLOWTEST, never answers"))
             try? await Task.sleep(for: .milliseconds(600))
+            check("…a slow answer is running before Stop", running(cli))
             doc.stopAI()
             check("Stop stops it", doc.ui.ai.phase == .stopped, "\(doc.ui.ai.phase)")
             try? await Task.sleep(for: .milliseconds(800))
@@ -153,6 +156,16 @@ extension DocumentDemo {
             check("a turned page makes the answer stale, its page links off", doc.ui.ai.stale && doc.ui.ai.linkedPageCount == 0)
 
             check("the original was never written to", (try? Data(contentsOf: url)) == original)
+
+            // Quitting while Claude Code is still answering stops it (last: it clears the work folder).
+            forgetSlowRun(cli)
+            doc.askAI(.ask("SLOWTEST, still answering at quit"))
+            try? await Task.sleep(for: .milliseconds(600))
+            check("…a slow answer is running", running(cli),
+                  "\(doc.ui.ai.phase) pending: \(doc.pagesPending) calls: \(called().suffix(2))")
+            NSApp.delegate?.applicationWillTerminate?(Notification(name: NSApplication.willTerminateNotification))
+            try? await Task.sleep(for: .milliseconds(800))
+            check("quitting stops Claude Code", !running(cli))
             DocumentWindowController.aiCLIOverride = nil
             finish(log, documents)
         }
@@ -179,14 +192,17 @@ extension DocumentDemo {
         }
     }
 
+    /// Whether the slow stand-in is still running: it writes its process id before it `exec`s `sleep`, so its
+    /// command line no longer names the folder (a pgrep for it would never match).
     private static func running(_ cli: URL) -> Bool {
-        let pgrep = Process()
-        pgrep.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
-        pgrep.arguments = ["-f", cli.deletingLastPathComponent().path]
-        pgrep.standardOutput = FileHandle.nullDevice
-        try? pgrep.run()
-        pgrep.waitUntilExit()
-        return pgrep.terminationStatus == 0
+        let file = cli.deletingLastPathComponent().appendingPathComponent("slow.pid")
+        guard let text = try? String(contentsOf: file, encoding: .utf8),
+              let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
+        return kill(pid, 0) == 0
+    }
+
+    private static func forgetSlowRun(_ cli: URL) {
+        try? FileManager.default.removeItem(at: cli.deletingLastPathComponent().appendingPathComponent("slow.pid"))
     }
 
     private static func finish(_ log: [String], _ documents: DocumentController) {

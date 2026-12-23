@@ -26,12 +26,25 @@ enum AIRunner {
                     onEvent: @escaping @Sendable (AIAnalysis.Event) -> Void) async throws -> String {
         try Task.checkCancellation()
         let run = AIRun(cli: cli, arguments: arguments, folder: folder, environment: environment, onEvent: onEvent)
+        live.add(run)
+        defer { live.remove(run) }
         return try await withTaskCancellationHandler {
             try await run.start(prompt: prompt, timeout: timeout, idleTimeout: idleTimeout)
         } onCancel: {
             run.cancel()
         }
     }
+
+    /// Stops every run still going: Stitch is quitting, and a tool left running would go on using the
+    /// person's Claude usage for an answer nobody will see.
+    static func stopAll() {
+        for run in live.all { run.cancel() }
+    }
+
+    /// Runs still going.
+    static var liveCount: Int { live.all.count }
+
+    fileprivate static let live = LiveRuns()
 
     /// The environment the tool runs in: the app's own, with the folders Claude Code's installers use put on
     /// PATH (an app started from the Dock gets a bare one), and nothing that would tie it to another session.
@@ -50,9 +63,19 @@ enum AIRunner {
     }
 }
 
+/// The runs still going, so quitting can stop them.
+fileprivate final class LiveRuns: @unchecked Sendable {
+    private let lock = NSLock()
+    private var runs: [ObjectIdentifier: AIRun] = [:]
+
+    func add(_ run: AIRun) { lock.withLock { runs[ObjectIdentifier(run)] = run } }
+    func remove(_ run: AIRun) { lock.withLock { _ = runs.removeValue(forKey: ObjectIdentifier(run)) } }
+    var all: [AIRun] { lock.withLock { Array(runs.values) } }
+}
+
 /// One run: the process, its pipes and what has come back. `Process` isn't Sendable; it is only started,
 /// checked and terminated (all thread-safe), and everything else is behind the lock.
-private final class AIRun: @unchecked Sendable {
+fileprivate final class AIRun: @unchecked Sendable {
     private let process = Process()
     private let output = Pipe()
     private let errors = Pipe()

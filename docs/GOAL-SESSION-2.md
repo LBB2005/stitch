@@ -512,3 +512,13 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   stays as it was and drawing goes through the new displayed. The new test (never green) was pointed at
   displayed with its assertions unchanged. 12 answer-text tests green; winshot document-ai shows "(p. 1)" moving
   to the next line whole. (Closes "the citation can wrap in the middle".)
+- 4:47 Quitting Stitch now stops any claude still answering. Closing a tab already cancelled its ask, but
+  applicationWillTerminate only cleared the work folder, so a running claude outlived Stitch, using the
+  person's Claude usage for an answer nobody would see. AIRunner keeps its live runs and stopAll() stops them;
+  the app delegate calls it on quit. AIQuitTests red against an empty stopAll (the tool was still running), then
+  green with the runner tests (9). ai-flow now quits through the real delegate while a slow answer runs: 23 PASS
+  / 0 FAIL.
+  Found doing it, in my own demo: its "no Claude Code is left running" check after Stop passed vacuously. The slow
+  stand-in execs sleep, so a pgrep for its folder never matched; it now writes its pid, and the flow checks that
+  pid is running before Stop and gone after. And after the text edit the stand-in mislabeled the slow ask
+  ("slow+edited") and answered at once; its branches now use the kind before that suffix.
