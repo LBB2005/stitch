@@ -301,9 +301,11 @@ extension DocumentWindowController {
                         else { [AIAnalysis.Page]() }
                     otherPages = AIAnalysis.Other(title: other.title, pages: read)
                 }
-                return AIAnalysis.prepare(request, title: title, pages: pages, budget: budget,
-                                          scopedFrom: scope == nil ? nil : total,
-                                          other: otherPages)
+                var prepared = AIAnalysis.prepare(request, title: title, pages: pages, budget: budget,
+                                                  scopedFrom: scope == nil ? nil : total,
+                                                  other: otherPages)
+                prepared.coveredPages = covers.keys.map { $0 + 1 }.filter(prepared.sentPages.contains).sorted()
+                return prepared
             }
             let prepared = await withTaskCancellationHandler { await reading.value } onCancel: { reading.cancel() }
             guard let self, !Task.isCancelled, ui.ai.runID == run else { return }

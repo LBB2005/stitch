@@ -661,3 +661,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   .menuStyle(.button) + .buttonStyle(.bordered) didn't widen it (tried, reverted). CLAUDE.md: Ask AI notes for the
   Earlier menu, comparisons going out of date, white boxes, node version managers; "(other p. N) never links"
   was out of date since 404ca4f and is corrected.
+- 5:47 Full suite at 0750975: 591 tests, 0 failures.
+- 5:47 Ask AI: "What was sent" says "Text under the white box on page 1 wasn't sent." for sent pages with white
+  boxes. The Earlier menu tells explained passages apart by their first words ("Plain English: “The Tenant
+  shall indemnify the Landlord…”"), not all "Plain English". AICoveredNoteTests and AIEarlierLabelTests red (4
+  failures on behaviour; the first run didn't compile because my test named the wrong type for describe), green
+  with the cover, earlier and compare tests (24). ai-flow: What was sent names page 1; 49 PASS / 1 SKIP / 0 FAIL.

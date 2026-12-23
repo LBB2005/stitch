@@ -327,6 +327,9 @@ extension DocumentDemo {
                     let asked = lastPrompt(dir)
                     check("text under a white box isn't sent", !asked.contains("EDITEDMARK") && asked.contains("Residential"),
                           String(asked.prefix(200)))
+                    check("What was sent says so", doc.ui.ai.sent?.coveredPages == [1]
+                          && doc.ui.ai.sent.map(AIAnswerText.describe)?.contains("white box") == true,
+                          "\(String(describing: doc.ui.ai.sent?.coveredPages))")
                     if let selection = pageDoc.page(at: 0)?.selection(for: line) {
                         doc.pdfView.setCurrentSelection(selection, animate: false)
                         doc.explainSelection()

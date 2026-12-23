@@ -94,6 +94,8 @@ enum AIAnalysis {
         var otherTitle: String?
         var otherSentPages: [Int] = []
         var otherCharacters = 0
+        /// Sent pages with white boxes, whose covered text was left out.
+        var coveredPages: [Int] = []
     }
 
     /// The other PDF in a comparison.

@@ -16,7 +16,18 @@ struct AIPanel: View {
 
     /// "Summary", "Key dates · pages 2, 3": an earlier answer in the Earlier menu, a long question cut short.
     static func earlierLabel(_ item: AIState.Earlier) -> String {
-        let title = item.request.title
+        var title = item.request.title
+        // Every explained passage is "Plain English": its first words tell them apart.
+        if case .explain(let passage) = item.request {
+            let words = passage.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            var start = words
+            if words.count > 40 {
+                var cut = words.prefix(40)
+                if let space = cut.lastIndex(of: " ") { cut = cut[..<space] }
+                start = String(cut) + "…"
+            }
+            title = "Plain English: “\(start)”"
+        }
         let short = title.count > 60 ? String(title.prefix(59)) + "…" : title
         return item.scope.map { "\(short) · \(AIAnswerText.pagesLabel($0).lowercased())" } ?? short
     }
@@ -405,6 +416,10 @@ enum AIAnswerText {
         if !sent.scannedPages.isEmpty {
             let one = sent.scannedPages.count == 1
             parts.append("\(one ? "Page" : "Pages") \(AIAnalysis.pageList(sent.scannedPages)) \(one ? "was a scan" : "were scans"), so Stitch read \(one ? "it" : "them") on this Mac first.")
+        }
+        if !sent.coveredPages.isEmpty {
+            let one = sent.coveredPages.count == 1
+            parts.append("Text under the white \(one ? "box" : "boxes") on \(one ? "page" : "pages") \(AIAnalysis.pageList(sent.coveredPages)) wasn't sent.")
         }
         if !sent.emptyPages.isEmpty {
             let one = sent.emptyPages.count == 1
