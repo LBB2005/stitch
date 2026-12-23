@@ -849,3 +849,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   so a refusal replaces it). Explain and questions share one cut-between-words helper. AIQuestionCapTests red
   against a stub (3 failures), green with the Explain and analysis tests (23); ai-flow 53 PASS / 1 SKIP / 0 FAIL;
   full suite 632 tests, 0 failures; app-flow 24 PASS / 0 FAIL. The notice itself is build-checked only.
+- 6:57 CLAUDE.md notes the question limit. Release rebuild on d0d7fab: BUILD SUCCEEDED, hardened, only the two deprecated toolTip warnings from before the session. Phase 3 ends here, at 7:00 of working time.
