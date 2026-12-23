@@ -67,3 +67,12 @@ Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using
 - 2:05 Ran `-StitchDemo app-flow` (24 PASS, 0 FAIL) and `welcome-flow` (10 PASS, 0 FAIL). Full suite: 308 tests,
   0 failures. Found in the app: VoiceOver read the toolbar icons by symbol name ("Left and right arrows" for Fit
   Width); they now carry their labels. Red: no descriptions.
+- 2:13 Found with Find → Replace All ("tenant" → "renter") on Report.pdf, for Phase 2:
+  F1. "Replaced 5 matches", but page 3 (turned 90°) still says "tenant" in its original font.
+  F2. Each edited page is redrawn in Times, though the text was a sans font, untouched lines included.
+  F3. The edited block's lines come out evenly spaced: the gap between paragraphs is gone (the line-pitch
+      suspicion in TextLayout, now seen).
+- 2:20 Found in the app: Combine's row for this tab's own file now says "without unsaved changes" (the note by
+  "Add" vanished once the file was in the list). And Find: typing past a match ("Outlook" → "Outlook ") said
+  "No matches" but left the old match selected on the page; now cleared (a person's own selection is kept).
+  Red: the selection stayed.

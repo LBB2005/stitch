@@ -689,12 +689,16 @@ extension DocumentWindowController {
             results.append(FindResult(id: i, page: doc.index(for: page), selection: sel, before: before, match: match, after: after))
         }
         let previous = ui.find.current
+        let shown = previous.flatMap { ui.find.results.indices.contains($0) ? ui.find.results[$0].selection : nil }
         ui.find.results = results
         ui.find.searched = true
         for r in results { r.selection.color = NSColor.systemYellow.withAlphaComponent(0.5) }
         pdfView.highlightedSelections = results.map(\.selection)
         if results.isEmpty {
             ui.find.current = nil
+            // The last query's match would stay selected, showing a match the list says isn't there. A
+            // selection the person made themselves is left alone.
+            if let shown, pdfView.currentSelection.map({ Self.same($0, shown) }) == true { pdfView.clearSelection() }
         } else if keep, let next {
             selectResult(next < results.count ? next : 0)
         } else if keep, let previous {
@@ -703,6 +707,11 @@ extension DocumentWindowController {
         } else {
             selectResult(0)
         }
+    }
+
+    private static func same(_ a: PDFSelection, _ b: PDFSelection) -> Bool {
+        guard a.string == b.string, a.pages == b.pages, let page = a.pages.first else { return false }
+        return a.bounds(for: page) == b.bounds(for: page)
     }
 
     private static func context(_ sel: PDFSelection, query: String, caseSensitive: Bool) -> (String, String, String) {
