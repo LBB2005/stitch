@@ -827,3 +827,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   other note (a signature under a white box is still reported by page) is left: only that one exists goes out,
   never what it says. Everything else it checked (page numbering, pages pending, isolation, the capture change,
   the flash ring, sameFile) it found sound.
+- 6:43 Release rebuild on 3f3c3fe (into build/DerivedData; /Applications/Stitch.app untouched, its binary still dated Nov 16): BUILD SUCCEEDED, hardened (no get-task-allow); Stitch's own files show only the two deprecated toolTip reads from before the session.
