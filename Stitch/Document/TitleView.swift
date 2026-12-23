@@ -49,7 +49,10 @@ final class TitleView: NSView, NSTextFieldDelegate {
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             heightAnchor.constraint(equalToConstant: 30),
-            widthAnchor.constraint(lessThanOrEqualToConstant: 340),
+            // The toolbar gives the title its fitting width and moves tools into its overflow menu when they
+            // don't fit: at most this much leaves room for every tool in a new window, and a longer name is
+            // truncated in the middle (the window's title has it whole).
+            widthAnchor.constraint(lessThanOrEqualToConstant: 270),
             widthAnchor.constraint(greaterThanOrEqualToConstant: 90),
             hoverBackground.leadingAnchor.constraint(equalTo: nameField.leadingAnchor, constant: -5),
             hoverBackground.trailingAnchor.constraint(equalTo: nameField.trailingAnchor, constant: 5),

@@ -490,3 +490,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   characters cut at a word, nil without a letter or number. AISuggestNameTests red (no such request), then green.
   Explain moved into the button grid (three rows of two). Checked in the app on the scanned lease: renamed, SHA-1
   unchanged. Found there: a long name pushed the zoom and Edit Text tools into the toolbar's overflow (next fix).
+- 4:36 A long file name pushed the zoom and Edit Text tools into the toolbar's overflow menu (found renaming from
+  Name it). The toolbar gives the title its fitting width rather than shrinking it, so lowering the name's
+  compression resistance only pinned it at its 90-point minimum (tried, reverted). The title now asks for at
+  most 270 points and a longer name truncates in the middle. TitleWidthTests red (asked for 340), then green.
+  Checked in the app at 1100 points wide: every tool shows.
