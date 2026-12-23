@@ -5,8 +5,8 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(Preferences.self) private var prefs
-    @State private var openAtLogin = LoginItem.isEnabled
-    @State private var loginError: String?
+    @State private var openAtLogin = LoginItem.state != .off
+    @State private var loginError = LoginItem.note(for: LoginItem.state)
 
     var body: some View {
         @Bindable var prefs = prefs
@@ -70,14 +70,7 @@ struct SettingsView: View {
         Binding {
             openAtLogin
         } set: { enabled in
-            do {
-                try LoginItem.setEnabled(enabled)
-                openAtLogin = enabled
-                loginError = nil
-            } catch {
-                openAtLogin = LoginItem.isEnabled
-                loginError = "Couldn't change it: install Stitch in Applications first"
-            }
+            (openAtLogin, loginError) = LoginItem.change(to: enabled)
         }
     }
 }

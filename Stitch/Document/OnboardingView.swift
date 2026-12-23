@@ -320,8 +320,8 @@ private struct MenuBarStep: View {
     let controller: StartWindowController
     let documents: DocumentController
     @Environment(Preferences.self) private var prefs
-    @State private var openAtLogin = LoginItem.isEnabled
-    @State private var loginError: String?
+    @State private var openAtLogin = LoginItem.state != .off
+    @State private var loginError = LoginItem.note(for: LoginItem.state)
     @State private var notifications: UNAuthorizationStatus?
 
     var body: some View {
@@ -391,14 +391,7 @@ private struct MenuBarStep: View {
         Binding {
             openAtLogin
         } set: { enabled in
-            do {
-                try LoginItem.setEnabled(enabled)
-                openAtLogin = enabled
-                loginError = nil
-            } catch {
-                openAtLogin = LoginItem.isEnabled
-                loginError = "Couldn't change it: install Stitch in Applications first"
-            }
+            (openAtLogin, loginError) = LoginItem.change(to: enabled)
         }
     }
 }

@@ -54,3 +54,6 @@ Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using
   Red: with unreadable details, ⌥⌘I/place(.initials) showed the details' error and no pad.
 - 1:46 L21: drops that add nothing say why (a folder with nothing usable, files already in the list), and a
   drop during a job is refused (files slide back) with a note on the Working screen. Red: 3 of 3 had no message.
+- 1:50 L22: Open at login waiting for approval shows On with a note (it used to flip to Off next time), and a
+  failure says the real reason unless Stitch isn't in Applications. Settings and setup share `LoginItem.change`.
+  Red: the state/note/message functions didn't exist (the old code had no such cases).

@@ -51,6 +51,42 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 enum LoginItem {
     static var isEnabled: Bool { SMAppService.mainApp.status == .enabled }
 
+    enum State: Equatable { case off, on, needsApproval }
+
+    /// Registered but not yet allowed (macOS asks in System Settings) counts as on, with a note, so the switch
+    /// doesn't flip back to Off by itself next time.
+    static func state(for status: SMAppService.Status) -> State {
+        switch status {
+        case .enabled: .on
+        case .requiresApproval: .needsApproval
+        default: .off
+        }
+    }
+
+    static var state: State { state(for: SMAppService.mainApp.status) }
+
+    /// The note under the switch for `state` (nil: nothing to say).
+    static func note(for state: State) -> String? {
+        state == .needsApproval ? "Waiting for your OK in System Settings → General → Login Items." : nil
+    }
+
+    /// What to say when turning it on or off fails: the install hint only when Stitch isn't in Applications.
+    static func failureMessage(_ error: Error, appURL: URL) -> String {
+        appURL.path.hasPrefix("/Applications/") ? "Couldn't change it: \(error.localizedDescription)"
+            : "Couldn't change it: install Stitch in Applications first"
+    }
+
+    /// Turns it on or off, for Settings' and setup's switch: whether the switch shows On, and its note.
+    static func change(to enabled: Bool) -> (isOn: Bool, note: String?) {
+        do {
+            try setEnabled(enabled)
+        } catch {
+            return (state != .off, failureMessage(error, appURL: Bundle.main.bundleURL))
+        }
+        let now = state
+        return (now != .off, note(for: now))
+    }
+
     static func setEnabled(_ enabled: Bool) throws {
         if enabled {
             try SMAppService.mainApp.register()
