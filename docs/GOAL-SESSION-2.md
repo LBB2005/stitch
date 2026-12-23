@@ -327,3 +327,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   it; putting values back ticked every box. Read like radio buttons now (the ticked box's value), and a box is
   ticked only for its own value. Red: 4 failures; green, plus signing, save, edit-session, AutoFill, sidebar,
   page-action, security and H4/M2 tests (105).
+- 3:23 C3: an edited block was redrawn in the font of its first letter (a Wingdings "§" bullet turned the text
+  into symbols, a Symbol "•" turned Times into Helvetica, a bold "Note:" made it all bold). The block's style now
+  comes from the font most of its letters share, and symbol fonts never set it. Red: 4 failures; green, plus
+  every class that reads text blocks (157 tests in two runs).

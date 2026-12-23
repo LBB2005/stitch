@@ -105,14 +105,40 @@ enum TextLayout {
                 guard let first = visible.first, let last = visible.last, visible.count >= 2 else { return false }
                 return abs(last.origin.y - first.origin.y) > abs(last.origin.x - first.origin.x)
             }
-            guard let firstLine = lines.first,
-                  let styleChar = chars.first(where: { !$0.scalar.properties.isWhitespace }) else { return nil }
+            guard let firstLine = lines.first, let styleChar = styleChar(of: chars) else { return nil }
             let rect = lines.dropFirst().reduce(firstLine.rect) { $0.union($1.rect) }
             let match = FontMatcher.match(pdfFontName: styleChar.fontName, bold: styleChar.bold, italic: styleChar.italic,
                                           serif: styleChar.serif, mono: styleChar.mono)
             return TextBlock(page: page, rect: rect, lines: lines, fontName: match.postScriptName, exactFont: match.exact,
                              fontSize: mostCommon(lines.map(\.size)), argb: styleChar.argb, sideways: sideways)
         }
+    }
+
+    /// The letter whose font most of the block's letters share: a bullet in Wingdings or Symbol, or a bold
+    /// lead-in ("Note:"), doesn't restyle the whole block when it's edited. Ties go to the first style.
+    static func styleChar(of chars: [MuPDFDocument.Char]) -> MuPDFDocument.Char? {
+        let visible = chars.filter { !$0.scalar.properties.isWhitespace }
+        let letters = visible.filter {
+            ($0.scalar.properties.isAlphabetic || $0.scalar.properties.numericType != nil) && !isSymbolFont($0.fontName)
+        }
+        guard !letters.isEmpty else { return visible.first }
+        var counts: [String: (count: Int, char: MuPDFDocument.Char)] = [:]
+        var order: [String] = []
+        for c in letters {
+            let key = "\(c.fontName)|\(c.bold)|\(c.italic)"
+            if counts[key] == nil {
+                order.append(key)
+                counts[key] = (0, c)
+            }
+            counts[key]?.count += 1
+        }
+        return order.max { (counts[$0]?.count ?? 0) < (counts[$1]?.count ?? 0) }.flatMap { counts[$0]?.char }
+    }
+
+    /// Fonts of pictures, not letters (bullets, ticks, arrows).
+    static func isSymbolFont(_ name: String) -> Bool {
+        let n = name.lowercased()
+        return ["wingdings", "webdings", "dingbat", "symbol", "marlett"].contains { n.contains($0) }
     }
 
     private static func mostCommon(_ sizes: [CGFloat]) -> CGFloat {
