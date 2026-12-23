@@ -43,6 +43,14 @@ enum ImageConverter {
         let props = CGImageSourceCopyPropertiesAtIndex(source, page, nil) as? [CFString: Any] ?? [:]
         let width = props[kCGImagePropertyPixelWidth] as? Int ?? 0
         let height = props[kCGImagePropertyPixelHeight] as? Int ?? 0
+        let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
+        // Unequal DPI (faxes: 204 × 98): ImageIO's thumbnail squeezes the image to square pixels, losing a
+        // quarter of them. Upright ones are read as stored; `pageSize` gives the page its true shape.
+        let (dpiX, dpiY) = dpi(props)
+        if dpiX > 0, dpiY > 0, dpiX != dpiY, orientation == 1,
+           let full = CGImageSourceCreateImageAtIndex(source, page, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) {
+            return Loaded(image: full, properties: props, orientation: orientation)
+        }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
@@ -52,7 +60,6 @@ enum ImageConverter {
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, page, options as CFDictionary) else {
             throw Failure.unreadable(url.lastPathComponent)
         }
-        let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
         return Loaded(image: image, properties: props, orientation: orientation)
     }
 
@@ -137,16 +144,32 @@ enum ImageConverter {
         ctx.closePDF()
     }
 
-    /// The page size in points: the image's size at its own DPI, scaled down to fit `maxPageSide`.
+    /// The page size in points: the image's size at its own DPI (each direction's own, for faxes), upright,
+    /// scaled down to fit `maxPageSide`.
     static func pageSize(for loaded: Loaded) -> CGSize {
-        let dpi = (loaded.properties[kCGImagePropertyDPIWidth] as? Double).flatMap { $0 > 0 ? $0 : nil } ?? 72
-        var size = CGSize(width: CGFloat(loaded.image.width) * 72 / dpi, height: CGFloat(loaded.image.height) * 72 / dpi)
+        let (dpiX, dpiY) = dpi(loaded.properties)
+        let x = dpiX > 0 ? dpiX : dpiY > 0 ? dpiY : 72
+        let y = dpiY > 0 ? dpiY : x
+        var size: CGSize
+        if let w = loaded.properties[kCGImagePropertyPixelWidth] as? Int, let h = loaded.properties[kCGImagePropertyPixelHeight] as? Int,
+           w > 0, h > 0 {
+            size = CGSize(width: CGFloat(w) * 72 / x, height: CGFloat(h) * 72 / y)
+            if (5...8).contains(loaded.orientation) { size = CGSize(width: size.height, height: size.width) }
+        } else {
+            size = CGSize(width: CGFloat(loaded.image.width) * 72 / x, height: CGFloat(loaded.image.height) * 72 / x)
+        }
         let long = max(size.width, size.height)
         if long > maxPageSide {
             let scale = maxPageSide / long
             size = CGSize(width: size.width * scale, height: size.height * scale)
         }
         return CGSize(width: size.width.rounded(), height: size.height.rounded())
+    }
+
+    /// The stored horizontal and vertical DPI (0 when missing).
+    private static func dpi(_ props: [CFString: Any]) -> (Double, Double) {
+        func value(_ key: CFString) -> Double { (props[key] as? NSNumber)?.doubleValue ?? 0 }
+        return (max(0, value(kCGImagePropertyDPIWidth)), max(0, value(kCGImagePropertyDPIHeight)))
     }
 
     /// Photos go into the PDF as JPEG data (an upright JPEG file is passed through untouched), so a

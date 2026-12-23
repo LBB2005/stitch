@@ -179,3 +179,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   "Couldn't open …", and a PDF with no pages opened into an empty window. Now: "It may be damaged, or it isn't
   a PDF." (or "It isn't there any more." / "You don't have permission to read it."), and "It has no pages."
   Red: the raw strings and a 0-page session; green, plus 37 MuPDF/session/security/window tests.
+- 2:26 New: images with unequal DPI (faxes, 204 × 98) came out at 77% size (a letter page as 470 × 610 pt) with
+  a quarter of their pixels dropped: ImageIO's thumbnail squeezes them to square pixels within the stored
+  size. Upright ones are now read as stored, and the page size comes from the stored pixels and each
+  direction's DPI. Red: 470 × 610; green 610 × 792 with all 1728 × 1078 pixels, plus 17 image/pipeline tests.
