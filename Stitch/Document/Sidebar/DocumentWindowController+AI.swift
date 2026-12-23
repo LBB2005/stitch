@@ -416,7 +416,9 @@ extension DocumentWindowController {
             pdfView.document.map { AIPages.text(of: selection, in: $0, without: AIPages.covers(in: session.overlays)) }
         }
         let text = (selected ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return showToast("Select some text in the PDF first, then click Explain") }
+        if let refusal = AIAnalysis.explainRefusal(selected: pdfView.currentSelection?.string ?? "", sendable: text) {
+            return showToast(refusal)
+        }
         let (passage, cut) = AIAnalysis.explainPassage(text)
         // Said first, so a reason the ask can't start (shown by askAI) replaces it.
         if cut {

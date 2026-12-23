@@ -124,6 +124,15 @@ enum AIAnalysis {
     /// About 90,000 tokens of document text: room for a long contract, well inside the model's window.
     static let maxCharacters = 350_000
 
+    /// Why Explain can't send anything, or nil when it can: `selected` is the selection's text, `sendable` what's
+    /// left of it once text under white boxes is taken out.
+    static func explainRefusal(selected: String, sendable: String) -> String? {
+        let blank = { (text: String) in text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard blank(sendable) else { return nil }
+        return blank(selected) ? "Select some text in the PDF first, then click Explain"
+                               : "The selected text is under a white box, so Ask AI won't send it"
+    }
+
     /// The most of a selection Explain sends.
     static let explainLimit = 4_000
 

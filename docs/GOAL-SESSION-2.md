@@ -835,3 +835,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   start replaces it. AIExplainCapTests red against a stub (3 failures), green with the analysis tests (18);
   ai-flow PASS 53 / SKIP 1 / FAIL 0 (its Explain checks included). The toast itself is build-checked only.
 - 6:48 Final checks on 31353ef (after the Explain fix): full suite 627 tests, 0 failures (77 s); app-flow 24 PASS / 0 FAIL; ai-flow 53 PASS / 1 SKIP / 0 FAIL. Result numbers updated.
+- 6:49 Explain on a selection that's all under a white box said "Select some text in the PDF first", which is
+  wrong: text was selected, it just can't be sent. AIAnalysis.explainRefusal now says "The selected text is under
+  a white box, so Ask AI won't send it" (and still asks for a selection when there's none). AIExplainCoveredTests
+  red against a stub (1 failure), green with the Explain and analysis tests (21); ai-flow PASS 53 / SKIP 1 / FAIL 0.
