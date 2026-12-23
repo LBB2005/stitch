@@ -89,7 +89,8 @@ struct DoneView: View {
             }
             if let over = result.overLimit {
                 VStack(spacing: 8) {
-                    Text("Still \(ByteSize.string(over.bestBytes)) with images at 150 DPI — over your \(ByteSize.string(over.target)) limit. Stitch won't lower the quality further.")
+                    Text(over.dpi.map { "Still \(ByteSize.string(over.bestBytes)) with images at \($0) DPI — over your \(ByteSize.string(over.target)) limit. Stitch won't lower the quality further." }
+                         ?? "\(ByteSize.string(over.bestBytes)) is over your \(ByteSize.string(over.target)) limit, and lowering image quality doesn't make this file smaller.")
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Split into Parts Under \(ByteSize.string(over.target))") { model.splitIntoParts() }

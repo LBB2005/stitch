@@ -18,23 +18,33 @@ enum PDFShrinker {
         /// Already under the target; nothing was written.
         case fits
         case shrunk(URL, Step)
-        /// Even the last step is over the target. `best` is that last (smallest) version.
+        /// No step got under the target. `best` is the smallest version made, which can still be bigger than
+        /// the source: redrawing a black-and-white scan as JPEG makes it grow.
         case tooBig(best: URL, Step)
     }
 
-    /// Tries each step in turn. Results are written into `workDir`.
+    /// Tries each step in turn. Results are written into `workDir`. A step that comes out no smaller than the
+    /// source ends the ladder: lower steps re-encode the same way and won't help enough to be worth a redraw.
     static func fit(_ src: URL, target: Int64, workDir: URL, onStep: (Step) -> Void) throws -> Outcome {
-        guard PDFTools.size(src) > target else { return .fits }
-        var last: (URL, Step)?
+        let original = PDFTools.size(src)
+        guard original > target else { return .fits }
+        var smallest: (url: URL, step: Step, bytes: Int64)?
         for step in ladder {
             try Task.checkCancellation()
             onStep(step)
             let out = workDir.appendingPathComponent("shrunk-\(step.dpi)-\(UUID().uuidString).pdf")
             try render(src, step: step, to: out)
-            if PDFTools.size(out) <= target { return .shrunk(out, step) }
-            last = (out, step)
+            let bytes = PDFTools.size(out)
+            if bytes <= target { return .shrunk(out, step) }
+            if let s = smallest, s.bytes <= bytes {
+                try? FileManager.default.removeItem(at: out)
+            } else {
+                if let s = smallest { try? FileManager.default.removeItem(at: s.url) }
+                smallest = (out, step, bytes)
+            }
+            if bytes >= original { break }
         }
-        return .tooBig(best: last!.0, last!.1)
+        return .tooBig(best: smallest!.url, smallest!.step)
     }
 
     /// Redraws every page through a Quartz filter that downsamples images above `step.dpi` and stores them

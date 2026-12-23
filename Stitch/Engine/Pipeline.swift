@@ -34,6 +34,8 @@ struct JobResult: Sendable {
         let target: Int64
         let baseName: String
         let folder: URL
+        /// The image resolution of `best`, or nil when it's the full-quality file itself.
+        var dpi: Int? = 150
     }
 
     var title: String
@@ -107,7 +109,7 @@ enum Pipeline {
                                outputs: [dest], pageCount: final.pages, bytes: PDFTools.size(dest))
         result.searchable = final.searchable
         result.shrink = final.shrink
-        result.overLimit = final.overLimit(options)
+        result.overLimit = final.overLimit(options, savedAs: dest)
         result.skipped = skipped
         return result
     }
@@ -164,7 +166,7 @@ enum Pipeline {
                                    outputs: [dest], pageCount: final.pages, bytes: PDFTools.size(dest))
             result.searchable = final.searchable
             result.shrink = final.shrink
-            result.overLimit = final.overLimit(options)
+            result.overLimit = final.overLimit(options, savedAs: dest)
             return result
         }
 
@@ -202,7 +204,7 @@ enum Pipeline {
         let tooBig = parts.filter { PDFTools.size($0) > over.target }.count
         result.note = tooBig > 0
             ? "\(tooBig) part\(tooBig == 1 ? " is" : "s are") a single page that's still over \(ByteSize.string(over.target))."
-            : "Each part is under \(ByteSize.string(over.target)), images at 150 DPI."
+            : "Each part is under \(ByteSize.string(over.target)), \(over.dpi.map { "images at \($0) DPI" } ?? "at full quality")."
         return result
     }
 
@@ -213,11 +215,17 @@ enum Pipeline {
         var pages: Int
         var searchable: Bool
         var shrink: JobResult.Shrink?
-        var best: (url: URL, bytes: Int64)?
+        /// The copy to offer for splitting when the result is over the limit: the smallest shrink step, or
+        /// the full-quality file itself (`dpi` nil) when shrinking made it no smaller.
+        var best: (url: URL, bytes: Int64, dpi: Int?)?
 
-        func overLimit(_ options: JobOptions) -> JobResult.OverLimit? {
-            best.map { JobResult.OverLimit(best: $0.url, bestBytes: $0.bytes, target: options.targetBytes,
-                                           baseName: options.baseName, folder: options.folder) }
+        /// `dest` is where the full-quality file was saved, for when it's the one offered.
+        func overLimit(_ options: JobOptions, savedAs dest: URL? = nil) -> JobResult.OverLimit? {
+            best.map { best in
+                JobResult.OverLimit(best: best.url == url ? dest ?? url : best.url, bestBytes: best.bytes,
+                                    target: options.targetBytes, baseName: options.baseName, folder: options.folder,
+                                    dpi: best.dpi)
+            }
         }
     }
 
@@ -248,8 +256,8 @@ enum Pipeline {
             case .shrunk(let url, let step):
                 current = url
                 result.shrink = JobResult.Shrink(before: before, after: PDFTools.size(url), dpi: step.dpi)
-            case .tooBig(let best, _):
-                result.best = (best, PDFTools.size(best))
+            case .tooBig(let best, let step):
+                result.best = (best, PDFTools.size(best), step.dpi)
             }
         }
 
@@ -264,6 +272,16 @@ enum Pipeline {
 
         let doc = try PDFTools.open(current)
         result.url = current
+        if let best = result.best {
+            // Shrink aims for 98% of the limit, so the full-quality file can fit after all; and a redraw that
+            // came out bigger is never offered in its place.
+            let full = PDFTools.size(current)
+            if full <= options.targetBytes {
+                result.best = nil
+            } else if best.bytes >= full {
+                result.best = (current, full, nil)
+            }
+        }
         result.pages = doc.pageCount
         result.searchable = (0..<doc.pageCount).allSatisfy { doc.page(at: $0).map { !OCRService.needsOCR($0) } ?? false }
         return result

@@ -208,3 +208,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   places each edit's new text, shifted with the move that took its block (left out if that piece was deleted).
   Red: Zulu moved down with 4 of Alpha's lines and 4 words were lost; green, plus move/edit/save tests (44).
 - 2:40 Reviewer A (merge/shrink/OCR pipeline) reported 6 findings; reading them next.
+- 2:44 A2: when Shrink couldn't fit, it offered its last (150 DPI) redraw even when that was bigger than the
+  original: a black-and-white scan grows when redrawn as JPEG. The Done screen said "Still 134.7 MB with images
+  at 150 DPI" for a 9.9 MB file, and Split cut the bloated copy. Now the ladder keeps its smallest step and stops
+  once a step comes out no smaller than the source; the full-quality file is offered instead when it's smaller
+  (`OverLimit.dpi` nil, the Done and Combine texts and Split's note say so); and a file under the real limit
+  (Shrink aims for 98%) gets no warning. Red: 7 failures; green, plus PDFEngine/Pipeline/RunFolder (26).

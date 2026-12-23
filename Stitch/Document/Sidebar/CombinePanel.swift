@@ -366,7 +366,7 @@ private struct CombineDone: View {
                     .foregroundStyle(.secondary)
             }
             if let over = result.overLimit {
-                Text("Still over \(ByteSize.string(over.target)) at the lowest quality. Split it from the menu bar panel if you need parts.")
+                Text("Still over \(ByteSize.string(over.target)) \(over.dpi == nil ? "(lowering image quality doesn't make it smaller)" : "at the lowest quality"). Split it from the menu bar panel if you need parts.")
                     .font(.system(size: 11))
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
