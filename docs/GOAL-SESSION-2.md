@@ -1,0 +1,30 @@
+# Goal session 2: UI bugs, back-end bugs, AI analysis
+
+Liam's goal (2026-12-22): about 7 hours of work on Stitch. 2 hours on UI bugs found by using the app, 2 hours on
+back-end bugs, then 3 hours on an AI analysis feature that runs the `claude` CLI already on the Mac.
+
+## Clock
+- Start: 2026-12-22 19:47:24 EST (epoch 1797986844). Check with `echo $(( ($(date +%s) - 1797986844) / 60 )) min`.
+- Phase 1, UI bugs: 0:00–2:00 (until about 21:47).
+- Phase 2, back-end bugs: 2:00–4:00 (until about 23:47).
+- Phase 3, AI analysis: 4:00–7:00 (until about 02:47 on 2026-12-23).
+- A phase that runs out of bugs early moves on to the next; the 7-hour total still holds.
+
+## Rules for this session
+- Branch `goal/session-2`, off `sign-and-edit` (e41834c). One commit per fix. Nothing pushed or merged.
+- Every fix gets a test where a unit test can show it, in a new file under `StitchTests/` (the loop-1 guard still
+  blocks edits to tests that existed before loop 1, and that's a fair rule here too: don't weaken old tests).
+- `scripts/test.sh CODE_SIGN_IDENTITY=-` stays green at the end of each phase (275 tests at the start).
+- CLAUDE.md rules hold: originals never written, MuPDF only in the C shim inside `fz_try`, Swift 6 strict
+  concurrency, system colors and SF Symbols, light and dark.
+- Clicking around uses the Debug build with its own settings, never the installed app's Recent list or Keychain.
+- AI analysis: Stitch itself still makes no network calls. It runs the person's own `claude` CLI only when they
+  ask for an analysis, shows what it will send, and works without it installed (the feature just says how to get it).
+
+## Backlog
+Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using the app.
+- UI: L2, L3, L4, L6, L9, L10, L11, L12, L17, L19, L20, L21, L22.
+- Back end: L1, L5, L7, L8, L13, L14, L15, L16, L18, L23, L24, L25, the two "not proven" suspicions.
+
+## Log
+(newest last; each line: time since start, what, commit)

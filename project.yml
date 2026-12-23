@@ -62,6 +62,10 @@ targets:
         OTHER_LDFLAGS: "-lmupdf -lmupdf-third"
         ARCHS: arm64   # MuPDF is built for Apple silicon only; Release would otherwise also link x86_64
       configs:
+        # The Debug build is its own app to macOS: its settings, Recent list, notification and login-item
+        # grants never mix with the installed Stitch's, even when both are running.
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: com.liamblackshawbrown.Stitch.debug
         # The installed app: no debugger attach (get-task-allow) and no DYLD_INSERT_LIBRARIES, so other code
         # running as you can't borrow Stitch's Keychain access to read your signature and details.
         Release:

@@ -99,15 +99,19 @@ struct KeychainStore: Sendable {
 final class SignatureStore {
     static let shared = SignatureStore(keychain: defaultKeychain)
 
-    /// Debug demo runs (`-StitchDemo`, `scripts/winshot.sh`) use their own empty Keychain entries: the
-    /// Debug build is signed differently, so reading the real ones would stop at a Keychain prompt.
+    /// Debug builds never touch the installed app's entries: they're signed differently, so reading them would stop
+    /// at a Keychain prompt, and a test run must never save over your real signature. The test host, demo runs
+    /// (`-StitchDemo`, `scripts/winshot.sh`) and other Debug runs each get their own.
     private static var defaultKeychain: KeychainStore {
         #if DEBUG
+        if AppDelegate.isTesting { return KeychainStore(service: "com.liamblackshawbrown.Stitch.testhost") }
         if UserDefaults.standard.string(forKey: "StitchDemo") != nil {
             return KeychainStore(service: "com.liamblackshawbrown.Stitch.demo")
         }
-        #endif
+        return KeychainStore(service: "com.liamblackshawbrown.Stitch.debug")
+        #else
         return KeychainStore()
+        #endif
     }
 
     /// Every saved signature, default first.
@@ -276,8 +280,9 @@ enum BiometricGate {
 
     static func authorize(_ reason: String) async -> Bool {
         #if DEBUG
-        // Unit tests only. Compiled out of Release, so an environment variable can't skip Touch ID there.
-        if AppDelegate.isTesting { return true }
+        // Unit tests, and Debug runs driven by a script with `-StitchSkipTouchID YES` (no Touch ID sheet on the
+        // person's screen). Compiled out of Release, so nothing can skip Touch ID there.
+        if AppDelegate.isTesting || UserDefaults.standard.bool(forKey: "StitchSkipTouchID") { return true }
         #endif
         if graceRemaining != nil { return true }
         let context = LAContext()
