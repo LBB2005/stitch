@@ -5,13 +5,13 @@ import PDFKit
 
 /// Debug builds only: `-StitchDemo app` shows the empty Stitch window (`app-merge` with files on its merge
 /// list, `app-search` with ⌘K open, `document-rename` a lease with its title being renamed), `document` opens a sample lease with a
-/// signature, a date and a text box placed (Pages panel), `document-pages-wide` the same with a 460 pt sidebar, `document-pages-edit` with the Pages panel in Edit mode and pages 2–3 selected, `document-ai-pages` Ask AI about pages 2–3 with an answer cut short, `document-todo`, `-sign`, `-myinfo`,
+/// signature, a date and a text box placed (Pages panel), `document-pages-wide` the same with a 460 pt sidebar, `document-pages-edit` with the Pages panel in Edit mode and pages 2–3 selected, `document-ai-pages` Ask AI about pages 2–3 with an answer cut short, `document-ai-signin` not signed in, `document-todo`, `-sign`, `-myinfo`,
 /// `-history`, `-find` and `-folded` the same lease with that panel open or the sidebar folded, `form` a
 /// fillable form, `welcome` first-launch setup (`welcome-info` and so on, one per `Onboarding.Step`), `appsettings` the Settings window (`-signatures`, `-yourinfo` those tabs, shown unlocked).
 @MainActor
 enum DocumentDemo {
     static let screens: Set<String> = ["app", "app-merge", "app-search", "app-flow", "ai-flow", "document-rename", "document", "document-pages-wide", "document-pages-edit", "document-todo", "document-sign", "document-myinfo", "document-history", "document-combine",
-                                       "document-find", "document-ai", "document-ai-pages", "document-folded", "form", "appsettings",
+                                       "document-find", "document-ai", "document-ai-pages", "document-ai-signin", "document-folded", "form", "appsettings",
                                        "appsettings-signatures", "appsettings-yourinfo",
                                        "welcome", "welcome-flow", "welcome-defaultApp", "welcome-info", "welcome-signature", "welcome-menuBar"]
 
@@ -228,6 +228,10 @@ enum DocumentDemo {
                 doc.ui.ai.sent = AIAnalysis.Prepared(prompt: "", sentPages: Array(1...pages), emptyPages: [], cutPages: [],
                                                      characters: 18_204)
                 doc.ui.ai.phase = .done
+            case "document-ai-signin":
+                doc.showPanel(.ai)
+                doc.ui.ai.request = .summarize
+                doc.ui.ai.phase = .failed(AIAnalysis.notSignedIn)
             case "document-ai-pages":
                 let slots = doc.ui.shownPlan.slots
                 doc.askAIAbout(pages: Set(slots.dropFirst().prefix(2).map(\.id)))

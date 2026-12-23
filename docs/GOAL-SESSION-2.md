@@ -572,3 +572,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   it failed (exit 1), and passes again with the quoting restored. ai-flow: after FAILTEST, the button's script is a
   .command in the work folder running the stand-in: 38 PASS / 0 FAIL. Not done: opening Terminal for real (screen
   locked), and no winshot of the failed state (no demo screen has one).
+- 5:06 winshot screen document-ai-signin (Ask AI, not signed in): dark shows the message with Sign In in Terminal… under it.

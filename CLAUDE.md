@@ -26,7 +26,7 @@ scripts/install.sh                   # Release build → /Applications/Stitch.ap
 open build/DerivedData/Build/Products/Debug/Stitch.app    # run the Debug build
 pkill -x Stitch                      # stop
 scripts/shot.sh <empty|drop|files|arrange|done|settings> [light|dark]   # Debug screenshot → build/shots/
-scripts/winshot.sh <app|app-merge|app-search|document|document-pages-wide|document-pages-edit|document-todo|document-rename|document-sign|document-myinfo|document-history|document-find|document-combine|document-ai|document-ai-pages|document-folded|form|appsettings|appsettings-signatures|appsettings-yourinfo|welcome|welcome-defaultApp|welcome-info|welcome-signature|welcome-menuBar> [light|dark]   # Debug window draws itself → build/shots/ (no Screen Recording needed; it can't draw glass or vibrant sidebar text, so check dark sidebars in the app)
+scripts/winshot.sh <app|app-merge|app-search|document|document-pages-wide|document-pages-edit|document-todo|document-rename|document-sign|document-myinfo|document-history|document-find|document-combine|document-ai|document-ai-pages|document-ai-signin|document-folded|form|appsettings|appsettings-signatures|appsettings-yourinfo|welcome|welcome-defaultApp|welcome-info|welcome-signature|welcome-menuBar> [light|dark]   # Debug window draws itself → build/shots/ (no Screen Recording needed; it can't draw glass or vibrant sidebar text, so check dark sidebars in the app)
 swift scripts/make-icon.swift        # redraw the app icon PNGs
 ```
 
