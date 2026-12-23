@@ -111,3 +111,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   with a 33.2 gap), so every line moved. `lineHeight` is now the lower median of the gaps; each laid line
   keeps its own baseline (`Laid.baselines`), pushed down one line per wrapped line above it. Red: baselines
   25/25 apart; green: 16.8 then 33.2, and a wrapped line keeps the gap below it. 68 related tests pass.
+- 1:55 L13: "Place of Birth", "City/Country of birth", "Birth Name", "Birth Certificate Number" got your date of
+  birth (and were safe from city/country matching only by luck). They're now left out of Fill My Info. Red:
+  9 names matched dateOfBirth; green, and DOB/Birthdate/Birthday still match. AutoFill + Sidebar + M10 pass.

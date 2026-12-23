@@ -48,7 +48,14 @@ enum AutoFill {
 
         if contains("email") || (has("e") && has("mail")) { return .item(.email) }
         if hasAny(["phone", "tel", "telephone", "mobile", "cell", "cellphone"]) || contains("phone") { return .item(.phone) }
-        if has("dob") || contains("birth") { return .item(.dateOfBirth) }
+        if has("dob") { return .item(.dateOfBirth) }
+        if contains("birth") {
+            // Where you were born, or the name you were born with, isn't your date of birth, and your city or
+            // country now isn't the one you were born in.
+            let notTheDate = ["place", "city", "country", "town", "state", "province", "county", "nation", "name",
+                              "certificate", "registration"]
+            return notTheDate.contains(where: contains) ? .excluded : .item(.dateOfBirth)
+        }
         if contains("studentid") || contains("studentnumber") || contains("studentno") || joined == "uscid"
             || contains("uscid") || (has("student") && hasAny(["id", "number", "no"])) || joined == "sid" {
             return .item(.studentID)
