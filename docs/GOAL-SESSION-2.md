@@ -815,3 +815,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   first read showed 1 PASS: this flow rewrites flow.txt after every check, so it has to be read once the app has
   quit, not as soon as the file appears.)
 - 6:34 Guard test for What to do's ticked boxes: radio buttons count, unticked boxes don't, a ticked box under a white box isn't mentioned. AIFilledInTickedTests passed first run; mutation-checked (white-box rule on text fields only → FAIL, page 2 listed). Restored and rebuilt.
+- 6:35 The answer's "what was sent" note didn't mention ticked boxes, which What to do is now told about (by page). It says "…filled in (not what's in them), on which pages boxes are ticked, and where you signed or initialed." AIDescribeTickedTests red (wording missing), green with the describe and filled-in tests (13).
