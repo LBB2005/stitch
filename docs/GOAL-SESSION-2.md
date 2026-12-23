@@ -214,3 +214,11 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   once a step comes out no smaller than the source; the full-quality file is offered instead when it's smaller
   (`OverLimit.dpi` nil, the Done and Combine texts and Split's note say so); and a file under the real limit
   (Shrink aims for 98%) gets no warning. Red: 7 failures; green, plus PDFEngine/Pipeline/RunFolder (26).
+- 2:46 A1: Shrink never downsampled images on turned pages (/Rotate 90/180/270, as Preview, Stitch's Pages
+  panel and scanners set): it drew each page upright through its turn, and the Quartz filter leaves images under
+  a turned transform at full resolution. Pages are now redrawn in their own unturned orientation and get their
+  turn back; links move with the crop only. Red: 9.0 MB turned vs 1.4 MB upright, and the turns were lost;
+  green, plus the old M7 (links on turned/cropped pages), H2 and engine tests (28).
+  Ruling: a turned scan that OCR replaces stays upright with its image drawn turned, so Shrink still can't
+  downsample it. Why: the old test `testOCROnRotatedScanIsUpright` pins OCR's output as an upright page, and old
+  tests are off limits. Cost if wrong: a turned scan with OCR and Shrink both on stays big, as before.

@@ -49,8 +49,9 @@ enum PDFShrinker {
 
     /// Redraws every page through a Quartz filter that downsamples images above `step.dpi` and stores them
     /// as JPEG at `step.quality`. Other annotations (filled fields, comments, signatures) are flattened into
-    /// the pages first, since the redraw only draws page content. Links are put back afterwards; bookmarks
-    /// are added by the caller.
+    /// the pages first, since the redraw only draws page content. Each page is drawn in its own unturned
+    /// orientation and keeps its turn (/Rotate): the filter leaves images drawn under a turned transform at full
+    /// resolution. Links are put back afterwards; bookmarks are added by the caller.
     static func render(_ src: URL, step: Step, to dst: URL) throws {
         let flattened = try PDFTools.flattenedCopy(of: src, workDir: dst.deletingLastPathComponent())
         defer { if let flattened { try? FileManager.default.removeItem(at: flattened) } }
@@ -63,12 +64,23 @@ enum PDFShrinker {
         for i in 0..<doc.numberOfPages {
             try Task.checkCancellation()
             guard let page = doc.page(at: i + 1) else { continue }
-            ctx.beginPDFPage(PDFTools.pageInfo(size: PDFTools.displaySize(of: page)))
-            PDFTools.draw(page, in: ctx)
+            let crop = page.getBoxRect(.cropBox)
+            ctx.beginPDFPage(PDFTools.pageInfo(size: crop.size))
+            ctx.saveGState()
+            ctx.translateBy(x: -crop.minX, y: -crop.minY)
+            ctx.clip(to: crop)
+            ctx.drawPDFPage(page)
+            ctx.restoreGState()
             ctx.endPDFPage()
         }
         ctx.closePDF()
-        try restoreLinks(from: src, to: dst)
+        try restoreTurnsAndLinks(from: src, to: dst)
+    }
+
+    /// Moves a point of the original page onto its redraw, whose crop box starts at (0, 0).
+    private static func redrawTransform(for page: PDFPage) -> CGAffineTransform {
+        let crop = page.bounds(for: .cropBox)
+        return CGAffineTransform(translationX: -crop.minX, y: -crop.minY)
     }
 
     static func filterProperties(_ step: Step) -> [String: Any] {
@@ -93,15 +105,20 @@ enum PDFShrinker {
         ]
     }
 
-    /// Redrawing drops annotations; copy the links back onto the upright pages they came from. Each link's
-    /// rectangle and target point go through the same transform the page was redrawn with (its crop and
-    /// turn), so links on turned or cropped pages land where they were.
-    private static func restoreLinks(from src: URL, to dst: URL) throws {
+    /// Redrawing drops each page's turn and its annotations: give every page its turn back, and copy the links
+    /// back onto the pages they came from. Each link's rectangle and target point move with the page's crop,
+    /// so links on turned or cropped pages land where they were.
+    private static func restoreTurnsAndLinks(from src: URL, to dst: URL) throws {
         guard let original = PDFDocument(url: src), let shrunk = PDFDocument(url: dst) else { return }
         var added = false
         for i in 0..<min(original.pageCount, shrunk.pageCount) {
-            guard let from = original.page(at: i), let to = shrunk.page(at: i), let fromRef = from.pageRef else { continue }
-            let transform = PDFTools.drawingTransform(for: fromRef)
+            guard let from = original.page(at: i), let to = shrunk.page(at: i) else { continue }
+            let turn = ((from.rotation % 360) + 360) % 360
+            if turn != 0 {
+                to.rotation = turn
+                added = true
+            }
+            let transform = redrawTransform(for: from)
             for annotation in from.annotations where annotation.type == "Link" {
                 let link = PDFAnnotation(bounds: annotation.bounds.applying(transform), forType: .link, withProperties: nil)
                 if let url = annotation.url {
@@ -120,12 +137,12 @@ enum PDFShrinker {
         if added { try PDFTools.save(shrunk, to: dst) }
     }
 
-    /// A destination point on `page` as it sits on the page's upright redraw. A point with an unspecified
+    /// A destination point on `page` as it sits on the page's redraw. A point with an unspecified
     /// coordinate ("keep the current x/y") is left as it is.
     private static func upright(_ point: CGPoint, on page: PDFPage) -> CGPoint {
         let unspecified = CGFloat(kPDFDestinationUnspecifiedValue)
-        guard let ref = page.pageRef, point.x != unspecified, point.y != unspecified else { return point }
-        return point.applying(PDFTools.drawingTransform(for: ref))
+        guard point.x != unspecified, point.y != unspecified else { return point }
+        return point.applying(redrawTransform(for: page))
     }
 
     // MARK: split
