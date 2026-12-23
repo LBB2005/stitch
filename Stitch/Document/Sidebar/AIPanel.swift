@@ -18,16 +18,20 @@ struct AIPanel: View {
         @Bindable var ui = ui
         let ai = ui.ai
         PanelScaffold(title: "Ask AI") {
-            if ai.isRunning {
-                Button("Stop") { controller.stopAI() }
-                    .controlSize(.small)
-                    .keyboardShortcut(".", modifiers: .command)
-            } else if !ai.answer.isEmpty {
-                Button { controller.copyAIAnswer() } label: { Image(systemName: "doc.on.doc") }
-                    .buttonStyle(.borderless)
-                    .help("Copy the answer")
-                    .accessibilityLabel("Copy the answer")
+            // One height for Stop and Copy, or the whole panel moves 2 points when an answer starts or ends.
+            Group {
+                if ai.isRunning {
+                    Button("Stop") { controller.stopAI() }
+                        .controlSize(.small)
+                        .keyboardShortcut(".", modifiers: .command)
+                } else if !ai.answer.isEmpty {
+                    Button { controller.copyAIAnswer() } label: { Image(systemName: "doc.on.doc") }
+                        .buttonStyle(.borderless)
+                        .help("Copy the answer")
+                        .accessibilityLabel("Copy the answer")
+                }
             }
+            .frame(height: 20)
         } content: {
             VStack(alignment: .leading, spacing: 6) {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
@@ -94,15 +98,18 @@ private struct AnswerView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(3)
             if !ai.answer.isEmpty {
-                Text(AIAnswerText.linked(ai.answer, pageCount: ai.pageCount))
-                    .font(.system(size: 12))
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .environment(\.openURL, OpenURLAction { url in
-                        guard url.scheme == "stitch-page", let n = Int(url.host() ?? "") else { return .discarded }
-                        goToPage(n)
-                        return .handled
-                    })
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(Array(AIAnswerText.paragraphs(ai.answer).enumerated()), id: \.offset) { _, paragraph in
+                        ParagraphView(paragraph: paragraph, pageCount: ai.pageCount)
+                    }
+                }
+                .font(.system(size: 12))
+                .textSelection(.enabled)
+                .environment(\.openURL, OpenURLAction { url in
+                    guard url.scheme == "stitch-page", let n = Int(url.host() ?? "") else { return .discarded }
+                    goToPage(n)
+                    return .handled
+                })
             }
             switch ai.phase {
             case .running:
@@ -137,8 +144,61 @@ private struct AnswerView: View {
     }
 }
 
+/// One paragraph of the answer; a bullet's wrapped lines hang under its text.
+private struct ParagraphView: View {
+    let paragraph: AIAnswerText.Paragraph
+    let pageCount: Int
+
+    var body: some View {
+        if paragraph.text.isEmpty {
+            Color.clear.frame(height: 4)
+        } else if let marker = paragraph.marker {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(marker).foregroundStyle(.secondary)
+                Text(AIAnswerText.linked(paragraph.text, pageCount: pageCount))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.leading, CGFloat(paragraph.level) * 12)
+        } else {
+            Text(AIAnswerText.linked(paragraph.text, pageCount: pageCount))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
 /// The answer's text as the panel shows it.
 enum AIAnswerText {
+    struct Paragraph: Equatable {
+        /// "•" for a "- " or "* " bullet, "1." or "1)" for a numbered one, nil for plain text.
+        var marker: String?
+        /// How far the bullet is indented: 0, or 1–3 for nested ones.
+        var level: Int
+        /// The words after the marker; empty for a blank line.
+        var text: String
+    }
+
+    /// The answer line by line, with each line's bullet or number taken off and kept as its marker.
+    static func paragraphs(_ answer: String) -> [Paragraph] {
+        answer.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+            let body = line.drop { $0 == " " || $0 == "\t" }
+            let indent = line.distance(from: line.startIndex, to: body.startIndex)
+            let level = min((indent + 1) / 2, 3)
+            if body.hasPrefix("- ") || body.hasPrefix("* ") {
+                return Paragraph(marker: "•", level: level, text: String(body.dropFirst(2)))
+            }
+            // "1. " or "12) ": at most two digits, so a year ("2027. ") or an amount ("1.5") stays text.
+            let digits = body.prefix { $0.isASCII && $0.isNumber }
+            if (1...2).contains(digits.count), let mark = body.dropFirst(digits.count).first, mark == "." || mark == ")",
+               body.dropFirst(digits.count + 1).first == " " {
+                return Paragraph(marker: String(body.prefix(digits.count + 1)), level: level,
+                                 text: String(body.dropFirst(digits.count + 2)))
+            }
+            return Paragraph(marker: nil, level: 0, text: String(body))
+        }
+    }
+
     /// The answer with each "(p. N)" a link to its page, and its "- " bullets shown as "•".
     static func linked(_ answer: String, pageCount: Int) -> AttributedString {
         let text = bulleted(answer)
@@ -165,7 +225,7 @@ enum AIAnswerText {
     }
 
     static func describe(_ sent: AIAnalysis.Prepared) -> String {
-        var parts = ["The text of \(sent.sentPages.count == 1 ? "page" : "pages") \(AIAnalysis.pageList(sent.sentPages)) (\(sent.characters.formatted()) characters), with your question, went to Claude Code on this Mac, which sends it to Anthropic. Nothing else was sent, and Claude Code ran without tools or files."]
+        var parts = ["The text of \(sent.sentPages.count == 1 ? "page" : "pages") \(AIAnalysis.pageList(sent.sentPages)) (\(sent.characters.formatted()) characters), with your request, went to Claude Code on this Mac, which sends it to Anthropic. Nothing else was sent, and Claude Code ran without tools or files."]
         if !sent.emptyPages.isEmpty {
             let one = sent.emptyPages.count == 1
             parts.append("\(one ? "Page" : "Pages") \(AIAnalysis.pageList(sent.emptyPages)) \(one ? "has" : "have") no text (a scan) and \(one ? "was" : "were") left out.")

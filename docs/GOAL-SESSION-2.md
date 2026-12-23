@@ -402,3 +402,11 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   and the document-ai demo screen. Tests are new with the feature (fake CLIs for the runner): AIAnalysis 16,
   AIRunner 7, answer text 4. Fixed while wiring: a Swift 6 isolation error in the cancel test; bullets show
   as • (red, then green); "Clauses to check" cut off in the 2-column grid, now "Fine print". 69 + 4 green.
+- 4:03 Ask AI checked in the real app (Debug, sample PDF, the person's own claude CLI, 5 real requests):
+  Key dates streamed in about 10 s with (pp. 1–5) links; a typed question ("What heading is on page 4?")
+  answered "Outlook" (p. 4), and clicking (p. 4) went to page 4; Stop showed "Stopped." and left no claude
+  process; Summarize again right after Stop finished normally (the run-id fix); Explain the selected text
+  explained the selection with (p. 4). Dark checked in the real window (-StitchDemoAppearance dark): light text,
+  readable links. Fixed from what I saw: the panel moved 2 pt when Stop came and went (fixed height); wrapped
+  bullet lines ran back to the margin (the answer is now drawn paragraph by paragraph with hanging bullets and
+  numbers; AIAnswerParagraphTests red, then green); "What was sent" said "your question" after a quick button.
