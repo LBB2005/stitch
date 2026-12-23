@@ -142,8 +142,19 @@ enum PageItems {
                 current = nil
             }
             for c in line {
-                let visible = !c.scalar.properties.isWhitespace && c.box.width > 0 && c.box.height > 0
-                guard visible else { pendingSpace = current != nil; continue }
+                let isSpace = c.scalar.properties.isWhitespace
+                guard !isSpace, c.box.width > 0, c.box.height > 0 else {
+                    // A letter with no width is the second half of a ligature ("fi"): part of the word, not a gap.
+                    if !isSpace, var cur = current {
+                        if pendingSpace { cur.text.append(" ") }
+                        cur.text.unicodeScalars.append(c.scalar)
+                        current = cur
+                        pendingSpace = false
+                    } else {
+                        pendingSpace = current != nil
+                    }
+                    continue
+                }
                 if let cur = current, c.box.minX - cur.lastMaxX > max(c.size, 4) * 1.6 {
                     flush()
                     pendingSpace = false

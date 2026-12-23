@@ -199,3 +199,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 2:36 B4: the "new text now overlaps other content" warning checked the newest edit, not the one just
   changed, so lengthening an earlier paragraph over the next said nothing. It now checks every edit the change
   made or changed. Red on the old code (no warning); green, plus 20 editing tests.
+- 2:37 B5: History named moved text with ligature letters dropped ("Moved “…the f rst day”"): MuPDF gives the
+  second letter of "fi" no width, and the piece's text read it as a space. Zero-width letters now join the
+  word. Red: "the f rst day of the f fth month"; green, plus 40 move/sidebar tests. Labels only; the PDF was fine.
