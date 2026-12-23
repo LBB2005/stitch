@@ -310,7 +310,7 @@ extension DocumentWindowController {
 
     /// Initials on every open initials spot: one Touch ID, one undo step.
     func initialAll() {
-        let spots = ui.todo.filter { $0.kind == .initials && !$0.done }
+        let spots = TodoFinder.initialAllSpots(ui.todo)
         guard !spots.isEmpty else { return }
         guard let sig = SignatureStore.shared.initials else {
             return createSignature(initials: true) { [weak self] in

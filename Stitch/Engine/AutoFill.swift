@@ -20,6 +20,11 @@ enum AutoFill {
 
     static func match(_ fieldName: String) -> ProfileItem? { verdict(fieldName).item }
 
+    /// Words naming someone other than you: a field or initials box with one of them isn't yours.
+    static let otherPeople = ["emergency", "parent", "guardian", "mother", "father", "spouse", "employer", "company",
+                              "reference", "supervisor", "contact2", "beneficiary", "physician", "doctor", "insurance",
+                              "witness", "landlord", "manager", "agent", "recipient"]
+
     static func verdict(_ fieldName: String) -> Verdict {
         let words = tokens(fieldName)
         guard !words.isEmpty else { return .noMatch }
@@ -29,10 +34,7 @@ enum AutoFill {
         func hasAny(_ ws: [String]) -> Bool { ws.contains(where: has) }
         func contains(_ s: String) -> Bool { joined.contains(s) }
 
-        let someoneElse = ["emergency", "parent", "guardian", "mother", "father", "spouse", "employer", "company",
-                           "reference", "supervisor", "contact2", "beneficiary", "physician", "doctor", "insurance",
-                           "witness", "landlord", "manager", "agent", "recipient"]
-        if someoneElse.contains(where: { joined.contains($0) }) { return .excluded }
+        if otherPeople.contains(where: { joined.contains($0) }) { return .excluded }
 
         // ID numbers. Fields about the document rather than its number (expiry, country or state of issue,
         // class) are left alone. A bare "License Number" may be a professional license, so it needs "driver".

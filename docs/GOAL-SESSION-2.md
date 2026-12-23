@@ -185,3 +185,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   direction's DPI. Red: 470 × 610; green 610 × 792 with all 1728 × 1078 pixels, plus 17 image/pipeline tests.
 - 2:27 New: a very thin image (600 × 1 px at 300 DPI) made a 0 × 0 page, which readers treat as no page. Pages
   are at least 1 pt each way now. Red: 0 × 0; green 144 × 1, plus the image tests.
+- 2:32 Reviewer B (editing engine) reported 5 findings; fixing them in order of harm.
+- 2:32 B1: Initial All stamped your initials into "Initial deposit: $___", "Initial term ___ months" and the
+  landlord's box, and To-Do took "Signed this ___ day of" for a signature spot. "Initial" now counts only as the
+  label ("Initials", "Tenant initials", "Initial here", "Please initial"), "Signed" only alone or as "Signed by",
+  "Signature date" is a date, and Initial All skips boxes naming someone else (Fill My Info's list, now shared as
+  `AutoFill.otherPeople`). Red: 7 failures; green, plus 42 To-Do/sidebar/signing tests.

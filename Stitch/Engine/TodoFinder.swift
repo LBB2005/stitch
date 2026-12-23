@@ -128,15 +128,30 @@ enum TodoFinder {
         }.map(\.0)
     }
 
+    /// The spots Initial All stamps: open initials spots that aren't another person's ("Landlord initials",
+    /// "Witness initials"), the same people Fill My Info leaves alone.
+    static func initialAllSpots(_ items: [TodoItem]) -> [TodoItem] {
+        items.filter { item in
+            let label = item.label.lowercased()
+            return item.kind == .initials && !item.done && !AutoFill.otherPeople.contains(where: label.contains)
+        }
+    }
+
     // MARK: labels
 
     static func kind(ofLabel raw: String) -> TodoItem.Kind? {
         let s = raw.replacingOccurrences(of: "_", with: " ").lowercased()
             .trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ":.-()[]*")))
         guard !s.isEmpty, s.count <= 40 else { return nil }
-        if s.contains("initial") { return .initials }
-        if s.contains("signature") || s.contains("sign here") || s == "sign" || s.hasPrefix("signed") { return .signature }
         let words = s.split(whereSeparator: { !$0.isLetter }).map(String.init)
+        // "Signature date", "Date signed": a date, whatever else the label says.
+        if words.contains("date"), s.count <= 24, words.last == "date" || words.first == "date" { return .date }
+        // "Initials", "Tenant initials", "Initial here", "Please initial"; not "Initial deposit" or "Initial term".
+        if words.contains("initials") || words.last == "initial" || s.hasPrefix("initial here") { return .initials }
+        // "Signed", "Signed by"; not "Signed this ___ day of" or "Signed on" (a date) or "Signed at" (a place).
+        let signedLabel = words.first == "signed"
+            && (words.count == 1 || !["this", "on", "at", "in", "and", "the", "of", "as", "sealed"].contains(words[1]))
+        if s.contains("signature") || s.contains("sign here") || s == "sign" || signedLabel { return .signature }
         if words.contains("date"), s.count <= 24 { return .date }
         return nil
     }
