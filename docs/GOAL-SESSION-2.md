@@ -735,3 +735,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   Lease v2 and Choose a PDF…, and choosing Lease v2 compares. Passed first run; mutation-checked (an item that
   does nothing FAILs). ai-flow 52 PASS / 1 SKIP / 0 FAIL. Not seen: the menu itself popping up (a background
   pop-up would take the keyboard).
+- 6:13 app-flow 24 PASS / 0 FAIL. Two ai-flow checks that had never been seen red now have been, in one run with two
+  mutations: the "that's this PDF" guard removed → "comparing a PDF with itself is refused" FAILs; AIPages.covers
+  returning nothing → "text under a white box isn't sent" and "…nor when a selection explained runs across it"
+  FAIL. Restored and rebuilt.
