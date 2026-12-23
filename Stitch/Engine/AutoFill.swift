@@ -23,7 +23,11 @@ enum AutoFill {
     /// Words naming someone other than you: a field or initials box with one of them isn't yours.
     static let otherPeople = ["emergency", "parent", "guardian", "mother", "father", "spouse", "employer", "company",
                               "reference", "supervisor", "contact2", "beneficiary", "physician", "doctor", "insurance",
-                              "witness", "landlord", "manager", "agent", "recipient"]
+                              "witness", "landlord", "manager", "agent", "recipient",
+                              // Matched inside the joined words, so only ones that can't hide in other words
+                              // ("son" would match "person" and "reason").
+                              "child", "dependent", "daughter", "sibling", "attorney", "lawyer", "notary",
+                              "dentist", "veterinar"]
 
     static func verdict(_ fieldName: String) -> Verdict {
         let words = tokens(fieldName)
@@ -129,9 +133,13 @@ enum AutoFill {
         // Drop array indices and form-generator noise ("topmostSubform", "[0]", "txt").
         let noise: Set<String> = ["0", "1", "txt", "text", "field", "fld", "tf", "topmostsubform", "page1", "form1", "subform"]
         var cleaned = parts.filter { !noise.contains($0) }
-        // Rejoin "f name" / "l name" that camel-case splitting broke apart.
-        if cleaned.count >= 2, cleaned[0].count == 1, cleaned[1] == "name" {
-            cleaned = [cleaned[0] + "name"] + cleaned.dropFirst(2)
+        // Rejoin "f name" / "l name" that camel-case splitting broke apart, after a prefix too ("Applicant_fName").
+        var i = 0
+        while i + 1 < cleaned.count {
+            if ["f", "l", "m"].contains(cleaned[i]), cleaned[i + 1] == "name" {
+                cleaned.replaceSubrange(i...i + 1, with: [cleaned[i] + "name"])
+            }
+            i += 1
         }
         return cleaned
     }

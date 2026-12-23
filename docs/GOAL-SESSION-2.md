@@ -305,3 +305,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   image's EXIF, so it can only leak; and the panel's setting and its caption ("When converting to JPEG") stay as
   they are. Cost if wrong: someone who wanted GPS kept inside a PDF's images loses it (JPEG output still follows
   the setting).
+- 3:11 Found by reading AutoFill: Fill My Info put your details into fields for someone else ("Child's Name",
+  "Dependent Name", "Attorney Email", "Notary Name", "Dentist Phone"…), and read "Applicant_fName" as your full
+  name (the f/l-name rejoin only looked at the first word). Added those people to `otherPeople` (only words that
+  can't hide inside others: "son" would catch "person"), and the rejoin works after a prefix and for "m name".
+  Red: 12 failures; green, plus AutoFill, SignEdit, to-do kinds and sidebar tests (45).
