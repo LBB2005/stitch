@@ -4,7 +4,7 @@ import Foundation
 
 /// CSV/TSV → PDF table pages, drawn by Stitch itself so it works without LibreOffice. Columns always fit
 /// the page width: a table too wide for a portrait page turns landscape, then its text shrinks (never below
-/// `minFontSize`), then its widest columns wrap. Long tables run onto more pages with the header row
+/// `minFontSize`), then its widest columns wrap; one too wide for that is drawn in bands of columns. Long tables run onto more pages with the header row
 /// repeated. The text stays real text, so it can be selected and read by AI chats.
 enum CSVConverter {
     enum Failure: LocalizedError {
@@ -148,6 +148,11 @@ enum CSVConverter {
             header = rows[0]
             body = Array(rows.dropFirst())
         }
+
+        /// Just these columns, every row.
+        func columns(_ range: Range<Int>) -> Table {
+            Table(rows: [Array(header[range])] + body.map { Array($0[range]) })
+        }
     }
 
     struct Layout: Equatable {
@@ -174,25 +179,52 @@ enum CSVConverter {
         Locale.current.measurementSystem == .us ? CGSize(width: 612, height: 792) : CGSize(width: 595, height: 842)
     }
 
-    static func layout(_ table: Table, portrait: CGSize = portraitPage) -> Layout {
-        let font = CSVConverter.font(fontSize, bold: false)
-        let bold = CSVConverter.font(fontSize, bold: true)
+    /// Each column's natural width at `size` (padding included, capped at `maxColumnWidth` scaled), and the
+    /// narrowest it can be without breaking a word: in the body only, or the header too. Measured at the size
+    /// itself: the system font is relatively wider at small sizes, so widths don't scale down exactly.
+    private static func measure(_ table: Table, size: CGFloat = fontSize)
+        -> (natural: [CGFloat], bodyWords: [CGFloat], allWords: [CGFloat]) {
+        let font = CSVConverter.font(size, bold: false)
+        let bold = CSVConverter.font(size, bold: true)
         let sample = table.body.prefix(sampleRows)
-
-        // Natural widths at `fontSize`, padding included.
-        let pad = fontSize * 0.45 * 2
-        var natural = (0..<table.columnCount).map { c in
-            min(maxColumnWidth, max(width(table.header[c], bold), sample.map { width($0[c], font) }.max() ?? 0)) + pad
+        let pad = size * 0.45 * 2
+        let cap = maxColumnWidth * size / fontSize
+        let natural = (0..<table.columnCount).map { c in
+            max(size * 2, min(cap, max(width(table.header[c], bold), sample.map { width($0[c], font) }.max() ?? 0)) + pad)
         }
-        natural = natural.map { max($0, fontSize * 2) }
-        let total = natural.reduce(0, +)
-        // The narrowest each column can be without breaking a word: in the body only, or the header too.
+        // One point spare: a frame exactly as wide as a word can still break it.
         let bodyWords = (0..<table.columnCount).map { c in
-            min(natural[c], (sample.map { longestWord($0[c], font) }.max() ?? 0) + pad)
+            min(natural[c], (sample.map { longestWord($0[c], font) }.max() ?? 0) + pad + 1)
         }
         let allWords = (0..<table.columnCount).map { c in
-            min(natural[c], max(bodyWords[c], longestWord(table.header[c], bold) + pad))
+            min(natural[c], max(bodyWords[c], longestWord(table.header[c], bold) + pad + 1))
         }
+        return (natural, bodyWords, allWords)
+    }
+
+    /// The table's columns in bands, each as wide as fits across a landscape page at `minFontSize` without breaking
+    /// a word in the body. Most tables are one band; a wider one is drawn band by band, each on pages of its own.
+    static func bands(_ table: Table, portrait: CGSize = portraitPage) -> [Range<Int>] {
+        let words = measure(table, size: minFontSize).bodyWords
+        let available = max(portrait.width, portrait.height) - 2 * margin
+        var bands: [Range<Int>] = []
+        var start = 0, sum: CGFloat = 0
+        for (c, w) in words.enumerated() {
+            if sum + w > available, c > start {
+                bands.append(start..<c)
+                start = c
+                sum = 0
+            }
+            sum += w
+        }
+        bands.append(start..<words.count)
+        return bands
+    }
+
+    static func layout(_ table: Table, portrait: CGSize = portraitPage) -> Layout {
+        let sample = table.body.prefix(sampleRows)
+        var measured = measure(table)
+        let total = measured.natural.reduce(0, +)
 
         var page = portrait
         var size = fontSize
@@ -200,10 +232,15 @@ enum CSVConverter {
             page = CGSize(width: portrait.height, height: portrait.width)
             size = max(minFontSize, min(fontSize, (fontSize * (page.width - 2 * margin) / total * 2).rounded(.down) / 2))
         }
-        let scale = size / fontSize
         let available = page.width - 2 * margin
-        let floors = [allWords, bodyWords].first { $0.reduce(0, +) * scale <= available } ?? []
-        let widths = fit(natural.map { $0 * scale }, floors: floors.map { $0 * scale }, into: available)
+        if size != fontSize { measured = measure(table, size: size) }
+        // Smaller text before words break: numbers split a digit or two per line are unreadable.
+        while size > minFontSize, measured.bodyWords.reduce(0, +) > available {
+            size = max(minFontSize, size - 0.5)
+            measured = measure(table, size: size)
+        }
+        let floors = [measured.allWords, measured.bodyWords].first { $0.reduce(0, +) <= available } ?? []
+        let widths = fit(measured.natural, floors: floors, into: available)
         let rightAligned = (0..<table.columnCount).map { c in
             let values = sample.map { $0[c].trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             return !values.isEmpty && values.filter(isNumeric).count * 5 >= values.count * 4
@@ -276,20 +313,37 @@ enum CSVConverter {
     // MARK: drawing
 
     private static func draw(_ table: Table, title: String, to dst: URL) throws {
-        let layout = layout(table)
-        var box = CGRect(origin: .zero, size: layout.pageSize)
+        let bands = bands(table)
+        let parts = bands.map { range in
+            let part = bands.count == 1 ? table : table.columns(range)
+            return (range: range, table: part, layout: layout(part))
+        }
+        let pageCount = parts.reduce(0) { $0 + $1.layout.pages.count }
+        var box = CGRect(origin: .zero, size: parts[0].layout.pageSize)
         let info = [kCGPDFContextTitle: title] as CFDictionary
         guard let ctx = CGContext(dst as CFURL, mediaBox: &box, info) else {
             throw Failure.unreadable(title)
         }
+        var n = 0
+        for part in parts {
+            let label = bands.count == 1 ? nil : "columns \(part.range.lowerBound + 1)–\(part.range.upperBound)"
+            try drawPages(part.table, layout: part.layout, title: title, band: label, first: &n, of: pageCount, in: ctx)
+        }
+        ctx.closePDF()
+    }
+
+    private static func drawPages(_ table: Table, layout: Layout, title: String, band: String?, first n: inout Int,
+                                  of pageCount: Int, in ctx: CGContext) throws {
         let font = CSVConverter.font(layout.fontSize, bold: false)
         let bold = CSVConverter.font(layout.fontSize, bold: true)
         let tableWidth = layout.columnWidths.reduce(0, +)
         let grid = CGColor(gray: 0.78, alpha: 1)
+        var media = CGRect(origin: .zero, size: layout.pageSize)
+        let pageInfo = [kCGPDFContextMediaBox: Data(bytes: &media, count: MemoryLayout<CGRect>.size)] as CFDictionary
 
-        for (n, rows) in layout.pages.enumerated() {
+        for rows in layout.pages {
             try Task.checkCancellation()
-            ctx.beginPDFPage(nil)
+            ctx.beginPDFPage(pageInfo)
             var y = layout.pageSize.height - margin
             ctx.setFillColor(CGColor(gray: 0.92, alpha: 1))
             ctx.fill(CGRect(x: margin, y: y - layout.headerHeight, width: tableWidth, height: layout.headerHeight))
@@ -313,17 +367,17 @@ enum CSVConverter {
                 ctx.strokeLineSegments(between: [CGPoint(x: x, y: top), CGPoint(x: x, y: y)])
             }
 
-            if layout.pages.count > 1 {
-                let footer = attributed("\(title) · page \(n + 1) of \(layout.pages.count)", CSVConverter.font(7, bold: false),
-                                        right: false, gray: 0.45)
+            if pageCount > 1 {
+                let footer = attributed([title, band, "page \(n + 1) of \(pageCount)"].compactMap { $0 }.joined(separator: " · "),
+                                        CSVConverter.font(7, bold: false), right: false, gray: 0.45)
                 let line = CTLineCreateWithAttributedString(footer)
                 let w = CTLineGetTypographicBounds(line, nil, nil, nil)
                 ctx.textPosition = CGPoint(x: (layout.pageSize.width - w) / 2, y: margin)
                 CTLineDraw(line, ctx)
             }
             ctx.endPDFPage()
+            n += 1
         }
-        ctx.closePDF()
     }
 
     private static func drawRow(_ row: [String], top: CGFloat, height: CGFloat, font: CTFont, layout: Layout,

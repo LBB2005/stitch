@@ -154,3 +154,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   with a hyperlink dropped the link (working copy and saved copy). For plain text removal the shim now copies
   /Annots first and puts back any Link, FreeText (and its Popup) that went; cover boxes still remove what's
   under them. Red end to end: the saved page had no link and no comment; green, plus 40 save/security tests.
+- 2:13 L14: past ~150 columns a CSV's cells drew only their first character, and from ~45 columns numbers wrapped
+  a digit or two per line. Text now shrinks (to 6 pt) before words break, columns are measured at the size
+  they're drawn, and a table still too wide is drawn in bands of columns, each with its header and a
+  "columns 1–21" footer. Red: 480 of 480 cells cut at 160 columns, 180 numbers broken at 60; green, plus the
+  CSV and pipeline suites; checked a rendered 60-column page by eye.
