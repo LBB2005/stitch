@@ -103,8 +103,6 @@ struct AIPanel: View {
                         .help("Ask (Return)")
                         .accessibilityLabel("Ask")
                         .disabled(ai.question.trimmingCharacters(in: .whitespaces).isEmpty)
-                        .help("Ask")
-                        .accessibilityLabel("Ask")
                 }
             }
             .controlSize(.small)

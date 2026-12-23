@@ -609,3 +609,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   clears it. AICompareStaleTests red (1 failure on a stub; the other 3 are guards), mutation-checked (matching any
   file fails the guard), green with the compare, stale and citation tests (20). ai-flow: turning a page in the
   Lease v2 tab marks the comparison out of date; 43 PASS / 1 SKIP (focus, screen locked) / 0 FAIL.
+- 5:22 Correction to the 5:17 line (3de1bb4): the send button already had a VoiceOver label ("Ask") and tooltip, set
+  after .disabled; I missed them and added a second pair, so "without one, VoiceOver reads the symbol's name" was
+  wrong. The duplicates are removed; one label ("Ask") and one tooltip ("Ask (Return)") remain. Build-checked.
