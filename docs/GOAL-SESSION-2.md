@@ -9,6 +9,8 @@ back-end bugs, then 3 hours on an AI analysis feature that runs the `claude` CLI
 - Phase 2, back-end bugs: 2:00–4:00 (until about 23:47).
 - Phase 3, AI analysis: 4:00–7:00 (until about 02:47 on 2026-12-23).
 - A phase that runs out of bugs early moves on to the next; the 7-hour total still holds.
+- As it went (see Result): Phase 1 0:00–1:49, Phase 2 1:49–3:55, Phase 3 3:55–7:00, in working time. The Mac
+  slept 01:14:09–11:25:45 on 2026-12-23 (pmset log), so 7:00 fell at about 12:59 that day, not 02:47.
 
 ## Rules for this session
 - Branch `goal/session-2`, off `sign-and-edit` (e41834c). One commit per fix. Nothing pushed or merged.
@@ -788,3 +790,24 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   run returns nothing receives it. Mutants on AIRunnerLateOutputTests: both removed → FAIL (1 late event); only
   the weak capture removed → pass (the detach stops it); only the detach removed → pass (6:00). So the test
   guards the behaviour, and either line alone is enough. No code change; restored, tree clean.
+
+## Result (written at 6:33)
+- Working time, sleep left out: Phase 1 (UI bugs) 0:00–1:49, closed early when the app ran out of findings;
+  Phase 2 (back end) 1:49–3:55; Phase 3 (Ask AI) 3:55–7:00. Started 2026-12-22 19:47:24 EST; the Mac slept
+  10 h 11 min (01:14:09–11:25:45 on 12-23, from `pmset -g log`), which isn't counted. The screen was also locked
+  from about 12:16 on 12-23, so the last checks ran in the background only.
+- Commits on goal/session-2, on top of sign-and-edit (e41834c): 162 (Phase 1: 27, Phase 2: 67, Phase 3: 68), each
+  with a line above. Nothing pushed or merged.
+- Tests: 316 at 1:46, 452 at 3:54, 619 at 6:33, 0 failures (77 s). 121 new test files in StitchTests/Session2, 45 of
+  them for Ask AI. No test that existed before the session was changed or weakened.
+- Flows on eb8d4f9: app-flow 24 PASS / 0 FAIL; ai-flow 53 PASS / 1 SKIP (focus in the question field: the window
+  can't be key with the screen locked) / 0 FAIL. Release build (6:22, clean): succeeded, hardened, no warnings
+  from this session.
+- Ask AI was reviewed three times by a reviewer that saw only the code. Every finding was fixed, except two minor
+  speed notes in the third review, which were partly done: What to do skips the field walk in a PDF with no
+  fields, and paths written the same way skip the disk.
+- Not verified (each said where it came up above): Ask AI's focus on ⌘7 (always SKIP while locked); Add to
+  Calendar and Sign In in Terminal opening the real apps; a real nvm install of Claude Code; the Compare and
+  Earlier menus open on screen; the flash ring change (build only); the Phase 1 To-Do right-click/VoiceOver
+  change (build only); the reds judged by reading (L15, L8, L18, L23 part 2, L7, late-cancel discard, LibreOffice
+  profile). The real `claude` CLI was never run on a document: every Ask AI check used a stand-in script.
