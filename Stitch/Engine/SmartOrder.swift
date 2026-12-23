@@ -24,7 +24,7 @@ enum SmartOrder {
         var k = 0
         while true {
             var texts = Set<String>()
-            var numbers = Set<Int>()
+            var numbers = Set<Value>()
             for p in parsed {
                 guard k < p.numbers.count else { return nil }
                 texts.insert(normalize(p.texts[k]))
@@ -63,9 +63,25 @@ enum SmartOrder {
     // MARK: parsing
 
     private struct Number {
-        let value: Int
+        let value: Value
         let digits: String
         let range: Range<String.Index>
+    }
+
+    /// A number of any length in any script's digits (１０, ١٠), as ASCII digits without leading zeros:
+    /// shorter is smaller, then digit by digit.
+    struct Value: Hashable, Comparable {
+        let digits: String
+
+        init(_ run: Substring) {
+            let ascii = String(run.compactMap { $0.wholeNumberValue.map { Character(String($0)) } })
+            let trimmed = ascii.drop { $0 == "0" }
+            digits = trimmed.isEmpty ? "0" : String(trimmed)
+        }
+
+        static func < (a: Value, b: Value) -> Bool {
+            a.digits.count != b.digits.count ? a.digits.count < b.digits.count : a.digits < b.digits
+        }
     }
 
     /// texts[i] is the text before numbers[i]; texts has one extra trailing entry.
@@ -80,8 +96,7 @@ enum SmartOrder {
         for match in name.matches(of: /\d+/) {
             result.texts.append(String(name[textStart..<match.range.lowerBound]))
             let digits = String(name[match.range])
-            let value = Int(digits.suffix(18)) ?? Int.max
-            result.numbers.append(Number(value: value, digits: digits, range: match.range))
+            result.numbers.append(Number(value: Value(name[match.range]), digits: digits, range: match.range))
             textStart = match.range.upperBound
         }
         result.texts.append(String(name[textStart...]))

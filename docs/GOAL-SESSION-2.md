@@ -114,3 +114,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 1:55 L13: "Place of Birth", "City/Country of birth", "Birth Name", "Birth Certificate Number" got your date of
   birth (and were safe from city/country matching only by luck). They're now left out of Fill My Info. Red:
   9 names matched dateOfBirth; green, and DOB/Birthdate/Birthday still match. AutoFill + Sidebar + M10 pass.
+- 1:55 L16: full-width (講義１…１０) and Arabic-Indic digits read as Int.max, so they weren't a series; runs over 18
+  digits compared by their last 18. Numbers are now any-length values read with `wholeNumberValue`, compared by
+  length then digits. Red: 3 of 4 failed; green, and SmartOrder/Arrangement tests (16) pass.
