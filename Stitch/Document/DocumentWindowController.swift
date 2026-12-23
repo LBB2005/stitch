@@ -490,19 +490,23 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         place(initials ? .initials : .signature)
     }
 
-    /// Makes a new default signature or initials. Replacing a saved one asks for Touch ID first.
-    func createSignature(initials: Bool, thenPlace: Bool = false) {
+    /// What runs once the signature pad on screen saves (see `createSignature`).
+    private(set) var afterSignature: (@MainActor () -> Void)?
+
+    /// Makes a new default signature or initials. Replacing a saved one asks for Touch ID first. `then` runs once
+    /// the new one is saved: whatever was waiting for it (a To-Do spot, a click on the page, Initial All).
+    func createSignature(initials: Bool, then: (@MainActor () -> Void)? = nil) {
         let saved = initials ? SignatureStore.shared.initials : SignatureStore.shared.signature
-        guard saved != nil else { return presentSignaturePad(initials: initials, thenPlace: thenPlace) }
+        guard saved != nil else { return presentSignaturePad(initials: initials, then: then) }
         Task {
             guard await reveal(initials ? "change your initials" : "change your signature") else { return }
-            presentSignaturePad(initials: initials, thenPlace: thenPlace)
+            presentSignaturePad(initials: initials, then: then)
         }
     }
 
     /// Saves another signature (or initials) alongside the ones you have; the first one is the default.
     func addSignature(initials: Bool) {
-        presentSignaturePad(initials: initials, thenPlace: false, adding: true)
+        presentSignaturePad(initials: initials, then: nil, adding: true)
     }
 
     func makeDefaultSignature(at index: Int, initials: Bool) {
@@ -528,29 +532,37 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    private func presentSignaturePad(initials: Bool, thenPlace: Bool, adding: Bool = false) {
+    private func presentSignaturePad(initials: Bool, then: (@MainActor () -> Void)?, adding: Bool = false) {
         guard let window else { return }
         let host = NSHostingController(rootView: AnyView(EmptyView()))
         let name = ui.revealed ? SignatureStore.shared.profile.fullName : nil
+        afterSignature = then
         let pad = SignaturePad(initials: initials, suggestedName: name) { [weak self, weak window, weak host] result in
             if let sheet = host?.view.window { window?.endSheet(sheet) }
-            guard let self, let result else { return }
-            do {
-                if adding {
-                    try SignatureStore.shared.addSignature(result, initials: initials)
-                } else {
-                    try SignatureStore.shared.setSignature(result, initials: initials)
-                }
-                // No reveal here: making a signature mustn't unlock My Info. Placing asks for Touch ID.
-                if thenPlace { self.placeSignature(initials: initials) }
-            } catch {
-                self.showToast("Couldn't save it in the Keychain: \(error.localizedDescription)")
-            }
+            self?.signaturePadFinished(result, initials: initials, adding: adding)
         }
         host.rootView = AnyView(pad)
         let sheet = NSWindow(contentViewController: host)
         sheet.styleMask = [.titled]
         window.beginSheet(sheet)
+    }
+
+    /// The pad closed: saves what was made (nil: cancelled), then carries on with what was waiting for it.
+    func signaturePadFinished(_ result: Signature?, initials: Bool, adding: Bool) {
+        let then = afterSignature
+        afterSignature = nil
+        guard let result else { return }
+        do {
+            if adding {
+                try SignatureStore.shared.addSignature(result, initials: initials)
+            } else {
+                try SignatureStore.shared.setSignature(result, initials: initials)
+            }
+        } catch {
+            return showToast("Couldn't save it in the Keychain: \(error.localizedDescription)")
+        }
+        // No reveal here: making a signature mustn't unlock My Info. Placing asks for Touch ID.
+        then?()
     }
 
     // MARK: my info

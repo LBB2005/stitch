@@ -38,6 +38,8 @@ struct SignaturePad: View {
                 Text("Saved only on this Mac, in your Keychain. Touch ID is asked before it's used.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+                    // Wraps to a second line in Draw too (it was cut off at "before it's…" there).
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("Cancel") { finishTrackpad(); done(nil) }
                     .keyboardShortcut(.cancelAction)

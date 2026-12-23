@@ -312,7 +312,11 @@ extension DocumentWindowController {
     func initialAll() {
         let spots = ui.todo.filter { $0.kind == .initials && !$0.done }
         guard !spots.isEmpty else { return }
-        guard let sig = SignatureStore.shared.initials else { return createSignature(initials: true) }
+        guard let sig = SignatureStore.shared.initials else {
+            return createSignature(initials: true) { [weak self] in
+                if SignatureStore.shared.initials != nil { self?.initialAll() }
+            }
+        }
         Task {
             guard await reveal("use your initials") else { return }
             var placed: [Overlay] = []
@@ -448,7 +452,11 @@ extension DocumentWindowController {
                 if let problem = SignatureStore.shared.problem { return showToast(problem) }
             }
             guard let sig = SignatureStore.shared.signature(at: index, initials: initials) else {
-                return createSignature(initials: initials, thenPlace: page == nil && spot == nil)
+                // Made just now for this placement: put it where it was asked for (a To-Do spot, the click).
+                return createSignature(initials: initials) { [weak self] in
+                    guard SignatureStore.shared.signature(at: index, initials: initials) != nil else { return }
+                    self?.place(item, page: page, at: point, into: explicitSpot)
+                }
             }
             Task {
                 guard await reveal(initials ? "use your initials" : "use your signature") else { return }
@@ -496,15 +504,18 @@ extension DocumentWindowController {
         let rect: CGRect
         if let spot {
             if case .text = kind {} else {
-                // Fit the spot: as big as it allows, within reason.
+                // Fit the spot: as big as it allows, within reason, and never wider than it, so a short
+                // "Sign here: ______" blank can't push the signature over the words after it.
                 let room = PageGeometry.uprightSize(of: spot, rotation: rotation)
-                let s = min(max(min(room.height * 0.95 / natural.height, (room.width - 4) / natural.width), 0.4), 1.6)
+                let byHeight = min(max(room.height * 0.95 / natural.height, 0.4), 1.6)
+                let s = min(byHeight, max((room.width - 4) / natural.width, 0.2))
                 upright = CGSize(width: natural.width * s, height: natural.height * s)
             }
             let size = PageGeometry.userSize(ofUpright: upright, rotation: rotation)
             if PageGeometry.normalized(rotation) == 0 {
-                // On the line, from its left end.
-                rect = CGRect(x: spot.minX + 3, y: spot.minY + 1, width: size.width, height: size.height)
+                // On the line, from its left end (a little in, when the blank has room for that).
+                let inset = min(3, max(0, spot.width - size.width) / 2)
+                rect = CGRect(x: spot.minX + inset, y: spot.minY + 1, width: size.width, height: size.height)
             } else {
                 rect = CGRect(x: spot.midX - size.width / 2, y: spot.midY - size.height / 2, width: size.width, height: size.height)
             }

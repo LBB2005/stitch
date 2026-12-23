@@ -141,6 +141,15 @@ enum TodoFinder {
         return nil
     }
 
+    /// The words a blank belongs to: what follows the last sentence break before it ("…per month. Sign here:"
+    /// → "Sign here:"), so a long sentence ahead of a label neither hides the spot nor becomes its name.
+    static func lastClause(_ s: String) -> String {
+        let chars = Array(s)
+        var cut = 0
+        for i in chars.indices.dropLast() where ".!?;".contains(chars[i]) && chars[i + 1] == " " { cut = i + 2 }
+        return String(chars[cut...])
+    }
+
     private static func cleanLabel(_ s: String) -> String {
         let t = s.replacingOccurrences(of: "_", with: " ")
             .trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ":.-*")))
@@ -168,7 +177,7 @@ enum TodoFinder {
         if !runs.isEmpty {
             var labelStart = 0
             for (n, run) in runs.enumerated() {
-                let before = String(chars[labelStart..<run.lowerBound])
+                let before = lastClause(String(chars[labelStart..<run.lowerBound]))
                 // "Signature ______" or "______ (Signature)" with the label after the last run.
                 var label = before
                 if kind(ofLabel: label) == nil, n == runs.count - 1 {
@@ -184,7 +193,8 @@ enum TodoFinder {
             }
             return spots
         }
-        guard let kind = kind(ofLabel: line.text) else { return [] }
+        let label = lastClause(line.text)
+        guard let kind = kind(ofLabel: label) else { return [] }
         let others = page.lines.filter { $0 != line }
         func blank(_ r: CGRect) -> Bool {
             page.bounds.insetBy(dx: -1, dy: -1).contains(r) && !others.contains { $0.rect.intersects(r) }
@@ -197,6 +207,6 @@ enum TodoFinder {
         let trimmed = line.text.trimmingCharacters(in: .whitespaces)
         let order = trimmed.hasSuffix(":") ? [beside, above] : [above, beside]
         guard let rect = order.first(where: { $0.width >= 30 && blank($0) }) else { return [] }
-        return [TodoItem(kind: kind, page: page.index, rect: rect, label: cleanLabel(line.text), done: false)]
+        return [TodoItem(kind: kind, page: page.index, rect: rect, label: cleanLabel(label), done: false)]
     }
 }
