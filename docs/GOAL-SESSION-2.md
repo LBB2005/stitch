@@ -451,3 +451,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   now). Changes while it's still writing count too. AIStaleAnswerTests red (no such API), then green (4), plus
   kept answers, follow-ups and answer text (19). In the real app: Summarize, then Page > Rotate Right: the note
   appeared, the citations turned plain, Ask again was offered.
+- 4:22 Fixed a bug in this phase's own Ask AI code: after editing text, Ask AI read the text from before the edit
+  (the viewer document's file URL; a text edit swaps pages inside that document, from a newer working copy),
+  and a kept answer from before the edit would have been shown again as current. It now reads the session's
+  latest working copy (display order), and an edit makes the answer shown stale and drops kept answers; a stale
+  answer is never kept. AIEditedTextTests (a real window, a real text edit) red for both reasons ("Rent page 1"
+  read after editing to "Rent is 1500 dollars"; the kept answer reused), then green, plus the AI suites (20).

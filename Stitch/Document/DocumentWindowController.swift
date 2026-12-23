@@ -230,6 +230,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             if doc.isLocked, let pw = session.password { doc.unlock(withPassword: pw) }
             let form = currentForm()
             pdfView.replacePages(pages, from: doc, form: form)
+            ui.ai.pagesEdited()
             refreshDirty()
             thumbnails.invalidate(slots: Set(pages.compactMap { ui.shownPlan.slot(at: $0)?.id }))
             refreshTodo()

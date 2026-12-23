@@ -74,7 +74,7 @@ struct AIState {
 
     /// Keeps the finished answer for `document`.
     mutating func keep(document: AnyObject) {
-        guard phase == .done, let request, !answer.isEmpty else { return }
+        guard phase == .done, !stale, let request, !answer.isEmpty else { return }
         kept = kept.filter { $0.value.document === document }
         kept[request] = Kept(answer: answer, sent: sent, pageCount: pageCount, document: document)
     }
@@ -93,6 +93,13 @@ struct AIState {
         aboutDocument = about
         stale = false
         return true
+    }
+
+    /// Text on the pages was edited (in place: the viewer keeps its document): answers kept so far are about
+    /// the text before, and so is the one shown.
+    mutating func pagesEdited() {
+        kept.removeAll()
+        if request != nil, phase != .idle { stale = true }
     }
 
     /// The viewer now shows `document`: an answer about other pages is stale.
@@ -126,7 +133,7 @@ extension DocumentWindowController {
             return
         }
         // The viewer's own file, read again off the main thread; a document with no file is read here.
-        let url = document.documentURL
+        let url = aiSourceURL
         let inMemory = url == nil ? (0..<document.pageCount).map {
             AIAnalysis.Page(number: $0 + 1, text: document.page(at: $0)?.string ?? "")
         } : nil
@@ -187,6 +194,11 @@ extension DocumentWindowController {
             }
         }
     }
+
+    /// The file Ask AI reads the viewer's pages from: the latest working copy, in display order. Not the viewer
+    /// document's own URL: a text edit replaces pages inside that document, and the edited ones come from a
+    /// newer copy.
+    var aiSourceURL: URL? { pdfView.document?.documentURL == nil ? nil : session.workingCopy }
 
     func stopAI() {
         guard ui.ai.isRunning else { return }
