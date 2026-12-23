@@ -14,11 +14,32 @@ struct AIPanel: View {
         (.risks, "Fine print", "exclamationmark.triangle"),
     ]
 
+    /// "Summary", "Key dates · pages 2, 3": an earlier answer in the Earlier menu, a long question cut short.
+    static func earlierLabel(_ item: AIState.Earlier) -> String {
+        let title = item.request.title
+        let short = title.count > 60 ? String(title.prefix(59)) + "…" : title
+        return item.scope.map { "\(short) · \(AIAnswerText.pagesLabel($0).lowercased())" } ?? short
+    }
+
     var body: some View {
         @Bindable var ui = ui
         let ai = ui.ai
         PanelScaffold(title: "Ask AI") {
             // One height for Stop and Copy, or the whole panel moves 2 points when an answer starts or ends.
+            HStack(spacing: 8) {
+            let earlier = controller.earlierAIAnswers()
+            if !earlier.isEmpty {
+                Menu {
+                    ForEach(earlier, id: \.self) { item in
+                        Button(Self.earlierLabel(item)) { controller.showEarlierAIAnswer(item) }
+                    }
+                } label: { Image(systemName: "clock.arrow.circlepath") }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Earlier answers about this PDF: shown again, nothing is sent")
+                .accessibilityLabel("Earlier answers")
+            }
             Group {
                 if ai.isRunning {
                     Button("Stop") { controller.stopAI() }
@@ -30,6 +51,7 @@ struct AIPanel: View {
                         .help("Copy the answer")
                         .accessibilityLabel("Copy the answer")
                 }
+            }
             }
             .frame(height: 20)
         } content: {

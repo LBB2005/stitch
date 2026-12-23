@@ -97,6 +97,17 @@ extension DocumentDemo {
             await settle()
             check("Ask again runs it again", called().last == "summarize" && called().count == 3 && !doc.ui.ai.fromEarlier,
                   called().description)
+            // The Earlier menu: Key dates, kept from before, shown again without running anything.
+            let earlier = doc.earlierAIAnswers()
+            check("the Earlier menu lists the answers before this one", earlier.map(\.request) == [.keyDates],
+                  earlier.map(\.request.title).description)
+            if let dates = earlier.first {
+                doc.showEarlierAIAnswer(dates)
+                check("choosing one shows it again without running Claude Code", doc.ui.ai.request == .keyDates
+                      && doc.ui.ai.fromEarlier && called().count == 3
+                      && doc.earlierAIAnswers().map(\.request) == [.summarize], called().description)
+                doc.askAI(.summarize)
+            }
 
             doc.ui.ai.question = "When is it due?"
             doc.askAIQuestion()

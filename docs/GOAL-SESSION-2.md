@@ -612,3 +612,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 5:22 Correction to the 5:17 line (3de1bb4): the send button already had a VoiceOver label ("Ask") and tooltip, set
   after .disabled; I missed them and added a second pair, so "without one, VoiceOver reads the symbol's name" was
   wrong. The duplicates are removed; one label ("Ask") and one tooltip ("Ask (Return)") remain. Build-checked.
+- 5:24 Ask AI: an Earlier menu (clock icon by Copy) lists this PDF's earlier answers, newest first, with the pages
+  each was about; choosing one shows it again and sends nothing. Never the one shown, a comparison (always asked
+  afresh), another document's or another model's. AIEarlierAnswersTests red (7 failures on stubs), green with the
+  kept-answer tests (11). ai-flow: Key dates listed and shown again with no new call; 45 PASS / 1 SKIP / 0 FAIL.
+  The menu itself is not drawn in a winshot (the demo screens keep no answers).

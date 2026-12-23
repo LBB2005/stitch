@@ -57,6 +57,9 @@ struct AIState {
     /// The pages the answer shown was asked about (nil: all), as `scope` was when it was asked.
     private var answerScope: [Int]?
 
+    /// Counts answers kept, so the earlier ones list newest first.
+    private var keptCount = 0
+
     private struct Kept {
         let answer: String
         let model: String
@@ -65,6 +68,8 @@ struct AIState {
         /// The document the viewer showed. Rearranging or editing pages puts a new one in the viewer, so an
         /// answer about the old pages isn't reused; weak, so a new document can't match a freed one's address.
         weak var document: AnyObject?
+        /// When it was kept: higher is newer.
+        var order = 0
     }
 
     var isRunning: Bool { phase == .running }
@@ -104,8 +109,39 @@ struct AIState {
     mutating func keep(document: AnyObject) {
         guard phase == .done, !stale, let request, !answer.isEmpty else { return }
         kept = kept.filter { $0.value.document === document }
+        keptCount += 1
         kept[KeptKey(request: request, scope: answerScope)] = Kept(answer: answer, model: model, sent: sent,
-                                                                  pageCount: pageCount, document: document)
+                                                                  pageCount: pageCount, document: document,
+                                                                  order: keptCount)
+    }
+
+    /// An answer kept from earlier, to go back to.
+    struct Earlier: Hashable {
+        let request: AIAnalysis.Request
+        /// The pages it was about (nil: all).
+        let scope: [Int]?
+    }
+
+    /// Answers kept for `document` and `model`, newest first, less the one shown.
+    func earlier(in document: AnyObject, model: String) -> [Earlier] {
+        kept.filter { key, saved in
+            // A comparison is always asked afresh (the other PDF can change), so it can't be gone back to.
+            if case .compare = key.request { return false }
+            let shown = phase == .done && key.request == request && key.scope == answerScope
+            return !shown && saved.model == model && saved.document === document
+        }
+        .sorted { $0.value.order > $1.value.order }
+        .map { Earlier(request: $0.key.request, scope: $0.key.scope) }
+    }
+
+    /// Shows an earlier answer, with the pages it was about chosen again.
+    mutating func showEarlier(_ earlier: Earlier, document: AnyObject, model: String, pageCount: Int) -> Bool {
+        let chosen = scope, chosenIn = scopeDocument
+        choosePages(earlier.scope, of: document, pageCount: pageCount)
+        if reuse(earlier.request, document: document, model: model, scope: scope) { return true }
+        scope = chosen
+        scopeDocument = chosenIn
+        return false
     }
 
     /// Shows the answer kept for `request` if it was about this same document. A run still finishing stops
@@ -376,6 +412,19 @@ extension DocumentWindowController {
     func tellComparisonsPagesChanged() {
         let url = session.original
         for tab in documents?.windows ?? [] where tab !== self { tab.ui.ai.otherPDFChanged(url) }
+    }
+
+    /// Earlier answers about this PDF, for the panel's Earlier menu.
+    func earlierAIAnswers() -> [AIState.Earlier] {
+        pdfView.document.map { ui.ai.earlier(in: $0, model: prefs.aiModel) } ?? []
+    }
+
+    /// Shows an earlier answer again, about the pages it was about; nothing is sent.
+    func showEarlierAIAnswer(_ earlier: AIState.Earlier) {
+        guard !refusedWhilePagesPending(), let document = pdfView.document else { return }
+        if ui.ai.showEarlier(earlier, document: document, model: prefs.aiModel, pageCount: document.pageCount) {
+            aiTask?.cancel()
+        }
     }
 
     /// The other open PDFs, for "Compare with…".
