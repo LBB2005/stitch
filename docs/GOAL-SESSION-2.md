@@ -77,3 +77,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   "Add" vanished once the file was in the list). And Find: typing past a match ("Outlook" → "Outlook ") said
   "No matches" but left the old match selected on the page; now cleared (a person's own selection is kept).
   Red: the selection stayed.
+- 1:39 Found in the app: a To-Do row's Sign/Date button only shows on hover, so VoiceOver couldn't fill a spot.
+  Rows now have the fill as a VoiceOver action and a right-click menu (Sign/Date, Show on Page). Checked by
+  build only: SwiftUI builds its accessibility tree only for a running assistive app, so neither a unit test
+  nor the background tools can read it, and a background right-click isn't allowed. Liam can try a right-click.

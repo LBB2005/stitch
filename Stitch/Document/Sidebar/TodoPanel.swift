@@ -146,9 +146,18 @@ private struct TodoRow: View {
         .contentShape(Rectangle())
         .onTapGesture { controller.goTo(item) }
         .onHover { hovering = $0 }
+        // The fill button only shows on hover: VoiceOver and right-click reach it too.
+        .contextMenu {
+            if !item.done, let verb = item.verb { Button(verb) { controller.fill(item) } }
+            Button("Show on Page") { controller.goTo(item) }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(item.label), page \(item.page + 1), \(item.done ? "done" : "to do")")
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { controller.goTo(item) }
+        .accessibilityActions {
+            if !item.done, let verb = item.verb { Button(verb) { controller.fill(item) } }
+        }
     }
 }
 
