@@ -112,7 +112,8 @@ struct AIState {
     /// Keeps the finished answer for `document`.
     mutating func keep(document: AnyObject) {
         // Never a comparison or a follow-up on one: the other PDF can change unseen, or another be compared since.
-        guard phase == .done, !stale, comparedWith == nil, let request, !answer.isEmpty else { return }
+        // Nor an answer asked before a white box was added: it may quote what's now covered.
+        guard phase == .done, !stale, comparedWith == nil, !answerBeforeCovers, let request, !answer.isEmpty else { return }
         kept = kept.filter { $0.value.document === document }
         keptCount += 1
         kept[KeptKey(request: request, scope: answerScope)] = Kept(answer: answer, model: model, sent: sent,

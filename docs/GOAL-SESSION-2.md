@@ -711,3 +711,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   screenshots. Live window (dark, in the background): the clock button sits beside Copy at the same weight, and
   VoiceOver reads "Earlier answers". The open menu wasn't seen: a pop-up can't be opened in the background without
   taking the keyboard from whoever is using the Mac. Its items are checked by ai-flow and AIEarlierLabelTests.
+- 6:03 Ask AI, my own gap in the finding-5 fix (found on rereading): an answer still coming when a white box was
+  added was kept when it landed, so asking the same thing later showed it again. It was asked without the box and
+  may quote what's now covered. keep() now refuses it, while answers asked after the box are kept as usual.
+  AICoverWhileAskingTests red (2 failures), green with the kept and review tests (24). (I first appended this test
+  to the committed AIReview2StateTests, then put it in its own new file: committed tests stay as they are.)
