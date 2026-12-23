@@ -791,13 +791,13 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   the weak capture removed → pass (the detach stops it); only the detach removed → pass (6:00). So the test
   guards the behaviour, and either line alone is enough. No code change; restored, tree clean.
 
-## Result (written at 6:33, numbers brought up to date at 6:56)
+## Result (written at 6:33, numbers brought up to date at 7:00)
 - Working time, sleep left out: Phase 1 (UI bugs) 0:00–1:49, closed early when the app ran out of findings;
   Phase 2 (back end) 1:49–3:55; Phase 3 (Ask AI) 3:55–7:00. Started 2026-12-22 19:47:24 EST; the Mac slept
   10 h 11 min (01:14:09–11:25:45 on 12-23, from `pmset -g log`), which isn't counted. The screen was also locked
   from about 12:16 on 12-23, so the last checks ran in the background only.
-- Commits on goal/session-2, on top of sign-and-edit (e41834c): 181 with this one (Phase 1: 27, Phase 2: 67,
-  Phase 3: 87), each with a line in this ledger. Nothing pushed or merged.
+- Commits on goal/session-2, on top of sign-and-edit (e41834c): 184 with this one (Phase 1: 27, Phase 2: 67,
+  Phase 3: 90), each with a line in this ledger. Nothing pushed or merged.
 - Tests: 316 at 1:46, 452 at 3:54, 632 at 6:56, 0 failures (77 s). 126 new test files in StitchTests/Session2, 50 of
   them for Ask AI. No test that existed before the session was changed or weakened.
 - Flows on the final code: app-flow 24 PASS / 0 FAIL; ai-flow 53 PASS / 1 SKIP (focus in the question field: the window
