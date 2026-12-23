@@ -371,3 +371,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   random boxes). Red: 5.55 s for 8,000; green, plus move and edit-session tests (63). All 4 of reviewer D's
   findings are fixed.
 - 3:46 Full test run after reviewer C and D fixes: 449 tests, 0 failures (70 s).
+- 3:48 Reviewer D's unprobed note, now proved: damaged Keychain data was copied aside only if no copy existed yet,
+  so a second, different damaged value (after another format change) was lost when saved over, while the
+  message still said "a copy is kept". The newest copy now always goes in the named slot and older ones move
+  down (up to 5); the same bytes found again copy nothing; Remove All Data removes every copy. Red: second
+  value not kept; green, plus Keychain, storage, onboarding and sign/edit tests (35).

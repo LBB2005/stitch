@@ -46,9 +46,7 @@ struct KeychainStore: Sendable {
             return .inaccessible(Failure.status(status).localizedDescription)
         }
         if let value = try? JSONDecoder().decode(T.self, from: data) { return .found(value) }
-        if rawData(account: Self.backupAccount(account)) == nil {
-            try? saveRaw(data, account: Self.backupAccount(account))
-        }
+        keepAside(data, account: account)
         return .damaged
     }
 
@@ -58,6 +56,27 @@ struct KeychainStore: Sendable {
     }
 
     static func backupAccount(_ account: String) -> String { account + ".unreadable" }
+
+    /// Every unreadable copy that may be kept for `account`: the newest (`backupAccount`) first, then older ones.
+    static func backupAccounts(_ account: String) -> [String] {
+        [backupAccount(account)] + (2...keptBackups).map { "\(backupAccount(account)).\($0)" }
+    }
+
+    static let keptBackups = 5
+
+    /// Copies unreadable bytes to `backupAccount` (the copy the message names) before anything can replace them.
+    /// A different value found later (after another format change) goes there too, and the older copies move
+    /// down one; past `keptBackups` the oldest is dropped. The same bytes found again copy nothing.
+    private func keepAside(_ data: Data, account: String) {
+        let names = Self.backupAccounts(account)
+        let kept = names.map { rawData(account: $0) }
+        if kept.contains(data) { return }
+        // Move each copy down one, oldest first, so none is overwritten before it's moved.
+        for i in stride(from: names.count - 1, to: 0, by: -1) {
+            if let older = kept[i - 1] { try? saveRaw(older, account: names[i]) }
+        }
+        try? saveRaw(data, account: names[0])
+    }
 
     func rawData(account: String) -> Data? {
         var q = query(account)
@@ -119,7 +138,7 @@ final class SignatureStore {
         let store = KeychainStore(service: service)
         for account in accounts {
             store.delete(account: account)
-            store.delete(account: KeychainStore.backupAccount(account))
+            for name in KeychainStore.backupAccounts(account) { store.delete(account: name) }
         }
         return store
         #else
@@ -263,7 +282,7 @@ final class SignatureStore {
     func deleteAll() -> (any Error)? {
         var failure: Error?
         for account in Self.accounts {
-            for name in [account, KeychainStore.backupAccount(account)] {
+            for name in [account] + KeychainStore.backupAccounts(account) {
                 do { try KeychainStore.checkDelete(keychain.delete(account: name)) } catch { failure = failure ?? error }
             }
         }
