@@ -146,3 +146,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   pages on screen still came from it. `ShownCopies` tracks which copy each shown page comes from; a copy goes
   only when none does (a whole swap lets every earlier one go; closing the tab removes the rest). Red: edit
   page 1, then page 3, and page 1's copy was gone; green, plus 3 tracker tests and the editing suites.
+- 2:08 L7: `smu_page_chars` kept its result list in a local struct changed inside `fz_try` (undefined after the
+  longjmp into `fz_catch`); `smu_page_objects` had the same pattern. Both lists now live on the heap behind a
+  volatile pointer. By reading (an fz_throw mid-walk can't be forced from a test); a guard test pins the error
+  path (failed reads throw, the document still reads) and 16 shim/move tests pass.

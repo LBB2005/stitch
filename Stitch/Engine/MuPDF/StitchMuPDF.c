@@ -183,32 +183,40 @@ int smu_page_chars(smu_doc *doc, int page, smu_char **chars, int *count, char *e
     fz_context *ctx = doc->ctx;
     fz_page *volatile p = NULL;
     fz_stext_page *volatile text = NULL;
-    char_list list = {0};
+    // On the heap behind a volatile pointer: a local struct changed inside fz_try has no defined value
+    // after MuPDF's longjmp lands in fz_catch, and its items would leak or be freed wrongly.
+    char_list *volatile list = calloc(1, sizeof(*list));
     volatile int result = SMU_OK;
     *chars = NULL;
     *count = 0;
+    if (!list) {
+        set_err(err, errlen, "Out of memory");
+        return SMU_ERROR;
+    }
     fz_try(ctx) {
         p = (fz_page *)pdf_load_page(ctx, doc->pdf, page);
         fz_stext_options opts;
         fz_init_stext_options(ctx, &opts);
         text = fz_new_stext_page_from_page(ctx, p, &opts);
-        walk_blocks(ctx, text->first_block, &list);
+        walk_blocks(ctx, text->first_block, list);
     }
     fz_always(ctx) {
         fz_drop_stext_page(ctx, text);
         fz_drop_page(ctx, p);
     }
     fz_catch(ctx) result = caught(ctx, err, errlen);
-    if (result == SMU_OK && list.failed) {
+    if (result == SMU_OK && list->failed) {
         set_err(err, errlen, "Out of memory");
         result = SMU_ERROR;
     }
     if (result != SMU_OK) {
-        free(list.items);
+        free(list->items);
+        free(list);
         return result;
     }
-    *chars = list.items;
-    *count = list.count;
+    *chars = list->items;
+    *count = list->count;
+    free(list);
     return SMU_OK;
 }
 
@@ -254,33 +262,41 @@ int smu_page_objects(smu_doc *doc, int page, smu_object **objects, int *count, c
     fz_context *ctx = doc->ctx;
     fz_page *volatile p = NULL;
     fz_stext_page *volatile text = NULL;
-    object_list list = {0};
+    // On the heap behind a volatile pointer: a local struct changed inside fz_try has no defined value
+    // after MuPDF's longjmp lands in fz_catch, and its items would leak or be freed wrongly.
+    object_list *volatile list = calloc(1, sizeof(*list));
     volatile int result = SMU_OK;
     *objects = NULL;
     *count = 0;
+    if (!list) {
+        set_err(err, errlen, "Out of memory");
+        return SMU_ERROR;
+    }
     fz_try(ctx) {
         p = (fz_page *)pdf_load_page(ctx, doc->pdf, page);
         fz_stext_options opts;
         fz_init_stext_options(ctx, &opts);
         opts.flags |= FZ_STEXT_PRESERVE_IMAGES | FZ_STEXT_COLLECT_VECTORS;
         text = fz_new_stext_page_from_page(ctx, p, &opts);
-        walk_objects(text->first_block, &list);
+        walk_objects(text->first_block, list);
     }
     fz_always(ctx) {
         fz_drop_stext_page(ctx, text);
         fz_drop_page(ctx, p);
     }
     fz_catch(ctx) result = caught(ctx, err, errlen);
-    if (result == SMU_OK && list.failed) {
+    if (result == SMU_OK && list->failed) {
         set_err(err, errlen, "Out of memory");
         result = SMU_ERROR;
     }
     if (result != SMU_OK) {
-        free(list.items);
+        free(list->items);
+        free(list);
         return result;
     }
-    *objects = list.items;
-    *count = list.count;
+    *objects = list->items;
+    *count = list->count;
+    free(list);
     return SMU_OK;
 }
 
