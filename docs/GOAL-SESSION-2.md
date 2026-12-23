@@ -770,3 +770,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   toolTip read in AIPages.done (one shared FormBridge.label now). Left, all from before the session:
   PDFCanvas.swift:313 (removeFromSuperview in a nonisolated completion handler) and two deprecated toolTip
   reads (FormBridge.label, AutoFill fields). CloseWhileSavingTests, the filled-in and sidebar tests (36) green.
+- 6:23 PDFCanvas.flash (the ring To-Do and Find show on a spot): its last animation's completion handler removed the
+  ring with a main-actor call the compiler couldn't place (warning since before the session). It now hops to the
+  main queue, safe on any thread. Release rebuild: that warning is gone; Stitch's own files keep only the two
+  deprecated toolTip reads. Build-checked only: the ring isn't seen in a test.

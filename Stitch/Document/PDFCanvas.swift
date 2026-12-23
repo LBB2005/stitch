@@ -310,7 +310,7 @@ final class StitchPDFView: PDFView {
         }, completionHandler: {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
                 NSAnimationContext.runAnimationGroup({ $0.duration = 0.4; ring.animator().alphaValue = 0 },
-                                                     completionHandler: { ring.removeFromSuperview() })
+                                                     completionHandler: { DispatchQueue.main.async { ring.removeFromSuperview() } })
             }
         })
     }
