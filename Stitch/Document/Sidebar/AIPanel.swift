@@ -74,7 +74,8 @@ struct AIPanel: View {
                         PanelNote(text: "Ask AI uses Claude Code, which isn't installed on this Mac. Install it from claude.com/code, sign in once by running “claude” in Terminal, then try again.",
                                   symbol: "sparkles")
                     } else if let request = ai.request {
-                        AnswerView(ai: ai, request: request) { controller.goToCitedPage($0) }
+                        AnswerView(ai: ai, request: request, goToPage: { controller.goToCitedPage($0) },
+                                   askAgain: { controller.askAI(request, fresh: true) })
                     } else {
                         PanelNote(text: "Ask about this PDF: a summary, its dates, what you need to do, or anything else. Answers come from Claude Code on this Mac, which sends the PDF's text to Anthropic with your Claude account. Nothing is sent until you ask.",
                                   symbol: "sparkles")
@@ -91,6 +92,7 @@ private struct AnswerView: View {
     let ai: AIState
     let request: AIAnalysis.Request
     let goToPage: (Int) -> Void
+    let askAgain: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -126,7 +128,17 @@ private struct AnswerView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            case .idle, .done:
+            case .done:
+                HStack(spacing: 4) {
+                    if ai.fromEarlier {
+                        Text("Answered earlier.").foregroundStyle(.secondary)
+                    }
+                    Button("Ask again", action: askAgain)
+                        .buttonStyle(.link)
+                        .help("Run this again, for a new answer")
+                }
+                .font(.system(size: 11))
+            case .idle:
                 EmptyView()
             }
             if let sent = ai.sent {

@@ -7,7 +7,7 @@ import Foundation
 /// finding page citations in the answer. `AIRunner` runs it.
 enum AIAnalysis {
     /// What the person asked for.
-    enum Request: Equatable, Sendable {
+    enum Request: Hashable, Sendable {
         case summarize
         case keyDates
         case toDo

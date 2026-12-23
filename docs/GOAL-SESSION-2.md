@@ -416,3 +416,13 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   taken as answers, and failures are said in plain words (not signed in → open Terminal, run claude, sign in;
   too old → claude update; usage limit; busy); anything else is shown as Claude Code said it. AIFailureTests red
   (against a pass-through stub), then green, plus AIAnalysis and AIRunner (24).
+- 4:08 Checked in the real app: an empty CLAUDE_CONFIG_DIR for one Debug launch (Liam's sign-in untouched) made
+  Summarize say "Claude Code isn't signed in on this Mac. Open Terminal, type claude and press Return, sign
+  in, then ask again."
+- 4:08 Answers are kept per request while the viewer shows the same document: asking again shows the kept answer
+  at once ("Answered earlier." and Ask again) instead of running Claude again; rearranging or editing pages puts
+  a new document in the viewer, so those answers aren't reused (held weakly, so a new document can't match a
+  freed one's address). AIKeptAnswerTests red (no such API), then green (5). In the real app: Key dates, then
+  Summarize, then Key dates came back instantly with "Answered earlier. Ask again".
+- 4:08 Seen once, not reproduced: a file opened 3 s after launching the Debug app didn't open (the start window
+  showed; Recent opened it). The same launch-then-open worked the 3 other times this session.

@@ -25,8 +25,55 @@ struct AIState {
     /// Which run the panel is showing. A run that was stopped or replaced may still be finishing; it only
     /// touches the panel while this is still its id (asking the same thing again must not be undone by it).
     var runID = UUID()
+    /// The answer shown was kept from an earlier ask, not just asked.
+    var fromEarlier = false
+    /// Finished answers, so asking the same thing again shows them at once instead of running Claude again.
+    private var kept: [AIAnalysis.Request: Kept] = [:]
+
+    private struct Kept {
+        let answer: String
+        let sent: AIAnalysis.Prepared?
+        let pageCount: Int
+        /// The document the viewer showed. Rearranging or editing pages puts a new one in the viewer, so an
+        /// answer about the old pages isn't reused; weak, so a new document can't match a freed one's address.
+        weak var document: AnyObject?
+    }
 
     var isRunning: Bool { phase == .running }
+
+    /// A new run: clears the answer; returns the run's id.
+    @discardableResult
+    mutating func start(_ request: AIAnalysis.Request, pageCount: Int) -> UUID {
+        runID = UUID()
+        self.request = request
+        answer = ""
+        sent = nil
+        phase = .running
+        self.pageCount = pageCount
+        fromEarlier = false
+        return runID
+    }
+
+    /// Keeps the finished answer for `document`.
+    mutating func keep(document: AnyObject) {
+        guard phase == .done, let request, !answer.isEmpty else { return }
+        kept = kept.filter { $0.value.document === document }
+        kept[request] = Kept(answer: answer, sent: sent, pageCount: pageCount, document: document)
+    }
+
+    /// Shows the answer kept for `request` if it was about this same document. A run still finishing stops
+    /// touching the panel.
+    mutating func reuse(_ request: AIAnalysis.Request, document: AnyObject) -> Bool {
+        guard let saved = kept[request], let about = saved.document, about === document else { return false }
+        runID = UUID()
+        self.request = request
+        answer = saved.answer
+        sent = saved.sent
+        pageCount = saved.pageCount
+        phase = .done
+        fromEarlier = true
+        return true
+    }
 }
 
 /// Ask AI: the PDF's text goes to the person's own Claude Code (the `claude` tool), only when they ask.
@@ -39,14 +86,19 @@ extension DocumentWindowController {
         return url
     }
 
-    func askAI(_ request: AIAnalysis.Request) {
+    /// Asks Claude Code. The same request about the same pages shows the answer kept from before, unless `fresh`.
+    func askAI(_ request: AIAnalysis.Request, fresh: Bool = false) {
         guard !ui.ai.isRunning || ui.ai.request != request else { return }
         guard !refusedWhilePagesPending() else { return }
+        guard let document = pdfView.document else { return }
+        if !fresh, ui.ai.reuse(request, document: document) {
+            aiTask?.cancel()
+            return
+        }
         guard let cli = AIAnalysis.findCLI() else {
             ui.ai.cliMissing = true
             return
         }
-        guard let document = pdfView.document else { return }
         // The viewer's own file, read again off the main thread; a document with no file is read here.
         let url = document.documentURL
         let inMemory = url == nil ? (0..<document.pageCount).map {
@@ -54,13 +106,7 @@ extension DocumentWindowController {
         } : nil
         ui.ai.cliMissing = false
         aiTask?.cancel()
-        let run = UUID()
-        ui.ai.runID = run
-        ui.ai.request = request
-        ui.ai.answer = ""
-        ui.ai.sent = nil
-        ui.ai.phase = .running
-        ui.ai.pageCount = document.pageCount
+        let run = ui.ai.start(request, pageCount: document.pageCount)
         let password = session.password
         let title = session.original.deletingPathExtension().lastPathComponent
         let folder = Self.aiFolder
@@ -91,6 +137,7 @@ extension DocumentWindowController {
             case .success(let whole):
                 if !whole.isEmpty { ui.ai.answer = whole }
                 ui.ai.phase = .done
+                ui.ai.keep(document: document)
             case .failure(let error) where error is CancellationError:
                 ui.ai.phase = .stopped
             case .failure(let error):
