@@ -200,10 +200,17 @@ enum PDFShrinker {
         }
 
         var urls: [URL] = []
-        for (n, data) in parts.enumerated() {
-            let url = OutputNaming.uniqueURL(in: folder, base: "\(base) – Part \(n + 1) of \(parts.count)", ext: "pdf")
-            try data.write(to: url, options: .withoutOverwriting)
-            urls.append(url)
+        do {
+            for (n, data) in parts.enumerated() {
+                try Task.checkCancellation()
+                let url = OutputNaming.uniqueURL(in: folder, base: "\(base) – Part \(n + 1) of \(parts.count)", ext: "pdf")
+                try data.write(to: url, options: .withoutOverwriting)
+                urls.append(url)
+            }
+        } catch {
+            // Cancelled or failed partway: the parts written so far would be an incomplete set.
+            for url in urls { try? FileManager.default.removeItem(at: url) }
+            throw error
         }
         return urls
     }

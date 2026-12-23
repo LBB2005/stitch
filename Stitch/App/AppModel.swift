@@ -499,8 +499,14 @@ final class AppModel {
             } onCancel: {
                 task.cancel()
             }
-            // Cancelled or replaced: cancelJob, startOver or the newer job already set the screen.
-            guard let self, self.jobID == id, !Task.isCancelled else { return }
+            // Cancelled or replaced: cancelJob, startOver or the newer job already set the screen. A job that
+            // had already saved its files when Cancel came takes them back, as Combine and the start window do.
+            guard let self, self.jobID == id, !Task.isCancelled else {
+                if case .success(let value) = outcome, let result = value as? JobResult, let self {
+                    Pipeline.discard(result, options: self.jobOptions())
+                }
+                return
+            }
             jobID = nil
             job = nil
             switch outcome {

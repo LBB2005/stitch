@@ -255,3 +255,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   left out and named ("Left out: Bad.png (couldn't be read)"), with any pages of it already written removed;
   the rest convert. When nothing converts, the error stands and no empty folder is left. Red: 3 failures;
   green, plus Pipeline, per-image over-limit and multi-page TIFF tests (17).
+- 2:59 A-suspected: a menu bar job whose Cancel came after it had saved its files dropped the result and left
+  the files (Combine and the start window already took them back). AppModel now discards a late result the same
+  way, and Split checks for Cancel while writing parts and removes the parts it wrote if stopped partway.
+  Red by reading only: both are timing windows a unit test can't hit reliably. Green: PDFEngine, RunFolder,
+  ShrinkBigger and M7 tests (20) and the build.
