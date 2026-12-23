@@ -759,3 +759,6 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   now asks the disk (fileExists) on the main thread, which a compared file on an unmounted share could slow.
   The reviewer also noted the ai-flow form check sets the value only in the viewer, so it can't catch a value
   reaching the prompt through page text; true, it checks the <filled_in> list.
+- 6:19 Third review's finding 5 (minor): What to do no longer walks every page's annotations in a PDF with no form
+  fields (ui.hasFormFields, worked out at load and on each swap). A speed change no unit test can show: the
+  filled-in tests (7) and ai-flow (52 PASS / 1 SKIP / 0 FAIL, its form check on a PDF with fields) stay green.

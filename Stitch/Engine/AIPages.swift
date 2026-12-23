@@ -93,12 +93,13 @@ enum AIPages {
     /// What's done on this copy, for What to do: the labels of text and choice fields filled in (never their
     /// values), the pages with ticked boxes (a box's label can be its answer, "Tobacco use: Yes"), and the pages
     /// with a signature or initials placed. Only the pages being sent (`only`: display numbers from 1, nil for
-    /// all), and nothing under a white box. Pages as the viewer numbers them.
-    static func done(in document: PDFDocument, overlays: [Overlay], covers: [Int: [CGRect]], only: Set<Int>?) -> AIAnalysis.Done {
+    /// all), and nothing under a white box. Pages as the viewer numbers them. `document` nil: it has no form
+    /// fields, so its pages aren't walked (a long PDF would hold up the window).
+    static func done(in document: PDFDocument?, overlays: [Overlay], covers: [Int: [CGRect]], only: Set<Int>?) -> AIAnalysis.Done {
         var done = AIAnalysis.Done()
         var ticked = Set<Int>()
-        for i in 0..<document.pageCount where only?.contains(i + 1) ?? true {
-            guard let page = document.page(at: i) else { continue }
+        for i in 0..<(document?.pageCount ?? 0) where only?.contains(i + 1) ?? true {
+            guard let page = document?.page(at: i) else { continue }
             let hidden = covers[i] ?? []
             var seen = Set<String>()
             for a in page.annotations where FormBridge.isWidget(a) {

@@ -300,7 +300,8 @@ extension DocumentWindowController {
         let budget = Self.aiBudget
         // What a white box covers is removed when the PDF is saved; it isn't sent either.
         let covers = AIPages.covers(in: session.overlays)
-        let done = request == .toDo ? AIPages.done(in: document, overlays: session.overlays, covers: covers, only: only)
+        let done = request == .toDo ? AIPages.done(in: ui.hasFormFields ? document : nil, overlays: session.overlays,
+                                                   covers: covers, only: only)
                                     : AIAnalysis.Done()
         let inMemory = url == nil ? (0..<document.pageCount).filter { only?.contains($0 + 1) ?? true }.map { i in
             AIAnalysis.Page(number: i + 1, text: document.page(at: i).map { AIPages.text(of: $0, without: covers[i] ?? []) } ?? "")
