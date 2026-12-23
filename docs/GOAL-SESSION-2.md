@@ -59,3 +59,5 @@ Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using
   Red: the state/note/message functions didn't exist (the old code had no such cases).
 - 1:53 L20 (SUSPECTED; fixed by reading, not reproduced: one display here): the panel's height limit now comes
   from the icon's screen, like its top. Test pins the frame math.
+- 1:57 L17: History quotes a change inside a word as that word on both sides ("hours" → "hour" reads Changed,
+  not Removed). Red: 3 wrong summaries; the existing summary tests still pass.

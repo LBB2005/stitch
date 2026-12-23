@@ -145,19 +145,22 @@ struct HistoryLog: Equatable, Sendable {
         while start < a.count, start < b.count, a[start] == b[start] { start += 1 }
         var endA = a.count, endB = b.count
         while endA > start, endB > start, a[endA - 1] == b[endB - 1] { endA -= 1; endB -= 1 }
-        // Widen to whole words.
-        func widen(_ s: [Character], _ lo: Int, _ hi: Int) -> (Int, Int) {
-            guard hi > lo else { return (lo, hi) }   // nothing here changed: don't pull in a neighbour
-            var l = lo, h = hi
-            // Only when the change starts or ends inside a word.
-            while l > 0, l < s.count, !s[l].isWhitespace, !s[l - 1].isWhitespace { l -= 1 }
-            while h < s.count, h > 0, !s[h].isWhitespace, !s[h - 1].isWhitespace { h += 1 }
-            return (l, h)
+        // Widen to whole words, the same on both sides: what's before `start` and after the ends is the same
+        // text in both, so a change inside a word ("hours" → "hour") quotes that word on both sides, and isn't
+        // read as a removal.
+        func inside(_ s: [Character], _ p: Int) -> Bool {
+            p > 0 && p < s.count && !s[p].isWhitespace && !s[p - 1].isWhitespace
         }
-        let (la, ha) = widen(a, start, endA)
-        let (lb, hb) = widen(b, start, max(endB, start))
-        let oldPart = String(a[la..<max(ha, la)]).trimmingCharacters(in: .whitespaces)
-        let newPart = String(b[lb..<max(hb, lb)]).trimmingCharacters(in: .whitespaces)
+        var lo = start
+        if inside(a, start) || inside(b, start) {
+            while lo > 0, !a[lo - 1].isWhitespace { lo -= 1 }
+        }
+        var tail = 0
+        if inside(a, endA) || inside(b, endB) {
+            while endA + tail < a.count, !a[endA + tail].isWhitespace { tail += 1 }
+        }
+        let oldPart = String(a[lo..<(endA + tail)]).trimmingCharacters(in: .whitespaces)
+        let newPart = String(b[lo..<(endB + tail)]).trimmingCharacters(in: .whitespaces)
         if oldPart.isEmpty { return "Added \(quote(newPart))" }
         if newPart.isEmpty { return "Removed \(quote(oldPart))" }
         return "Changed \(quote(oldPart, max: 20)) to \(quote(newPart, max: 20))"
