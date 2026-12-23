@@ -376,3 +376,5 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   message still said "a copy is kept". The newest copy now always goes in the named slot and older ones move
   down (up to 5); the same bytes found again copy nothing; Remove All Data removes every copy. Red: second
   value not kept; green, plus Keychain, storage, onboarding and sign/edit tests (35).
+- 3:48 Swept the app for D1's kind of crash (Int(...) on a number read from a PDF): page rotation comes from a
+  32-bit value, OCR bitmap sizes are capped at 4000 px, text box sizes are clamped to 4–144 pt. No other trap.
