@@ -97,6 +97,21 @@ extension DocumentDemo {
                   && doc.ui.ai.answer == "Fake followup (p. 1).", called().description)
             check("the field is cleared for the next question", doc.ui.ai.question.isEmpty)
 
+            // Typed into the real field, key by key, then Return: the keys go through AppKit's field editor
+            // to SwiftUI's onSubmit, as a person's would.
+            if let window = doc.window, let field = questionField(in: window.contentView) {
+                let before = called().count
+                window.makeFirstResponder(field)
+                for character in "Is there a deposit?" { press(String(character), keyCode: 0, in: window) }
+                check("typing fills the question", doc.ui.ai.question == "Is there a deposit?", doc.ui.ai.question)
+                press("\r", keyCode: 36, in: window)
+                await settle()
+                check("Return in the field asks", called().count == before + 1 && called().last == "followup",
+                      called().description)
+            } else {
+                check("the question field is found", false, "no field")
+            }
+
             doc.askAI(.ask("SLOWTEST, never answers"))
             try? await Task.sleep(for: .milliseconds(600))
             doc.stopAI()
@@ -140,6 +155,27 @@ extension DocumentDemo {
             check("the original was never written to", (try? Data(contentsOf: url)) == original)
             DocumentWindowController.aiCLIOverride = nil
             finish(log, documents)
+        }
+    }
+
+    /// The panel's question field (SwiftUI's TextField is an NSTextField underneath).
+    private static func questionField(in view: NSView?) -> NSTextField? {
+        guard let view else { return nil }
+        if let field = view as? NSTextField, field.isEditable,
+           (field.placeholderString ?? field.placeholderAttributedString?.string ?? "").hasPrefix("Ask") {
+            return field
+        }
+        for sub in view.subviews { if let field = questionField(in: sub) { return field } }
+        return nil
+    }
+
+    @MainActor private static func press(_ characters: String, keyCode: UInt16, in window: NSWindow) {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: 0,
+                                               windowNumber: window.windowNumber, context: nil,
+                                               characters: characters, charactersIgnoringModifiers: characters,
+                                               isARepeat: false, keyCode: keyCode) else { continue }
+            window.sendEvent(event)
         }
     }
 

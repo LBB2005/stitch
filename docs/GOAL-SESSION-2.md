@@ -499,3 +499,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   again instead of showing the other model's answer; the model is the one the run started with, not the setting
   when it finished. AIKeptModelTests red (3 failures with the parameters stubbed), then green with the other
   kept, stale, edited, follow-up and model tests (23); ai-flow still 18 PASS / 0 FAIL.
+- 4:41 Note: from about 4:38 the Mac's screen is locked and its display asleep (CGSession says locked), so no
+  window can be captured (app_screenshot and screencapture both fail; the Debug app's main thread was sampled
+  idle, so Stitch is fine). In-app checks from here go through the self-driving demos and winshot.
+- 4:41 ai-flow checks Return in the question field for real: the field is found in the window, each key of
+  "Is there a deposit?" is sent as a key event through AppKit's field editor (the question fills), then Return,
+  which runs a follow-up through SwiftUI's onSubmit. 20 PASS / 0 FAIL. (Closes "Return in the field unverified".)
