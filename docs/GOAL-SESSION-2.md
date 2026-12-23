@@ -667,3 +667,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   shall indemnify the Landlord…”"), not all "Plain English". AICoveredNoteTests and AIEarlierLabelTests red (4
   failures on behaviour; the first run didn't compile because my test named the wrong type for describe), green
   with the cover, earlier and compare tests (24). ai-flow: What was sent names page 1; 49 PASS / 1 SKIP / 0 FAIL.
+- 5:48 Real-window checks in the background (another app stayed in front throughout): document-ai-pages (dark) draws
+  the "Only pages 2, 3" chip, "Ask about the rest: pages 3, 4" and the expanded What was sent; document-ai-signin
+  (light) draws the not-signed-in note and Sign In in Terminal…, with the question field showing its focus ring:
+  the field is the window's first responder when the panel opens. That's partial evidence for the focus check
+  ai-flow skips (it needs the window key, which it isn't while another app is in front). The demo screen's
+  sample numbers are a little inconsistent (pages 2–3 chosen, pages 3–4 named as cut): sample data only.
