@@ -331,3 +331,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   into symbols, a Symbol "•" turned Times into Helvetica, a bold "Note:" made it all bold). The block's style now
   comes from the font most of its letters share, and symbol fonts never set it. Red: 4 failures; green, plus
   every class that reads text blocks (157 tests in two runs).
+- 3:24 C2: editing a block whose pieces share a baseline (a label and its value, a bullet and its text: MuPDF
+  makes each piece its own line) stepped every piece after the first a line lower and shrank the block to 80%.
+  A piece on the same baseline as the one before now stays on that row at its own x, unless the piece before
+  wrapped. Red: baselines 190.2/203/215.8… for 192/192/208…, shrunk; green, plus 25 text-block classes (158).

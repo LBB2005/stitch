@@ -197,24 +197,33 @@ enum TextLayout {
         // A line that was in the block keeps its own baseline (so gaps between paragraphs stay), moved down by
         // one line for every line wrapped in above it; wrapped and added lines follow at the line pitch.
         var shift: CGFloat = 0
+        // The line before: where its first row went, and whether it stayed one row.
+        var previous: (row: CGFloat, oneRow: Bool)?
         for (i, para) in text.components(separatedBy: "\n").enumerated() {
             let indent = i < block.lines.count ? max(block.lines[i].rect.minX - block.rect.minX, 0) : 0
             let parts = wrap(para, font: font, width: width - indent)
+            // A piece of the same visual line as the one before (a value after its label, text after its bullet)
+            // stays on that row, at its own x, unless the piece before wrapped onto more rows.
+            let sameRow = i > 0 && i < block.lines.count
+                && abs(block.lines[i].baseline - block.lines[i - 1].baseline) < block.fontSize * 0.3
             for (j, part) in parts.enumerated() {
-                var y = baselines.last.map { $0 + pitch } ?? firstOffset
-                if j == 0, i < block.lines.count {
+                var y = baselines.max().map { $0 + pitch } ?? firstOffset
+                if j == 0, sameRow, let previous, previous.oneRow {
+                    y = previous.row
+                } else if j == 0, i < block.lines.count {
                     let own = (block.lines[i].baseline - block.rect.minY) * scale + shift
-                    if baselines.last.map({ own >= $0 + pitch * 0.5 }) ?? true { y = own } else { shift += y - own }
+                    if baselines.max().map({ own >= $0 + pitch * 0.5 }) ?? true { y = own } else { shift += y - own }
                 } else if j > 0 {
                     shift += pitch
                 }
+                if j == 0 { previous = (y, parts.count == 1) }
                 out.append((part, j == 0 ? indent : 0))
                 baselines.append(y)
             }
         }
         if out.isEmpty { out = [("", 0)]; baselines = [firstOffset] }
         let descent = CTFontGetDescent(font)
-        let height = (baselines.last ?? firstOffset) + descent
+        let height = (baselines.max() ?? firstOffset) + descent
         let rect = CGRect(x: block.rect.minX, y: block.rect.minY, width: width, height: max(height, size))
         return Laid(rect: rect, fontSize: size, lineHeight: pitch, firstBaselineOffset: firstOffset,
                     lines: out, baselines: baselines, shrunk: false, grew: false)
