@@ -57,3 +57,5 @@ Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using
 - 1:50 L22: Open at login waiting for approval shows On with a note (it used to flip to Off next time), and a
   failure says the real reason unless Stitch isn't in Applications. Settings and setup share `LoginItem.change`.
   Red: the state/note/message functions didn't exist (the old code had no such cases).
+- 1:53 L20 (SUSPECTED; fixed by reading, not reproduced: one display here): the panel's height limit now comes
+  from the icon's screen, like its top. Test pins the frame math.

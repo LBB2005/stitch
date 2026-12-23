@@ -16,6 +16,8 @@ final class PanelController: NSObject, NSWindowDelegate, NSDraggingDestination {
     private var contentHeight: CGFloat = 200
     private var anchorTop: CGFloat = 0
     private var anchorMidX: CGFloat = 0
+    /// The bottom of the anchor's screen (its usable part): the panel never runs below it.
+    private var anchorFloor: CGFloat?
     private var eventMonitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
 
@@ -214,12 +216,19 @@ final class PanelController: NSObject, NSWindowDelegate, NSDraggingDestination {
         let half = Self.width / 2
         anchorMidX = min(max(item.midX, screen.frame.minX + margin + half), screen.frame.maxX - margin - half)
         anchorTop = min(item.minY, screen.visibleFrame.maxY) - 6
+        anchorFloor = screen.visibleFrame.minY
     }
 
     private func frame() -> NSRect {
-        let maxHeight = (panel?.screen ?? NSScreen.main).map { anchorTop - $0.visibleFrame.minY - 12 } ?? 700
+        Self.frame(midX: anchorMidX, top: anchorTop, floor: anchorFloor, contentHeight: contentHeight)
+    }
+
+    /// Under the icon at `top`, as tall as the content but no lower than `floor`, the bottom of the screen the
+    /// icon is on (not the screen the panel was last on: with two displays they differ).
+    static func frame(midX: CGFloat, top: CGFloat, floor: CGFloat?, contentHeight: CGFloat) -> NSRect {
+        let maxHeight = floor.map { top - $0 - 12 } ?? 700
         let height = max(min(contentHeight, maxHeight), 120)
-        return NSRect(x: anchorMidX - Self.width / 2, y: anchorTop - height, width: Self.width, height: height)
+        return NSRect(x: midX - width / 2, y: top - height, width: width, height: height)
     }
 
     private func makePanel() -> StitchPanel {
