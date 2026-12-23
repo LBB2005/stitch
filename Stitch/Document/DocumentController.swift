@@ -16,6 +16,11 @@ final class DocumentController {
     private(set) var windows: [DocumentWindowController] = []
     /// Stitch windows (or tabs) with nothing open.
     private(set) var starts: [StartWindowController] = []
+
+    /// Merges and conversions still running in Stitch windows: on a start canvas or in a Combine panel.
+    var runningJobs: Int {
+        starts.filter(\.job.isWorking).count + windows.filter { $0.combineJob?.isWorking == true }.count
+    }
     private(set) var recents: [URL] = []
     /// Each recent file's bookmark, in `recents` order (nil when macOS wouldn't make one): kept as made, and
     /// resolved again, so a file renamed or moved in Finder stays in the list.

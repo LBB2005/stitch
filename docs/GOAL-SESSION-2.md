@@ -138,3 +138,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   Start Over or Quit. Merge and Convert to PDF now get a run folder each, removed when the run ends (or fails);
   an over-limit result keeps its folder until Split uses it or the next run starts. Red: three merges left three
   `merged-…` copies; green, and a model-level over-limit → Split test passes. 11 menu bar model tests pass.
+- 2:05 L23 (part 2): Quit (menu bar icon's menu or ⌘Q) during a merge quit at once; only unsaved tabs were asked
+  about. A running job (menu bar, start canvas or Combine panel) now asks "Stop the job that's still running
+  and quit?" first. Red by reading (no check existed); 2 tests green (the question, and a start-canvas merge
+  counts as running) plus OneWindowTests (7).

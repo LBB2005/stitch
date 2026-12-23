@@ -231,6 +231,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Quit from the menu bar icon's menu, or ⌘Q, while something is still being made.
+        let running = (model.screen == .working ? 1 : 0) + documents.runningJobs
+        if running > 0, !Self.isTesting {
+            let question = Self.quitQuestion(running: running)
+            let alert = NSAlert()
+            alert.messageText = question.title
+            alert.informativeText = question.message
+            alert.addButton(withTitle: "Quit").hasDestructiveAction = true
+            alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+            NSApp.activate()
+            guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        }
         guard documents.windows.contains(where: \.needsSaving) else { return .terminateNow }
         DispatchQueue.main.async { [documents] in
             documents.reviewBeforeQuit { NSApp.reply(toApplicationShouldTerminate: $0) }
@@ -245,6 +257,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openPDFFromDock() { documents.showOpenPanel() }
+
+    nonisolated static func quitQuestion(running: Int) -> (title: String, message: String) {
+        (running == 1 ? "Stop the job that's still running and quit?" : "Stop the \(running) jobs that are still running and quit?",
+         "What \(running == 1 ? "it was" : "they were") making isn't saved. Your files are left as they are.")
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
         Workspace.clearAll()
