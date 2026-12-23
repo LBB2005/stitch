@@ -654,3 +654,10 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   parsing its last line (a race that could lose the answer); caught on rereading and fixed before committing:
   the end is handled once, the last line is parsed, then the output counts as done. Green with the runner and
   stop-all tests (8). ai-flow 48 PASS / 1 SKIP / 0 FAIL.
+- 5:44 The screen is unlocked again: the Ask AI demo screen in the real window (opened in the background, captured
+  with app_screenshot), dark and light: glass, vibrant sidebar and answer draw right. From outside, VoiceOver's
+  view names the send button "Ask" and Copy "Copy the answer", which settles the 5:17 item. Seen there and not
+  fixed: "Compare with…" is a centred menu as wide as its title, not as wide as the buttons above it;
+  .menuStyle(.button) + .buttonStyle(.bordered) didn't widen it (tried, reverted). CLAUDE.md: Ask AI notes for the
+  Earlier menu, comparisons going out of date, white boxes, node version managers; "(other p. N) never links"
+  was out of date since 404ca4f and is corrected.
