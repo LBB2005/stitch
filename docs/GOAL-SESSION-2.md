@@ -191,3 +191,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   label ("Initials", "Tenant initials", "Initial here", "Please initial"), "Signed" only alone or as "Signed by",
   "Signature date" is a date, and Initial All skips boxes naming someone else (Fill My Info's list, now shared as
   `AutoFill.otherPeople`). Red: 7 failures; green, plus 42 To-Do/sidebar/signing tests.
+- 2:34 B3: Fill My Info put your email into "Home Mailing Address" (joined, "home mailing" reads "…email…") and
+  only your first name into "First and Last Name". Email now matches word by word; a field naming both first
+  and last gets your full name, or is left alone when it asks for last name first ("Name (Last, First, MI)").
+  Also "Bank Name" no longer gets your name, "Unit Price" isn't your apartment, and a one-box "City, State,
+  ZIP" is left alone. Red: 12 failures; green, plus the old AutoFill, M10 and sidebar tests (42).

@@ -48,7 +48,11 @@ enum AutoFill {
             return aboutIt.contains(where: contains) ? .excluded : .item(.driversLicense)
         }
 
-        if contains("email") || (has("e") && has("mail")) { return .item(.email) }
+        // Word by word: joined, "home mailing" reads "…email…". One run-together word ("homemailingaddress")
+        // with "emailing" in it is a mailing address too.
+        if words.contains(where: { $0.contains("email") && !$0.contains("emailing") }) || (has("e") && has("mail")) {
+            return .item(.email)
+        }
         if hasAny(["phone", "tel", "telephone", "mobile", "cell", "cellphone"]) || contains("phone") { return .item(.phone) }
         if has("dob") { return .item(.dateOfBirth) }
         if contains("birth") {
@@ -63,15 +67,27 @@ enum AutoFill {
             return .item(.studentID)
         }
 
-        if hasAny(["zip", "zipcode", "postcode", "postal"]) || contains("zipcode") || contains("postalcode") { return .item(.zip) }
+        let zip = hasAny(["zip", "zipcode", "postcode", "postal"]) || contains("zipcode") || contains("postalcode")
+        // One box for "City, State, ZIP": none of the single items fits it.
+        if zip, has("city") || has("town"), has("state") || has("province") { return .excluded }
+        if zip { return .item(.zip) }
         if has("city") || has("town") { return .item(.city) }
         if (has("state") || has("province")) && !contains("statement") { return .item(.state) }
         if has("country") { return .item(.country) }
-        if contains("address2") || contains("addressline2") || hasAny(["apt", "apartment", "suite", "unit"]) { return .item(.street2) }
+        let notAPlace = ["price", "cost", "amount", "qty", "quantity", "measure", "rate", "total"]
+        if contains("address2") || contains("addressline2") || hasAny(["apt", "apartment", "suite"])
+            || (has("unit") && !hasAny(notAPlace)) {
+            return .item(.street2)
+        }
         if contains("street") || contains("address1") || contains("addressline1") || has("addr") || has("address") {
             return .item(.street)
         }
 
+        // One field for both names: "First and Last Name" takes your full name; "Name (Last, First, MI)" wants
+        // them the other way round, so it's left for you.
+        let first = words.firstIndex { $0 == "first" || $0 == "firstname" || $0 == "given" || $0 == "givenname" }
+        let last = words.firstIndex { $0 == "last" || $0 == "lastname" || $0 == "surname" || $0 == "family" || $0 == "familyname" }
+        if let first, let last { return last < first ? .excluded : .item(.fullName) }
         if contains("firstname") || contains("givenname") || has("fname") || joined == "first" || (has("first") && has("name")) {
             return .item(.firstName)
         }
@@ -80,7 +96,8 @@ enum AutoFill {
             return .item(.lastName)
         }
         let notAPersonName = ["school", "college", "university", "course", "class", "file", "user", "program",
-                              "business", "organization", "org", "event", "project", "product", "middle", "nick"]
+                              "business", "organization", "org", "event", "project", "product", "middle", "nick",
+                              "bank", "account", "institution", "agency", "store", "vendor", "brand"]
         if has("name") || contains("fullname") || contains("yourname") || contains("printname") {
             if notAPersonName.contains(where: { joined.contains($0) }) { return .excluded }
             return .item(.fullName)
