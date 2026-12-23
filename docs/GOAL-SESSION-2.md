@@ -791,16 +791,16 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   the weak capture removed → pass (the detach stops it); only the detach removed → pass (6:00). So the test
   guards the behaviour, and either line alone is enough. No code change; restored, tree clean.
 
-## Result (written at 6:33, numbers brought up to date at 6:42)
+## Result (written at 6:33, numbers brought up to date at 6:48)
 - Working time, sleep left out: Phase 1 (UI bugs) 0:00–1:49, closed early when the app ran out of findings;
   Phase 2 (back end) 1:49–3:55; Phase 3 (Ask AI) 3:55–7:00. Started 2026-12-22 19:47:24 EST; the Mac slept
   10 h 11 min (01:14:09–11:25:45 on 12-23, from `pmset -g log`), which isn't counted. The screen was also locked
   from about 12:16 on 12-23, so the last checks ran in the background only.
-- Commits on goal/session-2, on top of sign-and-edit (e41834c): 169 with this one (Phase 1: 27, Phase 2: 67,
-  Phase 3: 75), each with a line in this ledger. Nothing pushed or merged.
-- Tests: 316 at 1:46, 452 at 3:54, 624 at 6:42, 0 failures (76 s). 124 new test files in StitchTests/Session2, 48 of
+- Commits on goal/session-2, on top of sign-and-edit (e41834c): 172 with this one (Phase 1: 27, Phase 2: 67,
+  Phase 3: 78), each with a line in this ledger. Nothing pushed or merged.
+- Tests: 316 at 1:46, 452 at 3:54, 627 at 6:48, 0 failures (77 s). 125 new test files in StitchTests/Session2, 49 of
   them for Ask AI. No test that existed before the session was changed or weakened.
-- Flows on 42e137b: app-flow 24 PASS / 0 FAIL; ai-flow 53 PASS / 1 SKIP (focus in the question field: the window
+- Flows on 31353ef: app-flow 24 PASS / 0 FAIL; ai-flow 53 PASS / 1 SKIP (focus in the question field: the window
   can't be key with the screen locked) / 0 FAIL; welcome-flow 10 PASS / 0 FAIL (on 1704e8a: what changed after it is Ask AI only). Release build (6:22, clean): succeeded, hardened, no warnings
   from this session.
 - Ask AI was reviewed four times, each by a fresh reviewer that saw only the code. Every finding was fixed, except
@@ -834,3 +834,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   long selection: Ask AI is explaining its first 4,000 characters", before asking, so a reason the ask can't
   start replaces it. AIExplainCapTests red against a stub (3 failures), green with the analysis tests (18);
   ai-flow PASS 53 / SKIP 1 / FAIL 0 (its Explain checks included). The toast itself is build-checked only.
+- 6:48 Final checks on 31353ef (after the Explain fix): full suite 627 tests, 0 failures (77 s); app-flow 24 PASS / 0 FAIL; ai-flow 53 PASS / 1 SKIP / 0 FAIL. Result numbers updated.
