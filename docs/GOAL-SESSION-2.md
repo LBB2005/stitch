@@ -739,3 +739,4 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   mutations: the "that's this PDF" guard removed → "comparing a PDF with itself is refused" FAILs; AIPages.covers
   returning nothing → "text under a white box isn't sent" and "…nor when a selection explained runs across it"
   FAIL. Restored and rebuilt.
+- 6:13 CLAUDE.md: kept answers (never comparison follow-ups, dropped on a new white box), What to do's <filled_in>, symlink matching. winshot document-ai still renders (Compare full width; it draws no button icons, as before).
