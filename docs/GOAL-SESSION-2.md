@@ -296,3 +296,12 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
 - 3:08 B-suspected, left as is: a whole swap deletes the older copies even if the new copy fails to open. Opening
   a file Stitch just wrote practically never fails, and the copies being viewed stay readable after deletion
   while they're open.
+- 3:10 Found by probing (not on any list): an upright JPEG goes into a PDF as its own bytes, and those carried the
+  photo's GPS location and IPTC city into every PDF made from it (Convert to PDF, Merge, Combine), whatever the
+  "Remove location" setting said. Photos now go in with their metadata removed, losslessly (same pixels, colour
+  profile kept, still JPEG). Red: city and GPS both found in the PDF; green, plus Engine, Pipeline, TIFF, fax,
+  thin-image, convert and M7 tests (26).
+  Ruling: always, not only when "Remove location from photos" is on. Why: a PDF reader never shows a page
+  image's EXIF, so it can only leak; and the panel's setting and its caption ("When converting to JPEG") stay as
+  they are. Cost if wrong: someone who wanted GPS kept inside a PDF's images loses it (JPEG output still follows
+  the setting).

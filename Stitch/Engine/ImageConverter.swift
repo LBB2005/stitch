@@ -167,6 +167,18 @@ enum ImageConverter {
         return CGSize(width: max(1, size.width.rounded()), height: max(1, size.height.rounded()))
     }
 
+    /// The JPEG's own compressed data without its metadata (EXIF, GPS, IPTC, XMP), losslessly: the photo's bytes
+    /// go into the PDF as they are, and its location mustn't go with them. The colour profile stays.
+    private static func withoutMetadata(_ url: URL) -> Data? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        let options: [CFString: Any] = [kCGImageDestinationMetadata: CGImageMetadataCreateMutable(),
+                                        kCGImageMetadataShouldExcludeGPS: true, kCGImageMetadataShouldExcludeXMP: true]
+        guard CGImageDestinationCopyImageSource(dest, source, options as CFDictionary, nil) else { return nil }
+        return out as Data
+    }
+
     /// The stored horizontal and vertical DPI (0 when missing).
     private static func dpi(_ props: [CFString: Any]) -> (Double, Double) {
         func value(_ key: CFString) -> Double { (props[key] as? NSNumber)?.doubleValue ?? 0 }
@@ -181,7 +193,8 @@ enum ImageConverter {
         default: return loaded.image
         }
         let isJPEG = UTType(filenameExtension: source.pathExtension)?.conforms(to: .jpeg) ?? false
-        if isJPEG, loaded.orientation == 1, let provider = CGDataProvider(url: source as CFURL),
+        if isJPEG, loaded.orientation == 1, let bytes = withoutMetadata(source),
+           let provider = CGDataProvider(data: bytes as CFData),
            let image = CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) {
             return image
         }
