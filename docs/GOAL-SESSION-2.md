@@ -617,3 +617,14 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   afresh), another document's or another model's. AIEarlierAnswersTests red (7 failures on stubs), green with the
   kept-answer tests (11). ai-flow: Key dates listed and shown again with no new call; 45 PASS / 1 SKIP / 0 FAIL.
   The menu itself is not drawn in a winshot (the demo screens keep no answers).
+- 5:29 Review finding 1 (confirmed by reading: the working copy has no overlays): text under a white text box went
+  to Claude, though Save redacts it. Now left out everywhere Ask AI reads: the page text (characters whose middle
+  is under a white box), OCR of a scan (the box painted white before reading), a document with no file, the other
+  tab of a comparison, and an Explain selection that runs across a box. AICoverBoxTests red (4 failures, then 1
+  for the selection helper; the first selection run failed on my test's setup, a freed document, fixed before the
+  behavioural red), green (5). ai-flow, in the app: a white box over "EDITEDMARK" keeps it out of a summary and an
+  explained selection; 47 PASS / 1 SKIP / 0 FAIL. The in-app check was not mutation-checked. Text boxes and form
+  values the person typed are still not sent (the reviewer's side note): left as is.
+- 5:31 Clock: the Mac went to sleep at 01:14:09 on 1% battery and woke from hibernate at 11:25:45 on the charger
+  (`pmset -g log`: 36696 s asleep), between the 5:24 commit and this one. From here every stamp is working time:
+  wall time less that sleep. The line above first read 15:42 (wall time); it is 5:29 of working time.

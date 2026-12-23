@@ -140,7 +140,8 @@ enum OCRService {
     // MARK: steps
 
     /// The upright page at up to 300 DPI (capped at 4000 px on the long side), on white.
-    static func render(_ page: CGPDFPage) -> CGImage? {
+    /// `covering`: rects in the page's user space painted white over the page (white text boxes).
+    static func render(_ page: CGPDFPage, covering: [CGRect] = []) -> CGImage? {
         let size = PDFTools.displaySize(of: page)
         guard size.width > 0, size.height > 0 else { return nil }
         let scale = min(300.0 / 72.0, 4000 / max(size.width, size.height))
@@ -153,6 +154,11 @@ enum OCRService {
         ctx.interpolationQuality = .high
         ctx.scaleBy(x: scale, y: scale)
         PDFTools.draw(page, in: ctx)
+        if !covering.isEmpty {
+            ctx.concatenate(PDFTools.drawingTransform(for: page))
+            ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+            ctx.fill(covering)
+        }
         return ctx.makeImage()
     }
 

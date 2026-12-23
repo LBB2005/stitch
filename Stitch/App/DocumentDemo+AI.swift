@@ -311,6 +311,33 @@ extension DocumentDemo {
                 check("the lease has text to edit", false, "no blocks")
             }
 
+            // A white box over "EDITEDMARK": Save would redact it, so asking (or explaining a selection across
+            // it) must not send it.
+            if let page = doc.pdfView.document?.page(at: 0), let pageDoc = doc.pdfView.document {
+                let text = (page.string ?? "") as NSString
+                let word = text.range(of: "EDITEDMARK"), line = text.range(of: "EDITEDMARK Residential")
+                if word.location != NSNotFound, let box = page.selection(for: word)?.bounds(for: page) {
+                    doc.session.add(Overlay(page: 0, rect: box.insetBy(dx: -2, dy: -2), rotation: 0,
+                                            kind: .text(TextBox(text: "", whiteBackground: true))), actionName: "Text")
+                    doc.askAI(.summarize, fresh: true)
+                    await settle()
+                    let asked = lastPrompt(dir)
+                    check("text under a white box isn't sent", !asked.contains("EDITEDMARK") && asked.contains("Residential"),
+                          String(asked.prefix(200)))
+                    if let selection = pageDoc.page(at: 0)?.selection(for: line) {
+                        doc.pdfView.setCurrentSelection(selection, animate: false)
+                        doc.explainSelection()
+                        await settle()
+                        let explained = lastPrompt(dir)
+                        check("…nor when a selection explained runs across it", called().last == "other"
+                              && !explained.contains("EDITEDMARK") && explained.contains("Residential"), called().description)
+                        doc.pdfView.clearSelection()
+                    }
+                } else {
+                    check("the edited lease shows EDITEDMARK", false, String((text as String).prefix(80)))
+                }
+            }
+
             doc.askAI(.keyDates, fresh: true)
             await settle()
             doc.rotateFromMenu(by: 90)

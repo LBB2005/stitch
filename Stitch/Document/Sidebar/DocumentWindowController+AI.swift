@@ -254,8 +254,10 @@ extension DocumentWindowController {
         let only = scope.map(Set.init)
         let total = document.pageCount
         let budget = Self.aiBudget
-        let inMemory = url == nil ? (0..<document.pageCount).filter { only?.contains($0 + 1) ?? true }.map {
-            AIAnalysis.Page(number: $0 + 1, text: document.page(at: $0)?.string ?? "")
+        // What a white box covers is removed when the PDF is saved; it isn't sent either.
+        let covers = AIPages.covers(in: session.overlays)
+        let inMemory = url == nil ? (0..<document.pageCount).filter { only?.contains($0 + 1) ?? true }.map { i in
+            AIAnalysis.Page(number: i + 1, text: document.page(at: i).map { AIPages.text(of: $0, without: covers[i] ?? []) } ?? "")
         } : nil
         ui.ai.cliMissing = false
         aiTask?.cancel()
@@ -281,14 +283,15 @@ extension DocumentWindowController {
                 if let inMemory {
                     pages = inMemory
                 } else if let url {
-                    pages = await AIPages.read(url: url, password: password, only: only, progress: showScanProgress)
+                    pages = await AIPages.read(url: url, password: password, only: only, covers: covers,
+                                               progress: showScanProgress)
                 } else {
                     pages = []
                 }
                 var otherPages: AIAnalysis.Other?
                 if let other {
                     let read = if let inMemory = other.inMemory { inMemory }
-                        else if let url = other.url { await AIPages.read(url: url, password: other.password) }
+                        else if let url = other.url { await AIPages.read(url: url, password: other.password, covers: other.covers) }
                         else { [AIAnalysis.Page]() }
                     otherPages = AIAnalysis.Other(title: other.title, pages: read)
                 }
@@ -351,7 +354,11 @@ extension DocumentWindowController {
 
     /// Explains the text selected in the PDF.
     func explainSelection() {
-        let text = (pdfView.currentSelection?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        // Text under a white box isn't sent, even when the selection runs across it.
+        let selected = pdfView.currentSelection.flatMap { selection in
+            pdfView.document.map { AIPages.text(of: selection, in: $0, without: AIPages.covers(in: session.overlays)) }
+        }
+        let text = (selected ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return showToast("Select some text in the PDF first, then click Explain") }
         askAI(.explain(String(text.prefix(4_000))))
     }
@@ -391,14 +398,17 @@ extension DocumentWindowController {
         default: return nil
         }
         let title = url.deletingPathExtension().lastPathComponent
-        guard let tab = documents?.windows.first(where: { $0 !== self && $0.session.original == url }) else {
-            return ComparisonSource(title: title, url: url, inMemory: nil, password: nil)
-        }
+        let wanted = url.standardizedFileURL
+        guard let tab = documents?.windows.first(where: { $0 !== self && $0.session.original.standardizedFileURL == wanted })
+        else { return ComparisonSource(title: title, url: url, inMemory: nil, password: nil, covers: [:]) }
         let source = tab.aiSourceURL
+        let covers = AIPages.covers(in: tab.session.overlays)
         let inMemory = source == nil ? tab.pdfView.document.map { doc in
-            (0..<doc.pageCount).map { AIAnalysis.Page(number: $0 + 1, text: doc.page(at: $0)?.string ?? "") }
+            (0..<doc.pageCount).map { i in
+                AIAnalysis.Page(number: i + 1, text: doc.page(at: i).map { AIPages.text(of: $0, without: covers[i] ?? []) } ?? "")
+            }
         } ?? [] : nil
-        return ComparisonSource(title: title, url: source, inMemory: inMemory, password: tab.session.password)
+        return ComparisonSource(title: title, url: source, inMemory: inMemory, password: tab.session.password, covers: covers)
     }
 
     struct ComparisonSource: Sendable {
@@ -406,6 +416,8 @@ extension DocumentWindowController {
         let url: URL?
         let inMemory: [AIAnalysis.Page]?
         let password: String?
+        /// The other tab's white boxes: what they cover isn't sent.
+        let covers: [Int: [CGRect]]
     }
 
     /// This tab's pages changed: a comparison open in another tab that read them is now out of date.

@@ -11,6 +11,7 @@ enum AIPages {
     /// scanned). `progress(done, total)` is called before each scanned page is read. Stops early, returning what
     /// it has, when the task is cancelled.
     nonisolated static func read(url: URL, password: String?, limit: Int = scanLimit, only: Set<Int>? = nil,
+                                 covers: [Int: [CGRect]] = [:],
                                  progress: @Sendable (Int, Int) -> Void = { _, _ in }) async -> [AIAnalysis.Page] {
         guard let doc = PDFDocument(url: url) else { return [] }
         if doc.isLocked, let password { doc.unlock(withPassword: password) }
@@ -19,10 +20,12 @@ enum AIPages {
         var pages: [AIAnalysis.Page] = []
         for i in 0..<doc.pageCount where wanted(i) {
             guard let page = doc.page(at: i) else { continue }
-            let own = page.string ?? ""
+            let hidden = covers[i] ?? []
+            let own = text(of: page, without: hidden)
             if let k = scans.firstIndex(of: i), !Task.isCancelled {
                 progress(k, scans.count)
-                if let cg = page.pageRef, let image = OCRService.render(cg),
+                // Covered parts are painted white first, as Save removes them, so OCR can't read them.
+                if let cg = page.pageRef, let image = OCRService.render(cg, covering: hidden),
                    let lines = try? OCRService.recognize(image), !lines.isEmpty {
                     pages.append(AIAnalysis.Page(number: i + 1, text: lines.map(\.text).joined(separator: "\n"),
                                                  fromScan: true))
@@ -32,5 +35,58 @@ enum AIPages {
             pages.append(AIAnalysis.Page(number: i + 1, text: own))
         }
         return pages
+    }
+
+    /// The page's text less what's under `covers` (rects in the page's user space, as overlays are).
+    nonisolated static func text(of page: PDFPage, without covers: [CGRect]) -> String {
+        let all = page.string ?? ""
+        guard !covers.isEmpty, !all.isEmpty else { return all }
+        let ns = all as NSString
+        return uncovered(ns, in: NSRange(location: 0, length: ns.length), on: page, covers: covers)
+    }
+
+    /// The selected text less what's under `covers` (0-based page → user-space rects).
+    nonisolated static func text(of selection: PDFSelection, in document: PDFDocument, without covers: [Int: [CGRect]]) -> String {
+        let all = selection.string ?? ""
+        let touched = selection.pages.contains { page in
+            let box = selection.bounds(for: page)
+            return (covers[document.index(for: page)] ?? []).contains { $0.intersects(box) }
+        }
+        guard touched else { return all }
+        return selection.selectionsByLine().map { line in
+            line.pages.map { page in
+                let hidden = covers[document.index(for: page)] ?? []
+                let ns = (page.string ?? "") as NSString
+                return (0..<line.numberOfTextRanges(on: page)).map { i in
+                    let range = line.range(at: i, on: page)
+                    guard range.location != NSNotFound, NSMaxRange(range) <= ns.length else { return "" }
+                    return hidden.isEmpty ? ns.substring(with: range) : uncovered(ns, in: range, on: page, covers: hidden)
+                }.joined()
+            }.joined()
+        }.joined(separator: "\n")
+    }
+
+    /// The characters of `text` in `range` whose middle isn't under one of `covers`. Spaces and line breaks
+    /// stay, so the words either side don't run together.
+    private nonisolated static func uncovered(_ text: NSString, in range: NSRange, on page: PDFPage, covers: [CGRect]) -> String {
+        var kept = ""
+        text.enumerateSubstrings(in: range, options: .byComposedCharacterSequences) { piece, at, _, _ in
+            guard let piece else { return }
+            if piece.unicodeScalars.allSatisfy({ CharacterSet.whitespacesAndNewlines.contains($0) }) {
+                kept += piece
+                return
+            }
+            let box = page.characterBounds(at: at.location)
+            let middle = CGPoint(x: box.midX, y: box.midY)
+            if box.isEmpty || !covers.contains(where: { $0.contains(middle) }) { kept += piece }
+        }
+        return kept
+    }
+
+    /// The white text boxes on each page (0-based, as the viewer numbers them): Save redacts what's under them.
+    nonisolated static func covers(in overlays: [Overlay]) -> [Int: [CGRect]] {
+        overlays.reduce(into: [:]) { covers, overlay in
+            if case .text(let box) = overlay.kind, box.whiteBackground { covers[overlay.page, default: []].append(overlay.rect) }
+        }
     }
 }
