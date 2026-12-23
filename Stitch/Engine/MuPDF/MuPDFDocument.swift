@@ -11,11 +11,20 @@ final class MuPDFDocument: @unchecked Sendable {
         case wrongPassword
         case mupdf(String)
         case fieldNotFound(String)
+        /// Opening failed on the file's contents (MuPDF's own words, like "no objects found", mean nothing to a person).
+        case unreadable
+        case missing
+        case notPermitted
+        case noPages
 
         var errorDescription: String? {
             switch self {
             case .needsPassword: "This PDF needs a password."
             case .wrongPassword: "That password didn't work."
+            case .unreadable: "It may be damaged, or it isn't a PDF."
+            case .missing: "It isn't there any more."
+            case .notPermitted: "You don't have permission to read it."
+            case .noPages: "It has no pages."
             case .mupdf(let message): message
             case .fieldNotFound(let name): "No form field named \(name)."
             }
@@ -91,7 +100,10 @@ final class MuPDFDocument: @unchecked Sendable {
         }
         guard let opened else {
             if status == SMU_NEEDS_PASSWORD { throw password == nil ? Failure.needsPassword : Failure.wrongPassword }
-            throw Failure.mupdf(Self.message(err, fallback: "Couldn't open \(url.lastPathComponent)."))
+            let files = FileManager.default
+            if !files.fileExists(atPath: url.path) { throw Failure.missing }
+            if !files.isReadableFile(atPath: url.path) { throw Failure.notPermitted }
+            throw Failure.unreadable
         }
         handle = opened
     }

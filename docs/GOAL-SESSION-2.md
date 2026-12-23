@@ -175,3 +175,7 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   set in Gotham-Book or Futura Book typed Times New Roman. "Book" is a weight name; dropped from the serif
   keywords ("antiqua" added for Book Antiqua). Red: Gotham-Book gave Times; green, plus the old font test and
   27 save/MuPDF tests.
+- 2:23 New: opening a damaged file showed MuPDF's words ("no objects found", "invalid key in dict") under
+  "Couldn't open …", and a PDF with no pages opened into an empty window. Now: "It may be damaged, or it isn't
+  a PDF." (or "It isn't there any more." / "You don't have permission to read it."), and "It has no pages."
+  Red: the raw strings and a 0-page session; green, plus 37 MuPDF/session/security/window tests.

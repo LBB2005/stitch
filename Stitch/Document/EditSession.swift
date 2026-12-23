@@ -113,6 +113,7 @@ final class EditSession {
         do {
             try FileManager.default.copyItem(at: original, to: copy)
             doc = try MuPDFDocument(url: copy, password: password)
+            guard doc.pageCount > 0 else { throw MuPDFDocument.Failure.noPages }
         } catch {
             Workspace.remove(dir)
             throw error
