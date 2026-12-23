@@ -42,3 +42,5 @@ Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using
   "Saved") for a PDF that was never saved and has nothing applied.
 - 1:25 L12 is the form-thumbnail fix (f3492f0). L4: ⌘K keeps the highlighted row when results update for the
   same query, and a waiting Spotlight search is cancelled on stop. Red: highlight jumped "tab" → "settings".
+- 1:30 L19 (was SUSPECTED, now proven): a second Merge/Split click during the slide made Working the return
+  screen, so Cancel stayed on Working. A job can't start while one is running. Red: "working" ≠ "arrange".

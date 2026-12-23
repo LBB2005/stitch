@@ -424,6 +424,9 @@ final class AppModel {
     private func run<T: Sendable>(message: String,
                                   work: @escaping @Sendable (@escaping ProgressHandler) async throws -> T,
                                   done: @escaping @MainActor (T) -> Void) {
+        // One job at a time: a second click on Merge or Split while the first slides to Working would make
+        // Working the screen to go back to, and Cancel couldn't leave it.
+        guard screen != .working else { return }
         job?.cancel()
         let id = UUID()
         jobID = id
