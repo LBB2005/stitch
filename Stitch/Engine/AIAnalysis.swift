@@ -231,13 +231,21 @@ enum AIAnalysis {
             return "This copy of Claude Code is too old for Ask AI. Open Terminal, run claude update, then ask again."
         }
         if said.contains("usage limit") || said.contains("hit your limit") || said.contains("rate limit")
-            || said.contains("credit balance") {
+            || said.contains("credit balance") || said.contains("limit reached") {
             // Older versions add "|<time it resets>" for their own use.
             let shown = message.split(separator: "|").first.map(String.init) ?? message
             return "Your Claude usage limit has been reached (\(shown.trimmingCharacters(in: .whitespaces))). Try again later."
         }
         if said.contains("overloaded") || said.contains(" 529") || said.contains(" 503") {
             return "Claude is busy right now. Try again in a minute."
+        }
+        if said.contains("prompt is too long") {
+            return "This PDF has too much text for one ask. Try a question about one part of it, or Explain a selection."
+        }
+        if said.contains("connection error") || said.contains("fetch failed") || said.contains("enotfound")
+            || said.contains("econnrefused") || said.contains("econnreset") || said.contains("timed out")
+            || said.contains("network") {
+            return "Claude Code couldn't reach Anthropic. Check your internet connection, then try again."
         }
         return message
     }

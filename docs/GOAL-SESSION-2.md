@@ -476,3 +476,8 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   makes the answer stale and the next ask reads the edited text, a turned page unlinks citations, the original
   untouched. First run 17/18: my own check expected 1 page but the demo lease has 3; checked against the real
   page count, 18 PASS / 0 FAIL. Debug only: the stand-in is set through a #if DEBUG override.
+- 4:29 More of Claude Code's failures in plain words: its newer limit wording ("5-hour limit reached ∙ resets 3pm",
+  "Weekly limit reached …") now reads as a usage limit and keeps when it resets; no internet (connection error,
+  fetch failed, ENOTFOUND, ECONNREFUSED, timed out) says "Claude Code couldn't reach Anthropic. Check your
+  internet connection, then try again."; "Prompt is too long" says the PDF has too much text for one ask.
+  AIFailureWordingTests red (8 failures), then green, plus the earlier failure, runner and analysis tests (27).
