@@ -166,7 +166,9 @@ final class CommandBarModel {
         }
         let doc = documents.document(in: window)
         if let doc {
-            let docItems = ranked(documentItems(doc, query: q))
+            var docItems = ranked(documentItems(doc, query: q))
+            // "ask …" says what's wanted: its question comes first.
+            if let ask = docItems.firstIndex(where: { $0.0.id == "doc-ask" }) { docItems.insert(docItems.remove(at: ask), at: 0) }
             if !q.isEmpty, !docItems.isEmpty { found.append((.document, docItems)) }
         }
         let open = Set(documents.windows.map(\.session.original.standardizedFileURL))
@@ -266,8 +268,33 @@ final class CommandBarModel {
             },
             Item(id: "doc-save", section: .document, title: "Save Copy", symbol: "square.and.arrow.down", keywords: "export",
                  shortcut: "⌘S") { doc.saveCopy() },
+            // Only opens the panel: nothing is sent until a button there is clicked.
+            Item(id: "doc-ai", section: .document, title: "Ask AI…", symbol: "sparkles",
+                 keywords: "ai claude ask question summarize summary dates deadlines explain") { doc.showPanel(.ai) },
         ]
+        if let question = Self.aiQuestion(in: q) {
+            items.append(Item(id: "doc-ask", section: .document, title: "Ask AI: “\(question)”",
+                              subtitle: "Sends this PDF's text to your Claude Code", symbol: "sparkles", keywords: q) {
+                doc.showPanel(.ai)
+                doc.ui.ai.question = question
+                doc.askAIQuestion()
+            })
+        }
         return items
+    }
+
+    /// The question in "ask when does it end" (or "ai …", "claude …"): ⌘K sends a PDF to Claude only when
+    /// what's typed starts with one of those words, never for a query that just matches by name.
+    nonisolated static func aiQuestion(in query: String) -> String? {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        let lower = text.lowercased()
+        for word in ["ask", "ai", "claude"] where lower.hasPrefix(word) {
+            let rest = text.dropFirst(word.count)
+            guard let next = rest.first, next == " " || next == ":" || next == "," else { continue }
+            let question = rest.drop { $0 == " " || $0 == ":" || $0 == "," }.trimmingCharacters(in: .whitespaces)
+            return question.isEmpty ? nil : question
+        }
+        return nil
     }
 
     private static func folder(_ url: URL) -> String {

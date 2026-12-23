@@ -439,3 +439,9 @@ first labels I wrote ran ahead of the clock and were corrected at 1:37.)
   The answer's header says "Following up on “Key dates”"; the field clears once asked. AIFollowUpTests red (no
   such request), then green (5), plus AIAnalysis, kept answers and scan reading (29). In the real app: Key dates,
   then "Which day of the week is that?" answered about 9 January 2027 (pp. 1–5) and noticed it's a Saturday.
+- 4:18 Ask AI from ⌘K: "Ask AI…" in a PDF's actions opens the panel (sends nothing); typing "ask …", "ai …" or
+  "claude …" offers "Ask AI: “…”" first, subtitled "Sends this PDF's text to your Claude Code". A query
+  without one of those words (a file name, "key dates", "askew drawings.pdf", "claudette.pdf") never offers
+  it, so Return on a search can't send the PDF by accident. CommandBarAskTests red (no aiQuestion), then
+  green (2), plus CommandMatchTests. In the real app: ⌘K, "ask how much is the rent", click: the panel
+  opened and answered $1,450 per month (pp. 1–5).
