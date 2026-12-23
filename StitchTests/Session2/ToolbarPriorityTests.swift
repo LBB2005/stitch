@@ -29,3 +29,26 @@ final class ToolbarPriorityTests: XCTestCase {
         XCTAssertEqual(try priority("save"), .high)
     }
 }
+
+/// Found by using the app: VoiceOver read the toolbar's icon-only buttons by their symbols' names ("Left and
+/// right arrows" for Fit Width).
+@MainActor
+final class ToolbarAccessibilityTests: XCTestCase {
+    func testIconButtonsAreReadByName() throws {
+        let fx = try Fixtures()
+        defer { fx.cleanUp() }
+        let prefs = Preferences(defaults: UserDefaults(suiteName: "StitchToolbarAccessibilityTests")!)
+        let documents = DocumentController(model: AppModel(prefs: prefs))
+        let c = DocumentWindowController(session: try EditSession(original: fx.textPDF("Doc.pdf", pages: 1, label: "Doc"),
+                                                                  password: nil),
+                                         prefs: prefs, documents: documents)
+        defer { c.close() }
+        let items = try XCTUnwrap(c.window?.toolbar?.items)
+        let zoom = try XCTUnwrap(items.first { $0.itemIdentifier.rawValue == "zoom" } as? NSToolbarItemGroup)
+        XCTAssertEqual(zoom.subitems.compactMap { $0.image?.accessibilityDescription }, ["Zoom Out", "Zoom In", "Fit Width"])
+        let undo = try XCTUnwrap(items.first { $0.itemIdentifier.rawValue == "undo" } as? NSToolbarItemGroup)
+        XCTAssertEqual(undo.subitems.compactMap { $0.image?.accessibilityDescription }, ["Undo", "Redo"])
+        XCTAssertEqual(items.first { $0.itemIdentifier.rawValue == "search" }?.image?.accessibilityDescription, "Search")
+        withExtendedLifetime(documents) {}
+    }
+}

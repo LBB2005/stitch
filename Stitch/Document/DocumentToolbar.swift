@@ -94,8 +94,9 @@ final class DocumentToolbar: NSObject, NSToolbarDelegate {
             return button(id, "magnifyingglass", "Search", "Search files and actions (⌘K)", #selector(search))
         case ID.zoom:
             let group = NSToolbarItemGroup(itemIdentifier: id,
-                                           images: [symbol("minus.magnifyingglass"), symbol("plus.magnifyingglass"),
-                                                    symbol("arrow.left.and.right")],
+                                           images: [symbol("minus.magnifyingglass", "Zoom Out"),
+                                                    symbol("plus.magnifyingglass", "Zoom In"),
+                                                    symbol("arrow.left.and.right", "Fit Width")],
                                            selectionMode: .momentary, labels: ["Zoom Out", "Zoom In", "Fit Width"],
                                            target: self, action: #selector(zoom(_:)))
             group.label = "Zoom"
@@ -105,7 +106,7 @@ final class DocumentToolbar: NSObject, NSToolbarDelegate {
             group.visibilityPriority = .low
             return group
         case ID.editText:
-            let button = NSButton(image: symbol("character.cursor.ibeam"), target: self, action: #selector(editText))
+            let button = NSButton(image: symbol("character.cursor.ibeam", "Edit PDF"), target: self, action: #selector(editText))
             button.setButtonType(.pushOnPushOff)
             button.bezelStyle = .texturedRounded
             editTextButton = button
@@ -124,7 +125,7 @@ final class DocumentToolbar: NSObject, NSToolbarDelegate {
             menu.addItem(menuItem("Create or Change Signature…", #selector(createSignature)))
             menu.addItem(menuItem("Create or Change Initials…", #selector(createInitials)))
             let item = NSMenuToolbarItem(itemIdentifier: id)
-            item.image = symbol("signature")
+            item.image = symbol("signature", "Sign")
             item.label = "Sign"
             item.toolTip = "Sign: signature ⌥⌘S, initials ⌥⌘I"
             item.menu = menu
@@ -135,7 +136,7 @@ final class DocumentToolbar: NSObject, NSToolbarDelegate {
             return item
         case ID.undo:
             let group = NSToolbarItemGroup(itemIdentifier: id,
-                                           images: [symbol("arrow.uturn.backward"), symbol("arrow.uturn.forward")],
+                                           images: [symbol("arrow.uturn.backward", "Undo"), symbol("arrow.uturn.forward", "Redo")],
                                            selectionMode: .momentary, labels: ["Undo", "Redo"],
                                            target: self, action: #selector(undoRedo(_:)))
             group.label = "Undo"
@@ -188,8 +189,10 @@ final class DocumentToolbar: NSObject, NSToolbarDelegate {
 
     // MARK: helpers
 
-    private func symbol(_ name: String) -> NSImage {
-        NSImage(systemSymbolName: name, accessibilityDescription: nil) ?? NSImage()
+    /// `description` is what VoiceOver reads for an icon-only control; without it, it reads the symbol's own
+    /// name ("Left and right arrows" for Fit Width).
+    private func symbol(_ name: String, _ description: String? = nil) -> NSImage {
+        NSImage(systemSymbolName: name, accessibilityDescription: description) ?? NSImage()
     }
 
     private func item(_ id: NSToolbarItem.Identifier, label: String, tip: String, view: NSView) -> NSToolbarItem {
@@ -205,7 +208,7 @@ final class DocumentToolbar: NSObject, NSToolbarDelegate {
     private func button(_ id: NSToolbarItem.Identifier, _ symbolName: String, _ label: String, _ tip: String,
                         _ action: Selector) -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: id)
-        item.image = symbol(symbolName)
+        item.image = symbol(symbolName, label)
         item.label = label
         item.toolTip = tip
         item.target = self

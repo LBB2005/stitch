@@ -64,3 +64,6 @@ Low bugs from `docs/audits/BUG-SCAN.md` (L1–L25), plus anything found by using
 - 2:00 L3: Recent keeps each file's bookmark and resolves it again (renamed/moved files stay; stale bookmarks
   are remade; never mounts a disk to look). Red: the renamed file dropped out, also after relaunch.
   UI backlog done: L2 L3 L4 L6 L9 L10 L11 L12 L17 L19 L20 L21 L22.
+- 2:05 Ran `-StitchDemo app-flow` (24 PASS, 0 FAIL) and `welcome-flow` (10 PASS, 0 FAIL). Full suite: 308 tests,
+  0 failures. Found in the app: VoiceOver read the toolbar icons by symbol name ("Left and right arrows" for Fit
+  Width); they now carry their labels. Red: no descriptions.
