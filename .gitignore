@@ -25,3 +25,6 @@ build/
 *.xcodeproj/
 xcuserdata/
 DerivedData/
+
+# Claude Code settings for this Mac only (the goal loop's edit guard lives here)
+.claude/settings.local.json
