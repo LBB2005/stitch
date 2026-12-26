@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stitch for Mac: merge, sign and edit PDFs</title>
+<meta name="description" content="Stitch is a free, open-source Mac app for everyday PDF work. Drop PDFs, slides, spreadsheets and photos on it to get one PDF in the right order. It also signs, fills and edits PDFs, and answers questions about a document.">
+<meta property="og:title" content="Stitch for Mac: merge, sign and edit PDFs">
+<meta property="og:description" content="A free, open-source Mac app: merge files into one PDF, sign and fill forms, edit pages and text, and ask questions about a document.">
+<meta property="og:image" content="https://lbb2005.github.io/stitch/assets/sign.png">
+<meta property="og:url" content="https://lbb2005.github.io/stitch/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/favicon.png">
+<style>
+/* Tokens. Light values follow the Frontend Design Guide v2 palette (ink #10253D, metadata #425774,
+   action #184EC5 on white). Dark values were checked to keep 4.5:1 for body text and buttons. */
+:root{
+  --paper:#ffffff; --wash:#f2f5f9; --ink:#10253d; --sub:#425774; --line:#d5dee8;
+  --action:#184ec5; --action-hover:#103b9b; --on-action:#ffffff; --link:#184ec5; --focus:#c2410c;
+  --ok:#1f8a4c;
+  /* The panel copies Stitch's own SwiftUI theme (Components.swift). */
+  --desk-a:#c9d8ea; --desk-b:#e9eef5; --bar:rgba(255,255,255,.62); --bar-ink:#1d1d1f;
+  --panel:rgba(246,247,249,.86); --panel-edge:rgba(0,0,0,.16); --well:rgba(255,255,255,.72);
+  --cell:rgba(0,0,0,.035); --p-ink:#1d1d1f; --p-sub:rgba(60,60,67,.66); --p-tert:rgba(60,60,67,.36);
+  --p-button:#ffffff; --p-accent:#0a64d8; --sep:rgba(60,60,67,.18);
+  --shadow:0 22px 48px -24px rgba(16,37,61,.42),0 2px 6px rgba(16,37,61,.08);
+  color-scheme:light dark;
+  font:100%/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
+  color:var(--ink); background:var(--paper);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --paper:#0c1724; --wash:#112032; --ink:#e9eff6; --sub:#a7b6c8; --line:#253850;
+    --action:#2f6be0; --action-hover:#4a80ec; --link:#8db3ff; --focus:#fb923c; --ok:#4ade80;
+    --desk-a:#1b2d45; --desk-b:#0f1b2b; --bar:rgba(30,32,38,.6); --bar-ink:#f5f5f7;
+    --panel:rgba(40,42,48,.84); --panel-edge:rgba(255,255,255,.1); --well:rgba(255,255,255,.065);
+    --cell:rgba(255,255,255,.05); --p-ink:#f5f5f7; --p-sub:rgba(235,235,245,.62); --p-tert:rgba(235,235,245,.3);
+    --p-button:rgba(255,255,255,.13); --p-accent:#3d8bff; --sep:rgba(255,255,255,.12);
+    --shadow:0 22px 48px -20px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.04);
+  }
+}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,figure,ol,ul,dl,dd{margin:0}
+img{max-width:100%;height:auto;display:block}
+a{color:var(--link);text-underline-offset:.18em;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:4px}
+.skip{position:absolute;left:12px;top:-60px;background:var(--paper);padding:8px 12px;z-index:9}
+.skip:focus{top:12px}
+.wrap{max-width:1160px;margin:0 auto;padding:0 clamp(20px,5vw,48px)}
+
+/* Header */
+header.site{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:20px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-weight:700;font-size:1.25rem;letter-spacing:-.02em}
+.brand img{width:36px;height:36px}
+header.site nav a{color:var(--sub);font-size:.94rem;font-weight:600;text-decoration:none;padding:12px 4px}
+header.site nav a:hover{color:var(--ink)}
+
+/* Hero */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.04fr);gap:clamp(32px,5vw,72px);align-items:center;padding-block:clamp(24px,6vw,80px) clamp(48px,7vw,96px)}
+h1,h2{letter-spacing:-.034em;line-height:1.06;text-wrap:balance;font-weight:700}
+h1{font-size:clamp(2.4rem,4.7vw,4rem);max-width:15ch}
+.lede{color:var(--sub);font-size:clamp(1.06rem,1.5vw,1.25rem);margin:24px 0 32px;max-width:38ch}
+.cta{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
+.button{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:12px 22px;border-radius:10px;background:var(--action);color:var(--on-action);font-weight:650;font-size:1.03rem;text-decoration:none}
+.button:hover{background:var(--action-hover)}
+.button svg{width:18px;height:18px;flex:none}
+.quiet{color:var(--link);font-weight:600}
+.reassure{color:var(--sub);font-size:.9rem;margin-top:16px;max-width:42ch}
+
+/* The menu bar + panel demo */
+.desk{position:relative;border-radius:16px;background:linear-gradient(160deg,var(--desk-a),var(--desk-b) 70%);padding:0 clamp(12px,3vw,28px) clamp(20px,3.5vw,36px);overflow:hidden;min-width:0}
+.menubar{display:flex;justify-content:flex-end;align-items:center;gap:14px;height:30px;margin:0 calc(-1 * clamp(12px,3vw,28px));padding:0 16px;background:var(--bar);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);color:var(--bar-ink);font-size:.8rem;font-weight:500}
+.glyph{display:grid;place-items:center;width:30px;height:22px;border-radius:5px;background:var(--p-accent);color:#fff}
+.glyph svg{width:18px;height:18px}
+.panel{position:relative;margin:8px 0 0 auto;width:min(360px,100%);background:var(--panel);backdrop-filter:blur(30px) saturate(1.6);-webkit-backdrop-filter:blur(30px) saturate(1.6);border:.5px solid var(--panel-edge);border-radius:14px;box-shadow:var(--shadow);color:var(--p-ink);font-size:13px;line-height:1.3;padding:12px;margin-right:clamp(0px,2vw,24px)}
+.p-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.p-head b{font-size:13px;font-weight:600}
+.p-head span{color:var(--p-sub);font-size:11px}
+.p-icon{width:24px;height:22px;display:grid;place-items:center;color:var(--p-sub)}
+.p-icon svg{width:13px;height:13px}
+.order{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--p-sub);margin:0 2px 10px;white-space:nowrap}
+.order svg{width:11px;height:11px;flex:none}
+.order .dot{color:var(--p-tert)}
+.order button{font:inherit;color:var(--p-accent);background:none;border:0;padding:6px 2px;margin:-6px 0;cursor:pointer;border-radius:3px}
+.order button:hover{text-decoration:underline}
+.well{background:var(--well);border-radius:10px;padding:10px}
+.tiles{list-style:none;padding:4px 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.tile{text-align:center}
+.cellbox{position:relative;aspect-ratio:1;border-radius:6px;background:var(--cell);display:grid;place-items:center}
+.thumb{position:absolute;inset:0;margin:auto;width:82%;aspect-ratio:4/3;height:auto;border-radius:2px;background:#fff;box-shadow:0 .5px 1px rgba(0,0,0,.18);overflow:hidden}
+.thumb.ghost1{transform:translate(4px,-4px);opacity:.3}
+.thumb.ghost2{transform:translate(2px,-2px);opacity:.55}
+.slide::before{content:"";display:block;height:24%;background:#24457a}
+.slide i{display:block;height:6%;margin:9% 0 0 7%;background:#c7c7c7;border-radius:1px}
+.slide i:nth-child(1){width:66%}.slide i:nth-child(2){width:50%}.slide i:nth-child(3){width:58%}
+.board{background:#eef0eb}
+.board svg{width:100%;height:100%;display:block}
+.badge{position:absolute;right:4px;bottom:4px;display:flex;align-items:center;gap:2px;font-size:9.5px;font-weight:600;padding:2.5px 5px;border-radius:99px;background:var(--panel);color:var(--p-ink)}
+.badge svg{width:9px;height:9px}
+.cap{display:block;font-size:10px;color:var(--p-sub);margin-top:4px;font-variant-numeric:tabular-nums}
+.tname{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.p-hint{font-size:11px;color:var(--p-sub);margin:10px 2px}
+.p-sep{height:.5px;background:var(--sep);margin:0 0 10px}
+.p-label{font-size:11px;color:var(--p-sub);margin:0 2px 4px}
+.p-field{background:var(--p-button);border:.5px solid var(--sep);border-radius:6px;padding:5px 8px;font-size:13px;margin-bottom:10px}
+.p-foot{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--p-sub)}
+.p-foot .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-btn{display:inline-grid;place-items:center;height:26px;padding:0 12px;border-radius:7px;background:var(--p-button);border:.5px solid var(--sep);color:var(--p-ink);font-size:13px}
+.p-btn.primary{background:var(--p-accent);border-color:transparent;color:#fff;font-weight:500}
+.desk figcaption{color:var(--sub);font-size:.9rem;margin-top:14px}
+.demo-note{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* Sections */
+section.band{padding-block:clamp(56px,8vw,104px);border-top:1px solid var(--line)}
+section.band.alt{background:var(--wash);border-top:0}
+h2{font-size:clamp(1.9rem,3.4vw,2.75rem);max-width:20ch}
+.intro{color:var(--sub);font-size:1.1rem;margin-top:20px;max-width:56ch}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(32px,5vw,72px);align-items:center}
+.split.wide-shot{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);margin-top:40px;align-items:start}
+.points{list-style:none;padding:0;margin-top:28px;display:grid;gap:20px;max-width:52ch}
+.points b{display:block;font-size:1.06rem;margin-bottom:4px}
+.points p{color:var(--sub)}
+
+/* File types table */
+.types{width:100%;border-collapse:collapse;margin-top:36px;font-size:1rem;text-align:left}
+.types th,.types td{padding:16px 16px 16px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.types thead th{font-size:.9rem;color:var(--sub);font-weight:600;padding-top:0}
+.types tbody th{font-weight:650;width:30%}
+.types td{color:var(--sub)}
+.types code{font:inherit;font-weight:600;color:var(--ink)}
+
+/* Done panel (shrink section) */
+.desk.small{padding-top:clamp(20px,3.5vw,36px)}
+.done{margin:0 auto;padding:20px 14px 14px;text-align:center}
+.done .check{width:34px;height:34px;margin:0 auto 12px;color:#34c759}
+.done .t{font-size:15px;font-weight:600}
+.done .d{font-size:12px;color:var(--p-sub);margin-top:3px}
+.done .shrunk{display:flex;justify-content:center;align-items:center;gap:5px;font-size:11px;color:var(--p-sub);margin:12px 0}
+.done .shrunk svg{width:11px;height:11px}
+.result{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;background:var(--well);text-align:left;margin-bottom:12px}
+.result .fileicon{width:34px;height:40px;border-radius:3px;background:#fff;box-shadow:0 .5px 1.5px rgba(0,0,0,.25);overflow:hidden;flex:none}
+.result .fileicon::before{content:"";display:block;height:24%;background:#24457a}
+.result b{display:block;font-size:12px;font-weight:500}
+.result span{font-size:11px;color:var(--p-sub)}
+.result svg{width:15px;height:15px;color:var(--p-tert);margin-left:auto;flex:none}
+.done .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.done .row .p-btn{height:30px}
+
+/* Screenshot */
+.shot{border-radius:12px;overflow:hidden;box-shadow:var(--shadow);border:1px solid var(--line);background:#fff}
+.shot-cap{color:var(--sub);font-size:.9rem;margin-top:14px}
+
+/* Privacy */
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:32px 40px;margin-top:40px}
+.facts dt{font-weight:650;font-size:1.06rem;margin-bottom:6px}
+.facts dd{color:var(--sub)}
+
+/* Download */
+.get{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(32px,5vw,72px);align-items:start}
+.get .appicon{width:96px;height:96px;margin-bottom:24px}
+.steps{padding:0;margin:0;list-style:none;counter-reset:s;display:grid;gap:24px}
+.steps li{counter-increment:s;display:grid;grid-template-columns:36px minmax(0,1fr);gap:4px 14px}
+.steps li::before{content:counter(s);grid-row:span 2;width:32px;height:32px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;font-weight:650;font-size:.95rem;color:var(--sub);font-variant-numeric:tabular-nums}
+.steps b{font-size:1.06rem;padding-top:4px}
+.steps p{color:var(--sub)}
+.req{color:var(--sub);font-size:.94rem;margin-top:24px}
+
+footer.site{border-top:1px solid var(--line);padding-block:28px;color:var(--sub);font-size:.88rem;display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+
+@media (max-width:880px){
+  .hero,.split,.split.wide-shot,.get{grid-template-columns:minmax(0,1fr)}
+  .hero{padding-top:8px}
+  h1{max-width:18ch}
+  .split .desk{order:2}
+  .types tbody th{width:auto}
+}
+@media (max-width:560px){
+  header.site nav{display:none}
+  .types thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .types,.types tbody,.types tr,.types th,.types td{display:block}
+  .types tr{border-bottom:1px solid var(--line);padding:14px 0}
+  .types th,.types td{border:0;padding:2px 0}
+  .panel{margin-right:0}
+}
+@media (prefers-reduced-motion:no-preference){
+  .tile.moving{transition:transform 260ms cubic-bezier(.2,.8,.2,1)}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="site">
+  <a class="brand" href="#top" aria-label="Stitch, top of page"><img src="assets/icon.png" alt="" width="36" height="36">Stitch</a>
+  <nav aria-label="Page"><a href="#ask">Ask AI</a> <a href="https://github.com/LBB2005/stitch">GitHub</a> <a href="#download">Download</a></nav>
+</header>
+</div>
+
+<main id="main">
+<div class="wrap" id="top">
+  <section class="hero" aria-labelledby="hero-title">
+    <div>
+      <h1 id="hero-title">Turn a pile of files into one PDF you can upload.</h1>
+      <p class="lede">Drop PDFs, slides, spreadsheets and photos on Stitch in your menu bar. It puts Lecture&nbsp;10 after Lecture&nbsp;9, merges everything and shrinks it to fit an AI chat’s upload limit, all on your Mac.</p>
+      <div class="cta">
+        <a class="button" href="https://github.com/LBB2005/stitch/releases/latest/download/Stitch.dmg">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M10 2a1 1 0 0 1 1 1v8.6l2.8-2.8a1 1 0 1 1 1.4 1.4l-4.5 4.5a1 1 0 0 1-1.4 0L4.8 10.2a1 1 0 1 1 1.4-1.4L9 11.6V3a1 1 0 0 1 1-1ZM3 15a1 1 0 0 1 1 1v1h12v-1a1 1 0 1 1 2 0v2a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1Z"/></svg>
+          Download Stitch for Mac
+        </a>
+        <a class="quiet" href="#files">See what it takes in</a>
+      </div>
+      <p class="reassure">Free and open source. Version 1.0 for Macs with Apple silicon (M1 or later) on macOS 14 Sonoma or later. Notarized by Apple, so it opens like any other app. No account.</p>
+    </div>
+
+    <figure class="desk" aria-labelledby="demo-cap">
+      <div class="menubar" aria-hidden="true">
+        <span class="glyph"><svg viewBox="0 0 18 18"><path fill="none" stroke="currentColor" stroke-width="1.4" d="M8 4.2V3.1c0-.9.7-1.6 1.6-1.6h4.3c.9 0 1.6.7 1.6 1.6v8.5c0 .9-.7 1.6-1.6 1.6h-.6"/><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" d="M3.9 16.5h6.5c.8 0 1.4-.6 1.4-1.4V8l-3.2-3.2H3.9c-.8 0-1.4.6-1.4 1.4v8.9c0 .8.6 1.4 1.4 1.4Z"/><path fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" d="M8.6 4.8V8h3.2"/><path stroke="currentColor" stroke-width="1.1" stroke-dasharray="1.6 1.2" d="M4.3 12h5.8"/></svg></span>
+        <span>Thu 9:41</span>
+      </div>
+
+      <div class="panel" role="group" aria-label="Example of Stitch’s Arrange Pages panel">
+        <div class="p-head" aria-hidden="true">
+          <span class="p-icon"><svg viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M7.5 2 3.5 6l4 4"/></svg></span>
+          <b>Arrange Pages</b><span>9 pages</span>
+        </div>
+        <p class="order">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" d="M3.5 10V2M1.5 4l2-2 2 2M8.5 2v8M6.5 8l2 2 2-2"/></svg>
+          <span id="order-label">Sorted by lecture number</span><span class="dot" aria-hidden="true">·</span>
+          <button type="button" id="order-toggle" aria-describedby="demo-cap">Use order added</button>
+        </p>
+        <div class="well">
+          <ol class="tiles" id="tiles" aria-label="Pages in the merged PDF">
+            <li class="tile" data-n="1" data-added="4" data-pages="3"><div class="cellbox"><span class="thumb slide ghost1"></span><span class="thumb slide ghost2"></span><span class="thumb slide"><i></i><i></i><i></i></span><span class="badge" aria-hidden="true"><svg viewBox="0 0 10 10"><path fill="none" stroke="currentColor" stroke-width="1.1" d="M2 3.5h5.5V9H2zM3.5 1.5H8.5V7"/></svg>3</span></div><span class="cap"></span><span class="tname">Lecture 1 Slides.pdf, 3 pages</span></li>
+            <li class="tile" data-n="2" data-added="1" data-pages="3"><div class="cellbox"><span class="thumb slide ghost1"></span><span class="thumb slide ghost2"></span><span class="thumb slide"><i></i><i></i><i></i></span><span class="badge" aria-hidden="true"><svg viewBox="0 0 10 10"><path fill="none" stroke="currentColor" stroke-width="1.1" d="M2 3.5h5.5V9H2zM3.5 1.5H8.5V7"/></svg>3</span></div><span class="cap"></span><span class="tname">Lecture 2 Slides.pdf, 3 pages</span></li>
+            <li class="tile" data-n="7" data-added="3" data-pages="1"><div class="cellbox"><span class="thumb board"><svg viewBox="0 0 120 90" aria-hidden="true"><ellipse cx="38" cy="45" rx="24" ry="19" fill="none" stroke="#1a4db3" stroke-width="2.4"/><text x="70" y="51" font-size="14" font-family="Georgia,serif" fill="#222">E = mc²</text></svg></span></div><span class="cap"></span><span class="tname">Lecture 7 whiteboard.heic, 1 page</span></li>
+            <li class="tile" data-n="10" data-added="2" data-pages="2"><div class="cellbox"><span class="thumb slide ghost1"></span><span class="thumb slide ghost2"></span><span class="thumb slide"><i></i><i></i><i></i></span><span class="badge" aria-hidden="true"><svg viewBox="0 0 10 10"><path fill="none" stroke="currentColor" stroke-width="1.1" d="M2 3.5h5.5V9H2zM3.5 1.5H8.5V7"/></svg>2</span></div><span class="cap"></span><span class="tname">Lecture 10 Slides.pdf, 2 pages</span></li>
+          </ol>
+        </div>
+        <div aria-hidden="true">
+          <p class="p-hint">Drag to reorder · hover a page and click ✕ to drop it</p>
+          <div class="p-sep"></div>
+          <p class="p-label">File name</p>
+          <div class="p-field">Lecture 1–10.pdf</div>
+          <div class="p-foot"><span class="grow">9 pages → Downloads</span><span class="p-btn">Cancel</span><span class="p-btn primary">Merge</span></div>
+        </div>
+        <p class="demo-note" role="status" id="order-status"></p>
+      </div>
+      <figcaption id="demo-cap">Four files dropped in the order Finder handed them over. Try <b>Use order added</b> to see where Lecture 10 would have landed.</figcaption>
+    </figure>
+  </section>
+</div>
+
+<section class="band alt" id="files" aria-labelledby="files-title">
+  <div class="wrap">
+    <h2 id="files-title">Mix PDFs, slides, spreadsheets and photos in one merge</h2>
+    <p class="intro">Drop everything on the menu bar icon or click it and choose files. Stitch shows every page in a grid before it merges, so you can drag pages around or leave some out.</p>
+    <table class="types">
+      <thead><tr><th scope="col">You drop</th><th scope="col">What ends up in the PDF</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">PDFs</th><td>Every page as it was, with its links and bookmarks kept.</td></tr>
+        <tr><th scope="row">Photos: <code>HEIC</code>, <code>JPEG</code>, <code>PNG</code></th><td>One page per photo, sized to the photo. You can also just convert HEIC to JPEG, with location data removed.</td></tr>
+        <tr><th scope="row">Word and PowerPoint</th><td>Converted to PDF pages by LibreOffice, a free app you install once. Without it, these files are left out and the rest still merges.</td></tr>
+        <tr><th scope="row">Excel</th><td>Every sheet in tab order, each fitted one page wide so columns never spill onto a second page. Also uses LibreOffice.</td></tr>
+        <tr><th scope="row">CSV</th><td>Drawn as a real table with the header repeated on every page. The text stays selectable, so an AI chat can read it.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="shrink-title">
+  <div class="wrap split">
+    <div>
+      <h2 id="shrink-title">Small enough to upload, sharp enough to read</h2>
+      <p class="intro">Set your upload limit once (30&nbsp;MB to start). A merge under the limit is left alone. One over it gets its photos and scans recompressed, and nothing else.</p>
+      <ul class="points">
+        <li><b>Text and drawings are never touched</b><p>Only embedded images are re-encoded, stepping from 300 to 220 to 150&nbsp;DPI and stopping at the first one that fits.</p></li>
+        <li><b>It won’t go blurry to hit a number</b><p>Stitch never goes below 150&nbsp;DPI. If the file still doesn’t fit, it offers to split it into parts that do.</p></li>
+        <li><b>Scans can become searchable</b><p>Turn on “Make scans searchable” and Stitch adds an invisible text layer, so you can search and select the text while the page looks the same.</p></li>
+        <li><b>Drag the result straight into the chat</b><p>The finished file appears as a tile you can drag into ChatGPT, Claude, Mail or Finder.</p></li>
+      </ul>
+    </div>
+    <figure class="desk small" aria-labelledby="done-cap">
+      <div class="panel done" aria-hidden="true">
+        <svg class="check" viewBox="0 0 34 34"><circle cx="17" cy="17" r="17" fill="currentColor"/><path d="m10 17.5 4.6 4.5L24.5 12" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <p class="t">Lecture 1–10.pdf</p>
+        <p class="d">9 pages · 24.1 MB</p>
+        <p class="shrunk"><svg viewBox="0 0 12 12"><path fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" d="M7 5l4-4M7 5V2M7 5h3M5 7l-4 4M5 7v3M5 7H2"/></svg>Shrunk 61.4 MB → 24.1 MB · images at 220 DPI</p>
+        <div class="result"><span class="fileicon"></span><div><b>Lecture 1–10.pdf</b><span>Downloads · drag me into a chat</span></div><svg viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" d="M5.5 8V3.5a1 1 0 0 1 2 0V7m0-1.5a1 1 0 0 1 2 0V7m0-1a1 1 0 0 1 2 0v1m0-.5a1 1 0 0 1 2 0V10a4.5 4.5 0 0 1-4.5 4.5H8a4 4 0 0 1-3.2-1.6L2.6 10a1 1 0 0 1 1.6-1.2L5.5 10"/></svg></div>
+        <div class="row"><span class="p-btn">Start Over</span><span class="p-btn primary">Reveal in Finder</span></div>
+      </div>
+      <figcaption id="done-cap">The panel after a merge. Sizes here are an example; yours depend on how many photos and scans the files hold.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band alt" aria-labelledby="sign-title">
+  <div class="wrap">
+    <h2 id="sign-title">Sign, fill in and edit PDFs without Acrobat</h2>
+    <p class="intro">Open a PDF in the Stitch window and everything you need is in the sidebar. Saving always makes a new copy next to the original.</p>
+    <div class="split wide-shot">
+      <figure>
+        <img class="shot" src="assets/sign.png" width="1800" height="1333" loading="lazy" alt="The Stitch window with a lease agreement open. The Sign panel on the left holds a saved signature, initials and today’s date, each with a keyboard shortcut.">
+        <figcaption class="shot-cap">The Sign panel: drag a signature, initials or today’s date onto the page, or use the shortcut shown on each card.</figcaption>
+      </figure>
+      <ul class="points" style="margin-top:0">
+        <li><b>Your signature, ready on every PDF</b><p>Draw it on the trackpad or type it in a script font, plus initials. Stitch asks for Touch ID (or your Mac’s password) before a saved signature goes onto a page.</p></li>
+        <li><b>Forms that fill themselves in</b><p>Save your name, email, phone and addresses once. Stitch fills them into a form’s fields, and they’re kept in your Mac’s Keychain.</p></li>
+        <li><b>Click any text to change it</b><p>Fix a typo or a date right on the page. Edits match the document’s own font where it can.</p></li>
+        <li><b>A to-do list for every form</b><p>Stitch finds the signature lines and blanks still empty and lists them, so nothing gets sent back unsigned.</p></li>
+        <li><b>Rearrange pages, or add more</b><p>Drag pages into a new order, turn, duplicate or delete them, and merge other files in without leaving the document.</p></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="ask" aria-labelledby="ask-title">
+  <div class="wrap">
+    <h2 id="ask-title">Ask questions about any PDF</h2>
+    <p class="intro">Open the Ask AI panel for a summary, the key dates, what you need to do, or the fine print. Every answer points to the page it came from.</p>
+    <div class="split wide-shot">
+      <figure>
+        <img class="shot" src="assets/ask-ai.png" width="1800" height="1333" loading="lazy" alt="The Stitch window with a lease open. The Ask AI panel lists the lease’s key dates, each followed by a link to its page, and a button to add them to Calendar.">
+        <figcaption class="shot-cap">Key dates for a lease, each linked to its page, ready to add to Calendar.</figcaption>
+      </figure>
+      <ul class="points" style="margin-top:0">
+        <li><b>Answers you can check</b><p>Click “(p. 2)” in an answer to jump to that page. Ask follow-ups, compare two PDFs, or select a passage and choose Explain.</p></li>
+        <li><b>Uses the Claude account you already have</b><p>Ask AI runs Claude Code on your Mac, signed in to your own Claude plan. Stitch never sees your login, and there’s no separate subscription.</p></li>
+        <li><b>Nothing is sent until you click</b><p>The document’s text goes out only when you ask a question, and you can see exactly what was sent. Text you’ve covered with a white box is never sent.</p></li>
+      </ul>
+    </div>
+    <p class="req">Ask AI needs <a href="https://code.claude.com/docs/en/overview">Claude Code</a>, signed in to a Claude account. Stitch isn’t made or endorsed by Anthropic.</p>
+  </div>
+</section>
+
+<section class="band alt" aria-labelledby="privacy-title">
+  <div class="wrap">
+    <h2 id="privacy-title">Your files stay on your Mac</h2>
+    <dl class="facts">
+      <div><dt>No uploads, no account</dt><dd>Stitch makes no network connections of its own. Merging, shrinking, text recognition, signing and editing all run on your Mac.</dd></div>
+      <div><dt>Ask AI only when you ask</dt><dd>The one way text leaves your Mac is Ask AI, and only when you click. It goes through your own Claude Code to Anthropic, under your Claude account.</dd></div>
+      <div><dt>Originals stay as they are</dt><dd>Every merge, conversion and saved edit is a new file. If the name is taken, Stitch adds “(2)” instead of replacing anything.</dd></div>
+      <div><dt>Personal details stay in the Keychain</dt><dd>Signatures and the details you auto-fill are stored in your Mac’s Keychain, not in a file or online.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="band" id="download" aria-labelledby="download-title">
+  <div class="wrap get">
+    <div>
+      <img class="appicon" src="assets/icon.png" alt="" width="96" height="96">
+      <h2 id="download-title">Get Stitch</h2>
+      <p class="intro">One download gets you the menu bar panel and the Stitch window.</p>
+      <div class="cta" style="margin-top:28px">
+        <a class="button" href="https://github.com/LBB2005/stitch/releases/latest/download/Stitch.dmg">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M10 2a1 1 0 0 1 1 1v8.6l2.8-2.8a1 1 0 1 1 1.4 1.4l-4.5 4.5a1 1 0 0 1-1.4 0L4.8 10.2a1 1 0 1 1 1.4-1.4L9 11.6V3a1 1 0 0 1 1-1ZM3 15a1 1 0 0 1 1 1v1h12v-1a1 1 0 1 1 2 0v2a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1Z"/></svg>
+          Download Stitch for Mac
+        </a>
+      </div>
+      <p class="req">Version 1.0. Needs a Mac with Apple silicon (M1 or later) and macOS 14 Sonoma or later. Word, PowerPoint and Excel files also need <a href="https://www.libreoffice.org/download/download-libreoffice/">LibreOffice</a> (free). Ask AI needs Claude Code.</p>
+      <p class="req">Stitch is free and open source under the <a href="https://github.com/LBB2005/stitch/blob/main/LICENSE">AGPL</a>. You can read the code or build it yourself from <a href="https://github.com/LBB2005/stitch">GitHub</a>.</p>
+    </div>
+    <ol class="steps" aria-label="Installing Stitch">
+      <li><b>Open Stitch.dmg</b><p>Drag Stitch into your Applications folder.</p></li>
+      <li><b>Open Stitch</b><p>Its icon appears in the menu bar and the Stitch window opens with a short welcome.</p></li>
+      <li><b>Drop your first files</b><p>Drag files onto the menu bar icon to merge them, or drop a PDF on the Stitch window to sign it.</p></li>
+    </ol>
+  </div>
+</section>
+</main>
+
+<div class="wrap">
+<footer class="site">
+  <span>Stitch is made by one person, for macOS. Free and open source (AGPL-3.0).</span>
+  <span><a href="https://github.com/LBB2005/stitch">Source code on GitHub</a> · <a href="https://github.com/LBB2005/stitch/releases">All versions</a></span>
+</footer>
+</div>
+
+<script>
+// The hero demo: switch between Stitch's smart order and the order the files were added.
+(() => {
+  const list = document.getElementById('tiles');
+  const toggle = document.getElementById('order-toggle');
+  const label = document.getElementById('order-label');
+  const status = document.getElementById('order-status');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let smart = true;
+
+  function caption() {
+    let next = 1;
+    for (const tile of list.children) {
+      const n = +tile.dataset.pages;
+      tile.querySelector('.cap').textContent = n === 1 ? `${next}` : `${next}–${next + n - 1}`;
+      next += n;
+    }
+  }
+
+  function arrange() {
+    const tiles = [...list.children];
+    const before = new Map(tiles.map(t => [t, t.getBoundingClientRect()]));
+    const key = smart ? t => +t.dataset.n : t => +t.dataset.added;
+    tiles.sort((a, b) => key(a) - key(b)).forEach(t => list.append(t));
+    caption();
+    if (!reduce.matches) {
+      for (const t of tiles) {
+        const a = before.get(t), b = t.getBoundingClientRect();
+        t.classList.remove('moving');
+        t.style.transform = `translate(${a.left - b.left}px, ${a.top - b.top}px)`;
+      }
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        for (const t of tiles) { t.classList.add('moving'); t.style.transform = ''; }
+      }));
+    }
+  }
+
+  toggle.addEventListener('click', () => {
+    smart = !smart;
+    label.textContent = smart ? 'Sorted by lecture number' : 'Order added';
+    toggle.textContent = smart ? 'Use order added' : 'Sort by lecture number';
+    arrange();
+    status.textContent = smart
+      ? 'Sorted by lecture number: 1, 2, 7, 10.'
+      : 'Order added: Lecture 2, 10, 7, then 1.';
+  });
+
+  caption();
+})();
+</script>
+</body>
+</html>

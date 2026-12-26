@@ -23,7 +23,7 @@ scripts/build-mupdf.sh               # MuPDF → build/mupdf/lib (build/test/ins
 scripts/build.sh                     # xcodegen + Debug build, quiet output
 scripts/test.sh                      # xcodegen + unit tests (pass -only-testing:StitchTests/PDFEngineTests to narrow)
 scripts/install.sh                   # Release build → /Applications/Stitch.app and launch (needed for Open at login)
-scripts/release.sh "Developer ID Application: …"   # notarized Release zip for other people → build/release/ (or: - --no-notarize)
+scripts/release.sh "Developer ID Application: …"   # notarized Stitch.dmg for other people → build/release/; the site (site/) links to releases/latest/download/Stitch.dmg (or: - --no-notarize)
 open build/DerivedData/Build/Products/Debug/Stitch.app    # run the Debug build
 pkill -x Stitch                      # stop
 scripts/shot.sh <empty|drop|files|arrange|done|settings> [light|dark]   # Debug screenshot → build/shots/
@@ -34,6 +34,7 @@ swift scripts/make-icon.swift        # redraw the app icon PNGs
 `Stitch.xcodeproj` is generated and git-ignored. Edit `project.yml`, never the `.xcodeproj`.
 
 ## Layout
+- `site/` — the download page (one static `index.html`), published to https://lbb2005.github.io/stitch/ by `.github/workflows/pages.yml` on every push to `main` that touches it. Its buttons link to `releases/latest/download/Stitch.dmg`.
 - `Stitch/Engine/` — pure, nonisolated, unit-tested: `SmartOrder`, `OutputNaming`, `ImageConverter`, `OfficeConverter`, `CSVConverter`, `PDFAssembler` (`PDFTools`), `OCRService`, `PDFShrinker`, `Pipeline` (every job end to end), `Thumbnails`, `Workspace` (temp dir), `PagePlan` (the pages as arranged: reordered, turned, deleted, duplicated; applied by MuPDF on every rebuild and save).
 - `Stitch/Model/` — `InputFile`/`FileKind`, `Arrangement` (the Arrange grid's order).
 - `Stitch/App/` — `AppModel` (all state + actions, `@MainActor @Observable`), `Preferences`, `Services` (notifications, login item), `DemoMode` (Debug only).

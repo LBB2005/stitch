@@ -23,16 +23,16 @@ enum DocumentDemo {
         let store = SignatureStore.shared
         store.deleteAll()
         guard on else { return }
-        var profile = Profile(firstName: "Liam", lastName: "Blackshaw-Brown", phone: "(213) 555-0142", studentID: "1234567890",
+        var profile = Profile(firstName: "Alex", lastName: "Morgan", phone: "(213) 555-0142", studentID: "1234567890",
                               dateOfBirth: "01/01/2006", passportNumber: "X1234567", driversLicense: "D7654321")
-        profile.emails = [Profile.Email(label: "Personal", address: "liam@example.com"),
-                          Profile.Email(label: "School", address: "lbb@school.example.edu")]
+        profile.emails = [Profile.Email(label: "Personal", address: "alex@example.com"),
+                          Profile.Email(label: "School", address: "amorgan@school.example.edu")]
         profile.addresses = [Profile.Address(label: "School", street: "1 University Way", city: "Los Angeles", state: "CA", zip: "90007")]
         try? store.setProfile(profile)
-        for (text, font) in [("Liam Blackshaw-Brown", "SnellRoundhand"), ("L. Blackshaw-Brown", "SignPainter-HouseScript")] {
+        for (text, font) in [("Alex Morgan", "SnellRoundhand"), ("A. Morgan", "SignPainter-HouseScript")] {
             try? store.addSignature(Signature.typed(text, fontName: font)!, initials: false)
         }
-        for (text, font) in [("LBB", "SnellRoundhand"), ("LB", "BradleyHandITCTT-Bold")] {
+        for (text, font) in [("AM", "SnellRoundhand"), ("A.M.", "BradleyHandITCTT-Bold")] {
             try? store.addSignature(Signature.typed(text, fontName: font)!, initials: true)
         }
     }
@@ -141,7 +141,7 @@ enum DocumentDemo {
             let onboarding = Onboarding(prefs: documents.prefs, store: .shared,
                                         at: Onboarding.Step(rawValue: String(s.dropFirst("welcome-".count))) ?? .welcome)
             if onboarding.step == .signature {
-                onboarding.saveSignature(Signature.typed("Liam Blackshaw-Brown", fontName: "SnellRoundhand")!, initials: false)
+                onboarding.saveSignature(Signature.typed("Alex Morgan", fontName: "SnellRoundhand")!, initials: false)
             }
             documents.starts.first?.show(onboarding)
         case "app-merge":
@@ -173,7 +173,7 @@ enum DocumentDemo {
             let url = lease(dir)
             documents.open(url)
             guard let doc = documents.current else { return }
-            let sig = Signature.typed("Liam Blackshaw-Brown", fontName: "SnellRoundhand")!
+            let sig = Signature.typed("Alex Morgan", fontName: "SnellRoundhand")!
             doc.session.add(Overlay(page: 0, rect: CGRect(x: 80, y: 150, width: 200, height: 200 / sig.aspect), rotation: 0,
                                     kind: .signature(sig)), actionName: "Signature")
             let date = TextBox(text: "11/11/2026")

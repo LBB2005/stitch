@@ -424,7 +424,7 @@ extension DocumentDemo {
             while documents.windows.count <= windowsBefore, Date() < formOpened { try? await Task.sleep(for: .milliseconds(50)) }
             if let formTab = documents.windows.last, formTab !== doc,
                let field = formTab.pdfView.document?.page(at: 0)?.annotations.first(where: { $0.fieldName == "First Name" }),
-               let sig = Signature.typed("Liam Blackshaw-Brown", fontName: "SnellRoundhand") {
+               let sig = Signature.typed("Alex Morgan", fontName: "SnellRoundhand") {
                 field.widgetStringValue = "ZEDVALUE"
                 formTab.session.add(Overlay(page: 0, rect: CGRect(x: 80, y: 150, width: 200, height: 200 / sig.aspect),
                                             rotation: 0, kind: .signature(sig)), actionName: "Signature")

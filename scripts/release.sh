@@ -1,14 +1,15 @@
 #!/bin/zsh
 # Builds a copy of Stitch to give to other people: Release, signed with your Developer ID, notarized by Apple
-# and stapled, so it opens on any Mac without a Gatekeeper warning. The result is a zip in build/release/
-# holding Stitch.app, LICENSE and THIRD_PARTY_NOTICES.md.
+# and stapled, so it opens on any Mac without a Gatekeeper warning. The result is build/release/Stitch.dmg
+# (Stitch.app, an Applications shortcut, LICENSE and THIRD_PARTY_NOTICES.md), itself signed, notarized and
+# stapled. The download page links to releases/latest/download/Stitch.dmg, so keep that file name.
 #
 # Once, store your notarization password in the Keychain (notarytool asks for an app-specific password from
 # appleid.apple.com; type it yourself):
 #   xcrun notarytool store-credentials stitch-notary --apple-id <your Apple ID> --team-id <TEAMID>
 #
 # Usage: scripts/release.sh "Developer ID Application: Your Name (TEAMID)"
-#        scripts/release.sh - --no-notarize     (ad-hoc, not notarized: to check the build and the zip)
+#        scripts/release.sh - --no-notarize     (ad-hoc, not notarized: to check the build and the DMG)
 # STITCH_NOTARY_PROFILE names another stored profile (default stitch-notary).
 set -euo pipefail
 cd "${0:A:h}/.."
@@ -52,9 +53,21 @@ if (( notarize )); then
   spctl --assess --type execute -vv "$app"
 fi
 
-folder="$out/Stitch-$version"
-mkdir -p "$folder"
-ditto "$app" "$folder/Stitch.app"
-cp LICENSE THIRD_PARTY_NOTICES.md "$folder/"
-ditto -c -k --sequesterRsrc --keepParent "$folder" "$out/Stitch-$version.zip"
-echo "Ready: $out/Stitch-$version.zip$( (( notarize )) || echo ' (not notarized)')"
+stage="$out/Stitch"
+mkdir -p "$stage"
+ditto "$app" "$stage/Stitch.app"
+ln -s /Applications "$stage/Applications"
+cp LICENSE THIRD_PARTY_NOTICES.md "$stage/"
+dmg="$out/Stitch.dmg"
+hdiutil create -quiet -volname "Stitch $version" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg"
+rm -rf "$stage"
+if [[ "$identity" != "-" ]]; then
+  codesign --sign "$identity" --timestamp "$dmg"
+fi
+if (( notarize )); then
+  echo "Sending the disk image to Apple for notarization…"
+  xcrun notarytool submit "$dmg" --keychain-profile "$profile" --wait
+  xcrun stapler staple "$dmg"
+  spctl --assess --type open --context context:primary-signature -vv "$dmg"
+fi
+echo "Ready: $dmg (Stitch $version)$( (( notarize )) || echo ', not notarized')"

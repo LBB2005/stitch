@@ -6,6 +6,9 @@ makes a new file.
 
 ![A lease open in Stitch, with Ask AI listing its key dates and the page each one is on](docs/images/document-ai.png)
 
+**Download:** [lbb2005.github.io/stitch](https://lbb2005.github.io/stitch/) (Apple silicon, macOS 14 or later), or the
+latest `Stitch.dmg` from [Releases](https://github.com/LBB2005/stitch/releases/latest).
+
 ## What it does
 
 **Merge and convert** (from the menu bar icon or the Stitch window)
@@ -45,7 +48,7 @@ makes a new file.
 
 ## Build and run
 
-There's no ready-made download yet, so build it from source:
+To build it from source instead:
 
 ```bash
 git clone https://github.com/LBB2005/stitch.git
@@ -65,7 +68,7 @@ notification and login-item permission. To keep those, sign with a certificate o
 scripts/install.sh CODE_SIGN_IDENTITY="Apple Development: Your Name (TEAMID)"
 ```
 
-With a Developer ID certificate, `scripts/release.sh` builds a notarized copy you can give to other people
+With a Developer ID certificate, `scripts/release.sh` builds a notarized `Stitch.dmg` you can give to other people
 (instructions at the top of the script).
 
 ## Ask AI and your privacy
